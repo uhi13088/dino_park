@@ -34,3 +34,6 @@ temp/
 pnpm-lock.yaml
 package-lock.json
 yarn.lock
+
+# Authoring scripts and binary pack inputs depend on the original source text.
+docs/assets/source/clay-3d/

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>001 파라사우롤로푸스 · 다이노파크</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#293826;background:#ece7d1;--pine:#264a35;--ink:#283c2d;--moss:#62754b;--cream:#fffaf0;--line:#e0dec8}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse 75% 100% at 32% 27%,#fffbee 5%,#f1edda 59%,#e3e1c9)}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(288px,27vw,366px);gap:clamp(16px,2vw,50px);align-items:center;min-height:100svh;margin:auto;padding:clamp(16px,3vw,54px);max-width:1640px}
+header{position:absolute;top:1%;left:1%;z-index:1;pointer-events:none}
+.brand{display:flex;align-items:center;gap:12px;color:#527049;font-weight:800;letter-spacing:.16em;font-size:13px}
+.brand b{font-size:13px;letter-spacing:.1em;padding:5px 10px 4px;border-radius:8px;color:var(--cream);background:var(--pine);font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,2.6vw,46px);letter-spacing:-.055em;font-weight:850;margin-top:12px}
+h2{font-size:21px;letter-spacing:-.05em}
+#stage{height:calc(100svh - clamp(32px,6vw,108px));min-height:580px;display:flex;align-items:center;justify-content:center;position:relative}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#stage canvas:active{cursor:grabbing}
+.hint{position:absolute;bottom:0;width:100%;text-align:center;color:#52624a;font-size:13px;letter-spacing:-.02em;pointer-events:none;line-height:1.45}
+#status{font-size:15px;line-height:1.7;max-width:340px;position:absolute;text-align:center}
+aside{isolation:isolate;border-radius:28px;border:1px solid #fffef6;background:var(--cream);box-shadow:0 18px 44px #61521c13,0 2px 3px #76692e18;padding:clamp(20px,2.05vw,34px);display:grid;gap:20px}
+section{display:grid;gap:14px}section+section{border-top:1px solid var(--line);padding-top:18px}
+.row,.pair{display:flex;justify-content:space-between;align-items:center;gap:10px}
+button,input{font:inherit;cursor:pointer}
+button{appearance:none;border:0;border-radius:12px;background:#edeedb;color:var(--ink);font-size:14px;font-weight:650;padding:12px 9px;transition:background .16s,transform .16s}
+button:hover{background:#e3e6c8}button:active{transform:translateY(2px)}
+button[aria-pressed=true],#toggle{background:var(--pine);color:#fffdf8;box-shadow:inset 0 -3px #0a211649}
+.switch{display:flex;gap:6px}.switch button{flex:1;white-space:nowrap;min-height:44px}
+#reset{color:#6c684c;font-size:13px;padding:8px 10px;background:transparent;text-decoration:underline;text-underline-offset:3px}
+#toggle{display:flex;align-items:center;justify-content:center;padding:12px 16px;font-size:14px;min-width:88px}
+label{display:grid;gap:6px;font-size:14px;font-weight:600;letter-spacing:-.02em}
+input{min-width:0;width:100%;margin:0;accent-color:#577239;height:22px}
+output{color:#5c6e49;font-variant-numeric:tabular-nums;font-weight:650;letter-spacing:0;font-size:14px}
+#frame{border-radius:8px}.playline{display:flex;align-items:center;gap:12px}.playline label{flex:1;min-width:0}.playline output{font-size:12px}
+@media(max-width:790px){
+main{grid-template-columns:1fr;gap:18px;min-height:auto;padding:18px}
+#stage{min-height:340px;height:min(60svh,106vw);max-height:620px}
+header{top:0;left:0}h1{margin-top:6px;font-size:23px}.brand{font-size:11px}.brand b{font-size:11px;padding:4px 7px}
+aside{border-radius:22px;gap:16px;padding:19px}section{gap:12px}.hint{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+
+.switch[aria-label="동작 선택"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.switch [data-act=Walk_Forward]{grid-column:span 3}
+.switch[aria-label="동작 선택"] button{min-height:40px;padding:10px 4px}
+aside{gap:15px}section{gap:11px}section+section{padding-top:14px}
+.hint{background:linear-gradient(90deg,transparent,#ebe8d280,transparent)}
+@media(min-width:791px){#stage{min-height:640px;max-height:940px}main{padding-block:18px}header{background:radial-gradient(ellipse at top left,#f7f3e0,transparent 72%)}}
+@media(max-width:790px){.switch[aria-label="동작 선택"] button{min-height:44px}#stage{min-height:345px}}
+@media(max-width:379px){main{padding:12px}.switch button{padding-inline:5px}}
+</style>
+</head>
+<body><main>
+<div id="stage">
+<header><div class="brand">DINO PARK <b>001</b></div><h1>파라사우롤로푸스</h1></header>
+<div id="status" role="status">공룡을 불러오는 중입니다.</div>
+<canvas aria-label="마우스나 손가락으로 돌려 볼 수 있는 파라사우롤로푸스 3D 모델"></canvas>
+<p class="hint">드래그로 회전 · 휠이나 두 손가락으로 확대</p>
+</div>
+<aside>
+<section>
+<h2>동작</h2>
+<div class="switch" role="group" aria-label="동작 선택">
+<button data-act="Idle" aria-pressed="true">대기</button><button data-act="Walk" aria-pressed="false">걷기</button><button data-act="Run" aria-pressed="false">달리기</button>
+<button data-act="Greet" aria-pressed="false">인사</button><button data-act="Graze" aria-pressed="false">먹기</button><button data-act="Nap" aria-pressed="false">낮잠</button>
+<button data-act="Walk_Forward" aria-pressed="false">네 걸음 앞으로</button>
+</div>
+<div class="playline"><button id="toggle">일시정지</button><label><span class="pair">프레임 <output id="fval" for="frame">1 / 72</output></span><input id="frame" type="range" min="1" max="72" value="1"></label></div>
+<label><span class="row">재생 속도 <output for="rate"></output></span><input id="rate" type="range" min=".25" max="2" step=".05" value="1"></label>
+</section>
+<section>
+<div class="row"><h2>자세 조절</h2><button id="reset">기본 자세</button></div>
+<label><span class="row">고개 좌우 <output for="head"></output></span><input type="range" id="head" min="-35" max="35" value="0"></label>
+<label><span class="row">꼬리 방향 <output for="tail"></output></span><input type="range" id="tail" min="-45" max="45" value="0"></label>
+<label><span class="row">입 더 벌리기 <output for="jaw"></output></span><input type="range" id="jaw" min="0" max="14" value="0"></label>
+</section>
+<section>
+<h2>시점</h2><div class="switch" role="group" aria-label="시점 선택">
+<button data-view="main" aria-pressed="true">기본</button><button data-view="park" aria-pressed="false">파크</button><button data-view="side" aria-pressed="false">옆면</button><button data-view="face" aria-pressed="false">얼굴</button></div>
+</section>
+</aside>
+</main>
+<script id="grove" type="application/octet-stream">__STAGE__</script>
+<script id="asset"  type="application/octet-stream">__BINARY__</script>
+<script>__SCRIPT__</script>
+</body></html>

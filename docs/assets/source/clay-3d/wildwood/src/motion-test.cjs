@@ -1,0 +1,26 @@
+const {chromium}=require(process.env.P+'/node_modules/@playwright/test')
+const path=require('path'),assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch({args:['--enable-gpu','--use-angle=metal']})
+ try{
+  const page=await browser.newPage({viewport:{width:844,height:390},reducedMotion:'no-preference'})
+  const messages=[]
+  page.on('pageerror',e=>messages.push(String(e).slice(0,240)))
+  page.on('console',e=>{if(e.type()==='error')messages.push(e.text().slice(0,200))})
+  await page.goto('file://'+path.resolve('../Crescent-Bay.html'))
+  await page.waitForSelector('body[data-ready]',{timeout:70000})
+  const frames=n=>page.evaluate(n=>new Promise(res=>{function step(){if(--n<=0)res(1);else requestAnimationFrame(step)}requestAnimationFrame(step)}),n)
+  const grab=()=>page.screenshot({clip:{x:113,y:78,width:607,height:233}})
+  const click=selector=>page.locator(selector).click({timeout:10000})
+  await click('[aria-label="더 보기"]');await click('[data-p="5"]');await frames(93)
+  await page.screenshot({path:'../checks/moving-forest.png'})
+  await click('a[href="/dinosaur"]');await click('[data-a="Walk"]')
+  await frames(100)
+  const a=await grab();await frames(17);const b=await grab();assert(!a.equals(b))
+  await click('#actions [aria-label="일시정지"]');await frames(18)
+  const c=await grab();await frames(15);const d=await grab();assert(c.equals(d))
+  await click('#actions [aria-label="재생"]');await frames(14);const e=await grab();assert(!d.equals(e))
+  assert.deepEqual(messages,[])
+  console.log("PASS moving camera, Para walk, freeze and resume (same view comparison)")
+ }finally{await browser.close()}
+})().catch(e=>{console.log(String(e).slice(0,490));process.exitCode=1})

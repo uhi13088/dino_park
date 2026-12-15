@@ -1,0 +1,6 @@
+# Preserve binary inputs and Blender files across platform checkouts.
+*.bin binary
+*.blend binary
+*.glb binary
+*.npy binary
+*.npz binary

@@ -154,6 +154,10 @@ corepack pnpm@9.0.0 exec playwright test e2e/starter-park.spec.ts --project=chro
 
 기존 GDD·도감·시나리오·기술 설계는 원자료로 보존합니다. 새 기획은 `docs/current/`에 반영하며, 미구현 내용과 현재 실행 동작을 혼용하지 않습니다.
 
+## 3D 제작 자료
+
+파라사우롤로푸스와 초승달 만의 [Blender 모델과 재생성 방법](docs/assets/source/clay-3d/README.md)을 확인할 수 있습니다.
+
 ## 라이선스
 
 Private - All Rights Reserved

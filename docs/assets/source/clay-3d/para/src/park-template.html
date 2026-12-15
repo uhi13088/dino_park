@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>다이노파크 001 · 파크 미리보기</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;font:16px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#f8f4e5;color:#203b28}
+main{width:min(1104px,100%);padding:clamp(16px,3.8vw,40px)}
+header,nav,.group,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header,footer,nav{justify-content:space-between;gap:16px}
+small{font-size:12px;font-weight:800;letter-spacing:.16em;color:#517143}b{letter-spacing:.09em;padding:5px 10px;color:white;border-radius:8px;background:#264a35;margin-left:6px}
+h1{font-size:clamp(23px,3vw,35px);margin:13px 0 0;letter-spacing:-.05em}
+button{border:0;cursor:pointer;font-family:inherit;font-size:15px;font-weight:700;background:#e4e8cf;color:inherit;border-radius:13px;padding:12px 17px;min-height:43px}
+button:hover{background:#dbe0b8}button:active{transform:translateY(1px)}button[aria-pressed=true],#toggle{background:#264a35;color:#fffdf7}
+canvas{display:block;width:100%;height:clamp(340px,53vh,504px);margin:26px 0;border-radius:26px;background:#8eac45;box-shadow:0 12px 22px #33441f21}
+footer{color:#526744;font-size:14px;line-height:1.6;margin-top:20px}output{font-weight:700}p{margin:0}
+@media(max-width:700px){nav .group:first-child{display:grid;grid-template-columns:repeat(4,1fr);width:100%}nav .group:last-child{width:100%;display:grid;grid-template-columns:1fr 1fr}nav .group button{font-size:14px;padding:10px 3px}nav{gap:8px}canvas{height:42svh;margin:16px 0}.group{gap:5px}button{padding:10px 12px;font-size:14px}footer{gap:5px}h1{margin-top:9px}}
+</style>
+</head><body><main><header><div><small>DINO PARK <b>001</b></small><h1>파라사우롤로푸스의 초원</h1></div><div class="group" aria-label="표시할 마릿수">
+<button data-n="1">한 마리</button><button data-n="6">6마리</button><button data-n="12" aria-pressed="true">12마리</button>
+</div></header>
+<canvas aria-label="파크용 스프라이트 재생 화면"></canvas>
+<nav><div class="group" aria-label="동작">
+<button data-clip="mix" aria-pressed="true">자유 행동</button><button data-clip="Idle">대기</button><button data-clip="Walk">걷기</button><button data-clip="Run">달리기</button><button data-clip="Greet">인사</button><button data-clip="Graze">먹기</button><button data-clip="Nap">낮잠</button>
+</div><div class="group"><button id="zoom">2배 확대</button><button id="toggle">일시정지</button></div></nav>
+<footer><p>파크용 WebP 6종 · 투명 프레임 88장</p><output>불러오는 중</output></footer>
+</main>
+<script>
+const data=__ATLAS__,sources=__ASSETS__,pics={};
+const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d');
+let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,zoom=1,count=12,clip='mix',t=0,last=0;
+function img(k,x,y,w){
+ const o=pics[k],h=w*o.naturalHeight/o.naturalWidth;
+ ctx.drawImage(o,x-w*.5,y-h,w,h);
+}
+function shadow(x,y,r,a){
+ ctx.save();ctx.translate(x,y);ctx.scale(r,r*.265);
+ let g=ctx.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'rgba(28,39,10,'+a+')');g.addColorStop(.61,'rgba(33,45,6,'+a*.66+')');g.addColorStop(1,'rgba(43,53,11,0)');
+ ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+}
+const sequence=['Walk','Graze','Idle','Run','Greet','Nap','Idle','Walk','Greet','Graze','Walk','Run'];
+const noise=i=>{const n=43758.5453*Math.sin(13.0153*i+77.34);return n-Math.floor(n)};
+let cache;
+function backdrop(w,h){
+ const c=document.createElement('canvas');c.width=canvas.width;c.height=canvas.height;
+ const g=c.getContext('2d');g.scale(c.width/w,c.height/h);
+ g.fillStyle=g.createPattern(pics.grass,'repeat');g.fillRect(0,0,w,h);
+ const light=g.createRadialGradient(w*.47,h*.4,0,w*.5,h*.5,w*.6);
+ light.addColorStop(0,'#ffe78835');light.addColorStop(.6,'#7d8e3807');light.addColorStop(1,'#152b1877');
+ g.fillStyle=light;g.fillRect(0,0,w,h);
+ for(let i=0;i<Math.floor(w*h/2000);i++){
+  const x=noise(i*3)*w,y=noise(i*3+1)*h;
+  for(let j=-1;j<=1;j++){
+   g.fillStyle=j===0?'#43602a45':'#e0ed833f';g.beginPath();g.ellipse(x+j*2,y+Math.abs(j)*1.2,1.15,2+noise(i)*2,.53*j,0,Math.PI*2);g.fill();
+  }
+ }
+ cache=c;
+}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight;
+ if(!cache)backdrop(w,h);
+ ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(cache,0,0);ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ const tree=Math.min(180,w*.21);
+ img('oak',tree*.38,tree*.45,tree);img('rock',w*.79,27,tree*.54);img('oak',w*.98,tree*.51,tree*1.14);
+ const cols=count===1?1:count===6?(w<342?2:3):w<530?3:4;
+ const rows=Math.ceil(count/cols),dw=data.displayWidth*zoom,dh=dw*data.cell[1]/data.cell[0],cw=(w-Math.min(w*.15,88))/cols;
+ const ch=(h-32-tree*.29-(zoom-1)*28)/rows;
+ for(let i=0;i<count;i++){
+  const name=clip==='mix'?sequence[i]:clip,a=data.clips[name];
+  const row=Math.floor(i/cols),col=i%cols;
+  let x=w/2+(col-(Math.min(cols,count-row*cols)-1)*.5)*cw+(count>1?(noise(i+3)-.5)*cw*.37:0);
+  const y=tree*.29+14+(row+.5)*ch+dh*.35+(count>1?(noise(i+5)-.5)*ch*.35:0);
+  let face=x>w/2?-1:1;
+  const elapsed=t+noise(i+7)*a.seconds,cycle=elapsed/a.seconds;
+  if(a.strideAt66){
+   const reach=Math.max(14,Math.min(cw*.7,w*.68,cw+Math.min(w*.15,88)/cols-.9*dw));
+   const travel=cycle*a.strideAt66*zoom;
+   const step=(travel+reach*.5)% (reach*2);
+   face=step<reach?1:-1;
+   x=w/2+(col-(Math.min(cols,count-row*cols)-1)*.5)*cw+Math.min(step,reach*2-step)-reach*.5;
+  }
+  const frame=Math.floor(cycle*a.count)%a.count;
+  shadow(x,y-1.6*zoom,23*zoom,.37);shadow(x,y,10*zoom,.52);
+  if(name==='Graze'){
+   const size=zoom;
+   for(let j=-2;j<=2;j++){
+    ctx.fillStyle=j%2?'#316539':'#5b812e';ctx.beginPath();
+    ctx.ellipse(x+22*size*face+j*1.8*size,y-3*size,1.55*size,(5-Math.abs(j))*size,.29*j,0,Math.PI*2);ctx.fill();
+   }
+  }
+  ctx.save();ctx.translate(x,y);ctx.scale(face,1);
+  ctx.drawImage(pics[name],frame%a.columns*data.cell[0],Math.floor(frame/a.columns)*data.cell[1],...data.cell,-dw*data.anchor[0],-dh*data.anchor[1],dw,dh);ctx.restore();
+ }
+ img('rock',-3,h+tree*.19,tree*.91);img('oak',w*.987,h+tree*.47,tree*.97);
+ $('output').textContent=count+'마리 · 프레임 너비 '+dw+'px';
+}
+function fit(){
+ const ratio=Math.min(2,window.devicePixelRatio||1);
+ canvas.width=Math.round(canvas.clientWidth*ratio);canvas.height=Math.round(canvas.clientHeight*ratio);cache=null;draw();
+}
+function play(p){playing=p;$('#toggle').textContent=p?'일시정지':'재생'}
+function start(){
+ for(let group of ['n','clip']){
+  const buttons=document.querySelectorAll('[data-'+group+']');
+  buttons.forEach(b=>b.onclick=()=>{
+   buttons.forEach(c=>c.setAttribute('aria-pressed',String(c===b)));
+   if(group==='n')count=+b.dataset.n;else {clip=b.dataset.clip;t=0;play(true)}
+   draw();
+  });
+ }
+ $('#zoom').onclick=()=>{zoom=3-zoom;$('#zoom').textContent=zoom===1?'2배 확대':'기본 크기';draw()};
+ $('#toggle').onclick=()=>play(!playing);play(playing);
+ new ResizeObserver(fit).observe(canvas);fit();document.body.dataset.ready='true';
+ function tick(now){if(playing&&last){t+=Math.min(.1,(now-last)*.001);draw()}last=now;requestAnimationFrame(tick)}
+ requestAnimationFrame(tick);
+}
+Promise.all(Object.entries(sources).map(async ([k,s])=>{
+ const im=new Image();im.src='data:image/webp;base64,'+s;await im.decode();pics[k]=im;
+ if(data.clips[k]&&(im.width!==data.clips[k].columns*data.cell[0]||im.height!==data.clips[k].rows*data.cell[1]))throw Error(k);
+})).then(start).catch(e=>{$('output').textContent='스프라이트를 불러오지 못했습니다.';console.error(e)})
+</script></body></html>
