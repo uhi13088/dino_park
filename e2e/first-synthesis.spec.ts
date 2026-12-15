@@ -76,8 +76,8 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
     const ids = (await checkState()).parents.map((parent) => parent.id);
     expect(ids).toHaveLength(2);
     expect((await post('/milestone-synthesis/safety')).status()).toBe(400);
-    expect((await post('/stories/chapters/chapter-2/complete')).status()).toBe(400);
-    expect((await post('/stories/chapters/chapter-3/complete')).status()).toBe(400);
+    expect((await post('/stories/chapters/chapter-2/complete')).status()).toBe(404);
+    expect((await post('/stories/chapters/chapter-3/complete')).status()).toBe(404);
 
     const build = async (
       typeId: string,
@@ -100,9 +100,37 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
       });
       await data(await get('/parks/me/operations'));
     };
+    type Tile = { x: number; y: number };
+    const preflight = await data<{
+      canOpen: boolean;
+      openingRequirements: string[];
+      pathTiles: Tile[];
+    }>(await get('/parks/me/operations'));
+    expect(preflight.canOpen, preflight.openingRequirements.join(', ')).toBe(true);
+    // Extend the starter path before constructing the platform and new exhibits.
+    const roads = [
+      { x: 3, y: 15 },
+      { x: 3, y: 14 },
+      ...Array.from({ length: 8 }, (_, index) => ({ x: 3 + index, y: 13 })),
+      ...Array.from({ length: 8 }, (_, index) => ({ x: 11, y: 6 + index })),
+      { x: 12, y: 6 },
+      ...Array.from({ length: 4 }, (_, index) => ({ x: 12 + index, y: 12 })),
+    ];
+    const containsTile = (tiles: Tile[], tile: Tile) =>
+      tiles.some(({ x, y }) => x === tile.x && y === tile.y);
+    await data(
+      await request.patch(api + '/parks/me/roads', {
+        headers,
+        data: {
+          add: roads.filter((tile) => !containsTile(preflight.pathTiles, tile)),
+          remove: preflight.pathTiles.filter((tile) => !containsTile(roads, tile)),
+        },
+      }),
+    );
     await build('visitor-viewing-platform', 12, 10, 30);
-    await build('habitat-carnivore', 14, 9, 180);
+    expect((await post('/milestone-synthesis/safety')).status()).toBe(400);
     await build('operation-security-center', 14, 13, 180);
+    expect(await prisma.building.count({ where: { parkId, typeId: 'habitat-carnivore' } })).toBe(0);
     expect((await checkState()).safetyRequirements).toEqual([]);
     const safetyResults = await Promise.all([
       post('/milestone-synthesis/safety'),
@@ -130,6 +158,7 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
       ],
     });
     await data(await post('/milestone-synthesis/prepare'));
+    expect((await post('/stories/chapters/chapter-3/complete')).status()).toBe(400);
     const visitingParent = await prisma.dinosaur.create({
       data: {
         parkId: visitor.park.id,
@@ -165,7 +194,8 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
     ]);
     const first = await data<FirstSynthesisState>(claims[0]);
     const second = await data<FirstSynthesisState>(claims[1]);
-    const resultId = first.job!.resultDinosaurId!;
+    let resultId = first.job!.resultDinosaurId!;
+    expect(first.firstExhibition).toBe('protected');
     expect(first.builderSlots).toBe(2);
     expect(second.job?.resultDinosaurId).toBe(resultId);
     expect(second.job?.exhibitedAt).toBe(null);
@@ -200,7 +230,35 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
       collected: true,
       ownedCount: 1,
     });
+    const original = await prisma.dinosaur.findUniqueOrThrow({ where: { id: resultId } });
+    await prisma.dinosaur.update({
+      where: { id: resultId },
+      data: { lastFedAt: new Date(Date.now() - 72 * 3_600_000) },
+    });
+    expect(await data(await get(`/dinosaurs/${resultId}`))).toMatchObject({
+      happiness: original.happiness,
+      hunger: original.hunger,
+      isInPark: false,
+    });
+    expect((await request.delete(api + '/dinosaurs/' + resultId, { headers })).status()).toBe(400);
     expect((await place(resultId, 8, 8)).status()).toBe(400);
+
+    // Exercise a legacy saved job whose received dinosaur row no longer exists.
+    await prisma.dinosaur.delete({ where: { id: resultId } });
+    const missing = await checkState();
+    expect(missing.firstExhibition).toBe('needs-restore');
+    const [restore, retryRestore] = await Promise.all([
+      post('/milestone-synthesis/restore'),
+      post('/milestone-synthesis/restore'),
+    ]);
+    const restored = await data<FirstSynthesisState>(restore);
+    expect(restored.firstExhibition).toBe('protected');
+    expect(restored.job?.resultDinosaurId).not.toBe(resultId);
+    expect(restored.job?.claimedAt).toBe(first.job?.claimedAt);
+    expect(restored.gold).toBe(missing.gold);
+    resultId = restored.job!.resultDinosaurId!;
+    expect((await data<FirstSynthesisState>(retryRestore)).job?.resultDinosaurId).toBe(resultId);
+    expect(await prisma.dinosaur.count({ where: { parkId, speciesId: 'stegoceratops' } })).toBe(1);
 
     await prisma.resourceInventory.updateMany({
       where: { parkId, quality: 0 },
@@ -210,7 +268,7 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
       await post('/buildings', { typeId: 'habitat-hybrid-zone', positionX: 13, positionY: 5 }),
     );
     await data(
-      await post('/buildings', { typeId: 'research-hatchery', positionX: 4, positionY: 14 }),
+      await post('/buildings', { typeId: 'research-hatchery', positionX: 6, positionY: 14 }),
     );
     expect(
       (
@@ -224,8 +282,43 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
     });
     expect((await place(resultId, 13, 5)).status()).toBe(400);
     await data(await request.patch(api + '/parks/me/open', { headers, data: { isOpen: true } }));
-    await data(await place(resultId, 13, 5));
+    await prisma.park.update({
+      where: { id: parkId },
+      data: {
+        fenceLayout: {
+          habitats: {
+            [habitat.id]: [
+              { tile: { x: 0, y: 0 }, corner: 'nw' },
+              { tile: { x: 2, y: 0 }, corner: 'ne' },
+              { tile: { x: 2, y: 2 }, corner: 'se' },
+            ],
+          },
+        },
+      },
+    });
+    expect(
+      await data(await get(`/dinosaurs/${resultId}/placement-preview?positionX=14&positionY=6`)),
+    ).toMatchObject({ welfare: { status: 'blocked', issues: [{ code: 'adequate-space' }] } });
+    expect((await place(resultId, 14, 6)).status()).toBe(400);
+    expect((await checkState()).firstExhibition).toBe('protected');
+    await prisma.park.update({ where: { id: parkId }, data: { fenceLayout: {} } });
+    const waited = await prisma.dinosaur.update({
+      where: { id: resultId },
+      data: { lastFedAt: new Date(Date.now() - 72 * 3_600_000) },
+    });
+    const { goldVault } = await data<{ goldVault: { capacity: number } }>(
+      await get('/parks/me/operations'),
+    );
+    await prisma.currency.update({
+      where: { userId: owner.user.id },
+      data: { gold: goldVault.capacity },
+    });
+    expect(await data(await place(resultId, 13, 5))).toMatchObject({
+      happiness: waited.happiness,
+      hunger: waited.hunger,
+    });
     const final = await checkState();
+    expect(final.firstExhibition).toBe('exhibited');
     expect(final.job?.exhibitedAt).toBeTruthy();
     expect(final.job?.resultDinosaurId).toBe(resultId);
     expect(await prisma.dinosaur.findUniqueOrThrow({ where: { id: resultId } })).toMatchObject({
@@ -238,6 +331,9 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
         where: { userId_chapterId: { userId: owner.user.id, chapterId: 'chapter-3' } },
       }),
     ).toMatchObject({ completed: true, sceneId: null });
+    const later = await data<FirstSynthesisState>(await post('/milestone-synthesis/restore'));
+    expect(later.job?.resultDinosaurId).toBe(resultId);
+    expect(later.job?.exhibitedAt).toBe(final.job?.exhibitedAt);
   } finally {
     await prisma.user
       .deleteMany({

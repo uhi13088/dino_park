@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsIn,
+  IsOptional,
   IsString,
   IsUUID,
 } from 'class-validator';
@@ -23,7 +24,18 @@ class StartMilestoneSynthesisDto {
   parentIds!: string[];
 }
 
-class StartRepeatSynthesisDto extends StartMilestoneSynthesisDto {
+class StartRepeatSynthesisDto {
+  @IsOptional()
+  @IsString()
+  recipeId?: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2)
+  @ArrayUnique()
+  @IsString({ each: true })
+  parentIds!: string[];
+
   @IsIn([...REPEAT_SYNTHESIS_FOCI])
   focus!: RepeatSynthesisFocus;
 
@@ -59,8 +71,15 @@ export class MilestoneSynthesisController {
     return this.synthesis.claim(userId);
   }
 
-  @Get('repeat') repeatState(@CurrentUser('id') userId: string) {
-    return this.repeat.status(userId);
+  @Post('restore') restore(@CurrentUser('id') userId: string) {
+    return this.synthesis.restore(userId);
+  }
+
+  @Get('repeat') repeatState(
+    @CurrentUser('id') userId: string,
+    @Query('recipeId') recipeId?: string,
+  ) {
+    return this.repeat.status(userId, recipeId);
   }
 
   @Post('repeat/start') startRepeat(

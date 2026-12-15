@@ -1,5 +1,10 @@
 import { getBuildingById } from '@dino-park/game-data';
-import type { BuildingResponse, DinosaurResponse } from '@dino-park/shared';
+import {
+  getBoundaryCornerCutShape,
+  type BoundaryCornerCut,
+  type BuildingResponse,
+  type DinosaurResponse,
+} from '@dino-park/shared';
 import { gridToScreen } from '../engine/IsometricGrid';
 
 const GRASSLAND_ID = 'habitat-grassland';
@@ -28,6 +33,8 @@ export function findParasaurolophusWalk(
   buildings: Building[],
   dinosaurs: Dinosaur[],
   grid: GridSize,
+  habitatCuts: Readonly<Record<string, readonly BoundaryCornerCut[]>> = {},
+  sceneryObstacles: readonly Point[] = [],
 ): ParasaurolophusWalkRoute | null {
   const x = dinosaur.positionX;
   const y = dinosaur.positionY;
@@ -52,34 +59,62 @@ export function findParasaurolophusWalk(
   const maxX = Math.min(grid.width, habitat.positionX + grasslandSize.width) - 1 + cellInset;
   const maxY = Math.min(grid.height, habitat.positionY + grasslandSize.height) - 1 + cellInset;
   const home = gridToScreen(x, y);
-  const depth = x + y;
+  const depth = x - y;
+  const cutLines = (habitatCuts[habitat.id] ?? []).map((cut) => {
+    const { axis } = getBoundaryCornerCutShape(cut);
+    const centerX = habitat.positionX + cut.tile.x;
+    const centerY = habitat.positionY + cut.tile.y;
+    const sign = cut.corner === 'nw' || cut.corner === 'sw' ? 1 : -1;
+    return { axis, centerX, centerY, sign };
+  });
   const obstructions = buildings
     .filter((item) => item.id !== habitat.id)
     .map((item) => {
       const size = getBuildingById(item.typeId)?.size ?? { width: 1, height: 1 };
-      // The track has constant x + y. Intersect its interval with the building footprint.
+      // A horizontal walk keeps x − y constant.
       return {
-        start: Math.max(item.positionX - 0.5, depth - (item.positionY + size.height - 0.5)),
-        end: Math.min(item.positionX + size.width - 0.5, depth - (item.positionY - 0.5)),
+        start: Math.max(item.positionX - 0.5, depth + item.positionY - 0.5),
+        end: Math.min(
+          item.positionX + size.width - 0.5,
+          depth + item.positionY + size.height - 0.5,
+        ),
       };
     });
+  for (const tile of sceneryObstacles) {
+    obstructions.push({
+      start: Math.max(tile.x - 0.5, depth + tile.y - 0.5),
+      end: Math.min(tile.x + 0.5, depth + tile.y + 0.5),
+    });
+  }
   const neighbors = dinosaurs
     .filter((item) => item.isInPark && item.id !== dinosaur.id)
     .map((item) => gridToScreen(item.positionX, item.positionY));
-  const maxRight = Math.min(MAX_WALK_GRID_OFFSET, maxX - x, y - minY);
-  const maxLeft = Math.min(MAX_WALK_GRID_OFFSET, x - minX, maxY - y);
+  const maxRight = Math.min(MAX_WALK_GRID_OFFSET, maxX - x, maxY - y);
+  const maxLeft = Math.min(MAX_WALK_GRID_OFFSET, x - minX, y - minY);
 
   for (const direction of maxRight >= maxLeft ? [1, -1] : [-1, 1]) {
     const maxOffset = direction === 1 ? maxRight : maxLeft;
     for (const offset of [maxOffset, maxOffset * 0.67]) {
       if (offset < SHORTEST_WALK_GRID_OFFSET) continue;
       const targetX = x + offset * direction;
+      const targetY = y + offset * direction;
+      const beyondCut = cutLines.some(({ axis, centerX, centerY, sign }) =>
+        [
+          { x, y },
+          { x: targetX, y: targetY },
+        ].some((point) => {
+          const distance =
+            point.x - centerX + (point.y - centerY) * (axis === 'horizontal' ? 1 : -1);
+          return distance * sign < FENCE_CLEARANCE;
+        }),
+      );
+      if (beyondCut) continue;
       const start = Math.min(x, targetX);
       const end = Math.max(x, targetX);
       if (obstructions.some((block) => Math.max(start, block.start) <= Math.min(end, block.end)))
         continue;
 
-      const destination = gridToScreen(targetX, y - offset * direction);
+      const destination = { x: gridToScreen(targetX, targetY).x, y: home.y };
       const left = Math.min(home.x, destination.x);
       const right = Math.max(home.x, destination.x);
       const reachesCreature = neighbors.some((neighbor) => {

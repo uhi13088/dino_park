@@ -9,6 +9,7 @@ import sys
 
 sys.dont_write_bytecode = True
 import research_cost_model_v06 as model
+import research_effect_model_v06 as effect_model
 
 OUTPUT = model.ROOT / 'packages/game-data/src/research/progression.generated.json'
 BUILDING_IDS = {
@@ -29,6 +30,10 @@ def rank(technology_id, level):
         'costs': {key: source[key] for key in COST_KEYS},
         'durationSeconds': source['seconds'],
         'minimumDurationSeconds': source['min_seconds'],
+        **({'prerequisites': [
+            {'technologyId': required, 'level': rank}
+            for required, rank in model.RANK_PARENTS[technology_id, level]
+        ]} if (technology_id, level) in model.RANK_PARENTS else {}),
     }
 
 
@@ -40,7 +45,7 @@ def facility(building_id, level):
         'costs': {key: source[key] for key in COST_KEYS},
         'durationSeconds': source['seconds'],
         'minimumDurationSeconds': int(model.building.P['final_upgrade_min_seconds'])
-        if level == MAX_FACILITY_LEVEL else 0,
+        if level == MAX_FACILITY_LEVEL and building_id!='lab' else 0,
         'parkLevel': source['park'],
         'afterFirstHero': source['after_hero'],
         'effect': float(source['effect']),
@@ -54,7 +59,7 @@ def render():
         {
             'id': identifier,
             'name': node['항목'],
-            'description': re.sub(r'\s+\[레벨별 효과\]\([^)]+\)\.?$', '', node['목적']),
+            'description': effect_model.player_effect(identifier,effect_model.all_effects()[identifier]['levels'][0]) if identifier in effect_model.LIVE_EFFECTS else re.sub(r'\s+\[레벨별 효과\]\([^)]+\)\.?$', '', node['목적']),
             'family': identifier.split('-', 1)[0],
             'prerequisites': [
                 {'technologyId': required, 'level': level}
@@ -75,6 +80,10 @@ def render():
 
     return {
         'technology': technology,
+        'effectText': {key:[effect_model.player_effect(key,row) for row in definition['levels']]
+                    for key,definition in effect_model.all_effects().items()},
+        'effects': {key:[int(row['value']) for row in definition['levels']]
+                    for key,definition in effect_model.all_effects().items()},
         'facilities': facilities,
         'researchPolicy': {
             'goldQuantum': model.POLICY['actual_gold_quantum'],
@@ -84,6 +93,8 @@ def render():
             'budgetPercent': research_effects('gene-study-budget'),
             'protocolPercent': research_effects('gene-study-protocol'),
             'entryBonusPercent': research_effects('ops-entry'),
+            'facilityMaintenancePercent': research_effects('ops-maintenance'),
+            'productionTimePercent': [row['value'] for row in effect_model.LEVELS['ops-processing']],
             'careAdaptationPercent': research_effects('care-adaptation'),
         },
     }

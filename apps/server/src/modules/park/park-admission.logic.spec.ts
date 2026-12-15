@@ -1,22 +1,45 @@
 import {
   admissionDiagnosis,
   admissionSnapshot,
+  authoredRoadReservedTiles,
   currentDinosaurState,
   dinosaurCareBoundaries,
   dinosaurCareCheckpoint,
+  entranceExit,
+  entranceSides,
   exhibitSafetyIssue,
+  footprint,
   parkExhibitRiskPoints,
+  redirectExhibitVisitors,
 } from './park-admission.logic';
 import { BuildingStatus } from '@prisma/client';
-import { Rarity, STEGO_BASE_COMPETITIVE_STATS } from '@dino-park/shared';
+import { Rarity, STEGO_BASE_COMPETITIVE_STATS, emptySafariLayout } from '@dino-park/shared';
 import {
   getDinosaurById,
   getExperimentalHybridDesign,
   SECURITY_CENTER_TYPE_ID,
 } from '@dino-park/game-data';
 import { previewHybridExhibit } from '../dinosaur/hybrid-exhibit.logic';
+import { describeExhibitPlacement } from './exhibit-placement.logic';
+import { starterRecoveryFeedDinosaur } from './park-recovery-feed.logic';
+import { redistributedCrowdingImprovements } from './park-growth-operations.logic';
 
-import { AT, building, dinosaur, world } from './park-admission.fixtures';
+import { AT, building, busyHarborWorld, dinosaur, world } from './park-admission.fixtures';
+
+it('offers starter food only when first care blocks a safe connected Para exhibit', () => {
+  const park = world();
+  park.isOpen = false;
+  park.admissionCareCompleted = false;
+  park.dinosaurs[0].hunger = 25;
+  park.dinosaurs[0].intimacy = 0;
+  expect(starterRecoveryFeedDinosaur(park, AT)?.id).toBe('para');
+  expect(
+    starterRecoveryFeedDinosaur({ ...park, admissionCareCompleted: true }, AT),
+  ).toBeUndefined();
+  expect(starterRecoveryFeedDinosaur({ ...park, roadLayout: [] }, AT)).toBeUndefined();
+  park.dinosaurs[0].isRelief = true;
+  expect(starterRecoveryFeedDinosaur(park, AT)).toBeUndefined();
+});
 
 it('reserves security for a dangerous habitat in either placement order', () => {
   const park = world();
@@ -80,6 +103,24 @@ it('keeps the security center operating during expansion and applies the new upk
   park.buildings.push({ ...center, id: 'another', positionX: 16, positionY: 4 });
   expect(admissionSnapshot(park, AT + 150_000).hourlyMaintenance).toBeCloseTo(
     after.hourlyMaintenance + 87,
+  );
+});
+
+it('discounts only operating facilities from the completed maintenance research time', () => {
+  const park = world();
+  park.buildings.push(building('security', SECURITY_CENTER_TYPE_ID, 15, 9));
+  const total = admissionSnapshot(park, AT).hourlyMaintenance;
+  const facilities = admissionSnapshot({ ...park, dinosaurs: [] }, AT).hourlyMaintenance;
+  park.technologyResearch = [
+    { technologyId: 'ops-maintenance', level: 1, completesAt: new Date(AT + 1_000) },
+    { technologyId: 'ops-maintenance', level: 2, completesAt: new Date(AT + 2_000) },
+  ];
+  expect(admissionSnapshot(park, AT + 999).hourlyMaintenance).toBe(total);
+  expect(admissionSnapshot(park, AT + 1_000).hourlyMaintenance).toBeCloseTo(
+    total - facilities * 0.02,
+  );
+  expect(admissionSnapshot(park, AT + 2_000).hourlyMaintenance).toBeCloseTo(
+    total - facilities * 0.04,
   );
 });
 
@@ -152,6 +193,54 @@ describe('environment adaptation', () => {
 });
 
 describe('paid admission topology and demand', () => {
+  it('keeps the whole gate frontage on exposed owned land and walks only owned tiles', () => {
+    const park = world();
+    park.earlyParcel = { x: 20, y: 7, width: 4, height: 4 };
+    const gate = park.buildings.find((row) => row.id === 'gate')!;
+    expect(entranceSides(gate, park)).toContain('bottom');
+    expect(entranceSides({ ...gate, positionX: 16, positionY: 6 }, park)).not.toContain('right');
+    Object.assign(gate, { positionX: 20, positionY: 7, entranceSide: 'right' });
+    expect(entranceSides(gate, park)).toEqual(['right']);
+    expect(entranceExit(gate, park)).toEqual({ x: 19, y: 9 });
+    const snapshot = admissionSnapshot(park, AT);
+    expect(snapshot.boundaryReady).toBe(true);
+    expect(snapshot.canOpen).toBe(true);
+    expect(snapshot.connectedRoadTiles).toContainEqual({ x: 19, y: 6 });
+    expect(snapshot.connectedRoadTiles).not.toContainEqual({ x: 20, y: 6 });
+  });
+  it('applies Alex care from selection, combines with research and preserves past care when moved', () => {
+    const park = world();
+    const para = park.dinosaurs[0];
+    const hour = 3_600_000;
+    park.leaderId = 'alex';
+    park.leaderSelectedAt = new Date(AT + hour);
+    park.technologyResearch = [
+      { technologyId: 'care-adaptation', completesAt: new Date(AT + 2 * hour) },
+    ];
+    expect(dinosaurCareCheckpoint(para, park, AT + hour)).toEqual({ at: AT + hour, savedMs: 0 });
+    const leave = AT + 3 * hour;
+    const careProgress = dinosaurCareCheckpoint(para, park, leave);
+    expect(careProgress?.savedMs).toBeCloseTo(1_141_200);
+    expect(
+      dinosaurCareCheckpoint({ ...para, positionX: 3, careProgress }, park, leave + hour)?.savedMs,
+    ).toBeCloseTo(1_141_200);
+  });
+
+  it('redirects at most 20% from each congested exhibit and preserves total occupancy', () => {
+    const result = redirectExhibitVisitors([
+      { id: 'crowded', visitors: 40, viewingCapacity: 20 },
+      { id: 'spare', visitors: 4, viewingCapacity: 12 },
+      { id: 'small', visitors: 3, viewingCapacity: 5 },
+    ]);
+    expect(result.redirectedVisitors).toBe(8);
+    expect(Object.fromEntries(result.counts)).toEqual({ crowded: 32, spare: 12, small: 3 });
+    const crowded = redirectExhibitVisitors([
+      { id: 'crowded', visitors: 40, viewingCapacity: 20 },
+      { id: 'also-crowded', visitors: 12, viewingCapacity: 10 },
+    ]);
+    expect(crowded.redirectedVisitors).toBe(0);
+  });
+
   it('applies only the highest completed entrance research rank to gate capacity', () => {
     const park = world();
     park.technologyResearch = [
@@ -159,8 +248,8 @@ describe('paid admission topology and demand', () => {
       { technologyId: 'ops-entry', level: 2, completesAt: new Date(AT + 3600) },
     ];
     expect(admissionSnapshot(park, AT - 1).entranceResearchCompleted).toBe(false);
-    expect(admissionSnapshot(park, AT + 3599).gateCapacity).toBe(104);
-    expect(admissionSnapshot(park, AT + 3600).gateCapacity).toBe(108);
+    expect(admissionSnapshot(park, AT + 3599).gateCapacity).toBeCloseTo(16.64);
+    expect(admissionSnapshot(park, AT + 3600).gateCapacity).toBeCloseTo(17.28);
   });
 
   it('earns only through reachable, compatible exhibited dinosaurs and caps admission', () => {
@@ -298,8 +387,61 @@ describe('viewing platform resource extension', () => {
 });
 
 describe('admission bottlenecks and platform impact', () => {
+  it('hands the bottleneck from the ferry to the entrance as the fleet grows', () => {
+    const park = busyHarborWorld();
+    const base = admissionSnapshot(park, AT);
+    expect(base).toMatchObject({ visitorsPerMinute: 36, occupancyCapacity: 244 });
+    expect(admissionDiagnosis(base, undefined, AT).bottlenecks).toEqual(['harbor']);
+
+    park.harborService = { targetLevel: 2, completesAt: AT + 30_000 };
+    expect(admissionSnapshot(park, AT + 29_999).visitorsPerMinute).toBe(36);
+    const twoBoats = admissionSnapshot(park, AT + 30_000);
+    expect(twoBoats).toMatchObject({
+      visitorsPerMinute: 62,
+      occupancyCapacity: 244,
+      harbor: { visitorsPerMinute: 72 },
+    });
+    expect(admissionDiagnosis(twoBoats, undefined, AT + 30_000).bottlenecks).toEqual(['entrance']);
+
+    park.harborService = { targetLevel: 3, completesAt: AT + 60_000 };
+    const largeBoats = admissionSnapshot(park, AT + 60_000);
+    expect(largeBoats).toMatchObject({
+      visitorsPerMinute: 62,
+      occupancyCapacity: 244,
+      harbor: { visitorsPerMinute: 96 },
+    });
+    expect(admissionDiagnosis(largeBoats, undefined, AT + 60_000).bottlenecks).toEqual([
+      'entrance',
+    ]);
+  });
+
+  it('keeps the main gate open at the previously completed rank during construction', () => {
+    const park = busyHarborWorld();
+    park.harborService = { targetLevel: 2, completesAt: AT - 1 };
+    const gate = park.buildings[0];
+    gate.level = 4;
+    gate.status = 'UPGRADING';
+    gate.completesAt = new Date(AT + 120_000);
+    const before = admissionSnapshot(park, AT + 119_999);
+    const after = admissionSnapshot(park, AT + 120_000);
+    expect(before).toMatchObject({ gateCapacity: 36, visitorsPerMinute: 36 });
+    expect(after).toMatchObject({ gateCapacity: 52, visitorsPerMinute: 52 });
+    expect(after.hourlyMaintenance - before.hourlyMaintenance).toBe(3);
+  });
+
+  it('explains why a more popular exhibition does not raise a harbor-limited admission rate', () => {
+    const park = busyHarborWorld();
+    const before = admissionSnapshot(park, AT);
+    park.dinosaurs[0].speciesId = 'iguanodon';
+    const after = admissionSnapshot(park, AT);
+    expect(after.demand).toBeGreaterThan(before.demand);
+    expect(after.visitorsPerMinute).toBe(before.visitorsPerMinute);
+    expect(describeExhibitPlacement(before, after).explanation).toContain('선착장 배편');
+  });
+
   it('counts occupied, compatible, completed and connected exhibits, with a fixed gain per zone', () => {
     const park = world();
+    park.buildings[1].level = 3;
     const second = building('second', 'habitat-grassland', 2, 3);
     const third = building('third', 'habitat-grassland', 13, 6);
     park.buildings.push(second, third);
@@ -339,6 +481,7 @@ describe('admission bottlenecks and platform impact', () => {
 
   function busyExhibitPark() {
     const park = world();
+    park.buildings[1].level = 2;
     const deck = building('deck', 'visitor-viewing-platform', 13, 8);
     park.buildings.push(deck, building('hybrid', 'habitat-hybrid-zone', 13, 5));
     Object.assign(park.dinosaurs[0], {
@@ -363,20 +506,185 @@ describe('admission bottlenecks and platform impact', () => {
       { id: 'grass', visitors: 4, viewingCapacity: 12 },
       { id: 'hybrid', visitors: 39, viewingCapacity: 20 },
     ]);
-    expect(exhibits.map(({ visitorPath }) => visitorPath?.at(-1))).toEqual([
-      { x: 11, y: 10 },
-      { x: 14, y: 8 },
-    ]);
-    for (const { visitorPath } of exhibits) {
+    for (const { id, visitorPath } of exhibits) {
       expect(visitorPath?.[0]).toEqual({ x: 13, y: 15 });
+      const target = visitorPath?.at(-1);
+      const exhibit = park.buildings.find((building) => building.id === id)!;
+      expect(
+        footprint(exhibit).some(
+          ({ x, y }) => target && Math.abs(target.x - x) + Math.abs(target.y - y) === 1,
+        ),
+      ).toBe(true);
       for (const [i, tile] of (visitorPath ?? []).entries()) {
         expect(snapshot.pathTiles).toContainEqual(tile);
         const previous = visitorPath?.[i - 1];
-        if (previous) {
-          expect(Math.abs(tile.x - previous.x) + Math.abs(tile.y - previous.y)).toBe(1);
-        }
+        if (previous) expect(snapshot.pathEdges).toContainEqual({ from: previous, to: tile });
       }
     }
+    expect(snapshot.pathEdges.some(({ from, to }) => from.x !== to.x && from.y !== to.y)).toBe(
+      true,
+    );
+  });
+
+  it('requires a net reduction in people without viewing space, with the same exhibits and guests', () => {
+    const { park } = busyExhibitPark();
+    const before = admissionSnapshot(park, AT);
+    park.dinosaurs.push({
+      ...dinosaur('trike', 'triceratops'),
+      positionX: 8,
+      positionY: 8,
+      competitiveStats: { ...STEGO_BASE_COMPETITIVE_STATS, appeal: 15 },
+    });
+    const after = admissionSnapshot(park, AT);
+    // Before: 4 + 39 guests for 12 + 20 places. After: 16 + 27. Overflow falls from 19 to 11.
+    expect(redistributedCrowdingImprovements(before, after, AT, 43)).toEqual(['hybrid']);
+    expect(redistributedCrowdingImprovements(before, after, AT, 0)).toEqual([]);
+    expect(redistributedCrowdingImprovements(before, after, AT, 10)).toEqual([]);
+    expect(redistributedCrowdingImprovements(after, before, AT, 43)).toEqual([]);
+    expect(redistributedCrowdingImprovements(after, after, AT, 43)).toEqual([]);
+    // Once both displays are full, drawing more guests from one to the other only shifts the queue.
+    park.dinosaurs[2].competitiveStats = { ...STEGO_BASE_COMPETITIVE_STATS, appeal: 20 };
+    expect(redistributedCrowdingImprovements(after, admissionSnapshot(park, AT), AT, 43)).toEqual(
+      [],
+    );
+    expect(
+      redistributedCrowdingImprovements(before, { ...after, isRecovery: true }, AT, 43),
+    ).toEqual([]);
+    park.dinosaurs = [park.dinosaurs[1]];
+    expect(redistributedCrowdingImprovements(after, admissionSnapshot(park, AT), AT, 43)).toEqual(
+      [],
+    );
+  });
+
+  it('walks around one outside corner for occupied exhibits without lengthening the arrival route', () => {
+    const park = world();
+    park.buildings.push(building('empty', 'habitat-grassland', 4, 3));
+    const snapshot = admissionSnapshot(park, AT);
+    const [exhibit] = admissionDiagnosis(snapshot, undefined, AT, 24).exhibits;
+    const route = [
+      { x: 10, y: 11 },
+      { x: 9, y: 11 },
+      { x: 8, y: 11 },
+      { x: 7, y: 11 },
+      { x: 7, y: 10 },
+      { x: 7, y: 9 },
+    ];
+    expect(exhibit.visitorPath?.at(-1)).toEqual(route[0]);
+    expect(exhibit.viewingPath).toEqual(route);
+    expect(exhibit.viewingCornerIndex).toBe(3);
+    expect(snapshot.viewingWalks.has('empty')).toBe(false);
+    expect(snapshot.pathTiles).toEqual(expect.arrayContaining(route));
+    expect(snapshot.pathEdges).toEqual(
+      expect.arrayContaining(route.slice(1).map((to, index) => ({ from: route[index], to }))),
+    );
+    expect(new Set(snapshot.pathTiles.map(({ x, y }) => `${x},${y}`)).size).toBe(
+      snapshot.pathTiles.length,
+    );
+  });
+
+  it('chooses the other corner when clipped and falls back to a single face when blocked', () => {
+    const park = world();
+    const initial = admissionSnapshot(park, AT);
+    park.fenceLayout = {
+      habitats: { grass: [{ tile: { x: 0, y: 2 }, corner: 'sw' }] },
+    };
+    const clipped = admissionSnapshot(park, AT);
+    expect(clipped.viewingWalks.get('grass')).toEqual({
+      tiles: [
+        { x: 10, y: 11 },
+        { x: 11, y: 11 },
+        { x: 11, y: 10 },
+        { x: 11, y: 9 },
+      ],
+      cornerIndex: 1,
+    });
+    expect(clipped.pathTiles).not.toContainEqual({ x: 8, y: 11 });
+
+    const layout = emptySafariLayout();
+    layout.secondaryBarrier = [
+      { from: { x: 11, y: 11 }, to: { x: 11, y: 10 }, kind: 'gate', open: true },
+    ];
+    park.safariLayout = JSON.parse(JSON.stringify({ layout }));
+    const obstructed = admissionSnapshot(park, AT);
+    expect(obstructed.viewingWalks.get('grass')).toEqual({
+      tiles: [
+        { x: 10, y: 11 },
+        { x: 9, y: 11 },
+      ],
+    });
+    expect(obstructed.pathTiles).not.toContainEqual({ x: 11, y: 11 });
+    expect(obstructed.visitorPaths.get('grass')).toEqual(initial.visitorPaths.get('grass'));
+    expect(obstructed).toMatchObject({
+      occupancyCapacity: initial.occupancyCapacity,
+      visitorsPerMinute: initial.visitorsPerMinute,
+      hourlyMaintenance: initial.hourlyMaintenance,
+    });
+
+    park.buildings.push(building('bench', 'amenity-bench', 9, 11));
+    expect(admissionSnapshot(park, AT).viewingWalks.has('grass')).toBe(false);
+  });
+
+  it('allows both new path directions without cutting occupied corners or bypassing barrier gates', () => {
+    const park = world();
+    const start = { x: 13, y: 15 };
+    const vertical = { x: 12, y: 14 };
+    const horizontal = { x: 14, y: 14 };
+    const initial = admissionSnapshot(park, AT);
+    expect(initial.neighborsByTile.get('13,15')).toEqual(
+      expect.arrayContaining([vertical, horizontal]),
+    );
+    park.buildings.push(building('bench', 'amenity-bench', 12, 15));
+    const layout = emptySafariLayout();
+    layout.secondaryBarrier = [{ from: start, to: { x: 14, y: 15 }, kind: 'gate', open: true }];
+    park.safariLayout = JSON.parse(JSON.stringify({ layout }));
+    const changed = admissionSnapshot(park, AT);
+    expect(changed.neighborsByTile.get('13,15')).not.toContainEqual(vertical);
+    expect(changed.neighborsByTile.get('13,15')).not.toContainEqual(horizontal);
+    expect(changed.neighborsByTile.get('13,15')).toContainEqual({ x: 13, y: 14 });
+    expect(changed.pathEdges).toContainEqual({ from: start, to: { x: 13, y: 14 } });
+  });
+
+  it('preserves authored corners and reserves only useful diagonals', () => {
+    const park = world();
+    const start = { x: 13, y: 15 };
+    const end = { x: 12, y: 14 };
+    const shoulder = { x: 12, y: 15 };
+    const otherShoulder = { x: 13, y: 14 };
+    park.roadLayout = [start, end];
+    expect(admissionSnapshot(park, AT).pathEdges).toEqual([{ from: start, to: end }]);
+    expect(authoredRoadReservedTiles(park, AT)).toEqual(
+      expect.arrayContaining([shoulder, otherShoulder]),
+    );
+    park.roadLayout = [start, shoulder, end];
+    expect(admissionSnapshot(park, AT).pathEdges).toEqual([
+      { from: start, to: shoulder },
+      { from: shoulder, to: end },
+    ]);
+    expect(authoredRoadReservedTiles(park, AT)).not.toContainEqual(otherShoulder);
+    park.roadLayout = [start, end];
+    park.buildings.push(building('bench', 'amenity-bench', otherShoulder.x, otherShoulder.y));
+    expect(admissionSnapshot(park, AT).pathEdges).toEqual([]);
+  });
+
+  it('routes visitors to both reachable sides even when their frontage paths do not meet', () => {
+    const park = world();
+    park.roadLayout = [
+      ...[8, 9, 10, 11, 12, 13, 14, 15].map((y) => ({ x: 13, y })),
+      ...[10, 11, 12].map((x) => ({ x, y: 11 })),
+      ...[11, 12].map((x) => ({ x, y: 8 })),
+    ];
+    const snapshot = admissionSnapshot(park, AT);
+    const [exhibit] = admissionDiagnosis(snapshot, undefined, AT, 24).exhibits;
+    expect(exhibit.viewingTiles).toEqual([
+      { x: 10, y: 11 },
+      { x: 11, y: 8 },
+    ]);
+    expect(exhibit.viewingRoutes).toHaveLength(2);
+    for (const route of exhibit.viewingRoutes ?? []) {
+      expect(route.viewingPath).toEqual([route.arrivalPath.at(-1)]);
+      expect(route.departurePath).toEqual([...route.arrivalPath].reverse());
+    }
+    expect(snapshot.occupancyCapacity).toBe(24);
   });
 
   it('predicts the actual local congestion and satisfaction after upgrade at the same admission rate', () => {
@@ -449,7 +757,7 @@ describe('admission bottlenecks and platform impact', () => {
     });
     const diagnosis = admissionDiagnosis(admissionSnapshot(park, AT), undefined, AT);
     expect(diagnosis).toMatchObject({
-      gatePerMinute: 104,
+      gatePerMinute: 16.64,
       exhibitPerMinute: 12,
       bottlenecks: ['demand', 'exhibit'],
       entranceResearchCompleted: true,

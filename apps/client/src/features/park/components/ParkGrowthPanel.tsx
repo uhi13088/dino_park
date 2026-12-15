@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PARK_LEVEL_EIGHT_REPEAT_RIM_MISSION_ID,
@@ -75,6 +75,7 @@ const nextMilestone = {
 const formatNumber = (value: number) => value.toLocaleString('ko-KR');
 
 interface Props {
+  guideMissions?: ReactNode;
   isParkOpen: boolean;
   canRepeatSynthesis?: boolean;
   stage?: ParkEarlyGrowthStage;
@@ -88,6 +89,7 @@ interface Props {
 }
 
 export default function ParkGrowthPanel({
+  guideMissions,
   isParkOpen,
   canRepeatSynthesis = false,
   stage = 5,
@@ -189,7 +191,9 @@ export default function ParkGrowthPanel({
     researchEffect = '화석 계곡의 기슭 화석층에서 재조사 가능';
   }
 
-  const runAction = (action: Parameters<typeof mutation.mutate>[0]) => {
+  const runAction = (
+    action: Exclude<Parameters<typeof mutation.mutate>[0], { kind: 'claim-pair' }>,
+  ) => {
     setNotice('');
     mutation.mutate(stage === 5 || action.kind === 'claim-route' ? action : { ...action, stage }, {
       onSuccess: (updated) => {
@@ -293,6 +297,7 @@ export default function ParkGrowthPanel({
         </Button>
       </header>
       <div className="park-growth__body" ref={body}>
+        {guideMissions}
         {query.error && (
           <div className="park-growth__notice">
             <p role="alert">성장 목표를 불러오지 못했어요.</p>
@@ -401,12 +406,22 @@ export default function ParkGrowthPanel({
                     >
                       <div>
                         <h3 id={`park-growth-${goal.id}`}>{label.title}</h3>
-                        <p>
-                          {label.requirement}
-                          {goal.id === 'operation' &&
-                            ` ${formatNumber(goal.progress)} / ${formatNumber(goal.target)}명`}
-                        </p>
-                        {goal.id === 'research' && researchDetails}
+                        {goal.status === 'claimed' && !achieved ? (
+                          <details>
+                            <summary>완료 조건 보기</summary>
+                            {label.requirement}
+                            {goal.id === 'research' && researchDetails}
+                          </details>
+                        ) : (
+                          <>
+                            <p>
+                              {label.requirement}
+                              {goal.id === 'operation' &&
+                                ` ${formatNumber(goal.progress)} / ${formatNumber(goal.target)}명`}
+                            </p>
+                            {goal.id === 'research' && researchDetails}
+                          </>
+                        )}
                       </div>
                       <div className="park-growth__action">
                         {goal.status === 'claimable' ? (
@@ -451,6 +466,11 @@ export default function ParkGrowthPanel({
                 );
               })}
             </ul>
+            {routes && stage !== 5 && !achieved && !routes.claimedRoute && (
+              <p className="park-growth__midgame-guide">
+                운영과 탐험 실적은 함께 쌓여요. 먼저 보상을 받은 경로 하나로 진급해요.
+              </p>
+            )}
             {routes && stage !== 5 && (
               <ParkGrowthRoutesPanel
                 stage={stage}

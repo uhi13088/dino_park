@@ -5,11 +5,19 @@ import type { ExperimentalHybridIdentity } from './experimental-hybrid.types';
  */
 
 import { User } from './user.types';
-import { Park } from './park.types';
+import { Park, ParkHarborResponse, ParkResortResponse } from './park.types';
 import { Currency, TransactionType } from './economy.types';
 import { BuildingStatus } from './building.types';
+import type { BoundaryTile } from './park-boundary.types';
+import type { HabitatEnrichmentPlacement } from './park-habitat-enrichment.types';
+import type { ParkIceCreamServiceResponse } from './park-ice-cream.types';
 import { ExplorationStatus } from './exploration.types';
 import type { DinosaurCompetitiveStats } from './dinosaur.types';
+import type {
+  GreatFigureCareerTrack,
+  GreatFigureNewPointTrack,
+  GreatFigurePointBalances,
+} from './great-figure.types';
 import type { ParkEntranceSide } from '../utils/park-entrance.utils';
 import type { ShuttleDepartureInterval, ShuttleRouteEstimate } from '../utils/park-shuttle.utils';
 
@@ -114,7 +122,7 @@ export interface UpdateTutorialRequest {
 
 export interface ParkResponse extends Pick<
   Park,
-  'id' | 'name' | 'level' | 'exp' | 'gridSizeX' | 'gridSizeY'
+  'id' | 'name' | 'level' | 'exp' | 'gridSizeX' | 'gridSizeY' | 'islandLayout' | 'islandParcelIds'
 > {}
 
 export interface ParkSummaryResponse extends ParkResponse {
@@ -142,6 +150,8 @@ export interface StarterParkResponse {
 // ========================================
 
 export interface DinosaurResponse {
+  lastFedAt?: string;
+  keeperRound?: number;
   id: string;
   speciesId: string;
   nickname: string | null;
@@ -153,6 +163,7 @@ export interface DinosaurResponse {
   positionX: number;
   positionY: number;
   isInPark: boolean;
+  isRelief?: boolean;
   competitiveStats?: DinosaurCompetitiveStats | null;
   hybrid?: ExperimentalHybridIdentity;
 }
@@ -199,15 +210,18 @@ export interface PlaceDinosaurRequest {
 
 export interface FeedDinosaurResponse extends DinosaurResponse {
   goldSpent: number;
+  feedSpent?: number;
   happinessGain: number;
   hungerReduce: number;
   intimacyGain: number;
 }
 
-export interface InteractDinosaurResponse {
-  dinosaur: DinosaurResponse;
+export interface InteractDinosaurResponse extends DinosaurResponse {
+  happinessGain: number;
   intimacyGain: number;
   expGain: number;
+  leveledUp: boolean;
+  newLevel?: number;
 }
 
 // ========================================
@@ -223,14 +237,28 @@ export interface BuildingResponse {
   status: BuildingStatus;
   assignedGreatFigureId: string | null;
   completesAt?: string | null;
+  startsAt?: string | null;
+  nextLevelCost?: number | null;
   entranceSide?: ParkEntranceSide | null;
   isMirrored?: boolean;
+  habitatTiles?: BoundaryTile[] | null;
 }
 
 export interface MoveParkEntranceRequest {
   positionX: number;
   positionY: number;
   side?: ParkEntranceSide;
+}
+
+export interface EditParkRoadsRequest {
+  add: BoundaryTile[];
+  remove: BoundaryTile[];
+}
+
+export interface ParkViewingRoute {
+  arrivalPath: BoundaryTile[];
+  viewingPath: BoundaryTile[];
+  departurePath: BoundaryTile[];
 }
 
 export interface BuildingListResponse {
@@ -243,6 +271,7 @@ export interface CreateBuildingRequest {
   positionX: number;
   positionY: number;
   isMirrored?: boolean;
+  reserve?: boolean;
 }
 
 export interface AssignGreatFigureRequest {
@@ -280,8 +309,16 @@ export interface TransactionListResponse {
 }
 
 export interface OfflineRevenueResponse {
-  collected: number;
-  hours: number;
+  offlineHours: number;
+  baseRevenue: number;
+  /** Offline admission ticket price divided by the online ticket price. */
+  offlineRate: number;
+  totalRevenue: number;
+  collected: boolean;
+  grossAdmissionGold: number;
+  grossRideGold: number;
+  grossResortGold: number;
+  maintenanceGold: number;
 }
 
 // ========================================
@@ -333,7 +370,25 @@ export interface ClaimExplorationResponse {
 // 위인 API
 // ========================================
 
+export interface GreatFigureSupport {
+  held: string;
+  heldPercent: number;
+  assigned: string | null;
+  assignedPercent: number;
+  target: string;
+  key: string;
+  cap: number;
+}
+
 export interface GreatFigureResponse {
+  support?: GreatFigureSupport;
+  nextSupport?: GreatFigureSupport | null;
+  trainingGold?: number;
+  nextLevelExp?: number | null;
+  activeSynergies?: Array<{ name: string; label: string; percent: number }>;
+  facilities?: Array<{ id: string; name: string }>;
+  trainingPreview?: string;
+  admissionProgress?: { count: number; target: number };
   id: string;
   figureId: string;
   name: string;
@@ -353,15 +408,19 @@ export interface GreatFigureListResponse {
 }
 
 export interface GreatFigureTypeResponse {
+  support?: GreatFigureSupport;
   id: string;
   name: string;
   nameKo: string;
   job: string;
   rarity: string;
   recruitCost: number;
+  pointTrack: GreatFigureCareerTrack;
   description: string;
   quote: string;
   isOwned: boolean;
+  isUnlocked: boolean;
+  unlockRequirement: string;
   canRecruit: boolean;
 }
 
@@ -375,6 +434,9 @@ export interface RecruitGreatFigureRequest {
 
 export interface RecruitGreatFigureResponse {
   greatFigure: GreatFigureResponse;
+  points: number;
+  balances: GreatFigurePointBalances;
+  pointTrack: GreatFigureCareerTrack;
 }
 
 export interface AssignGreatFigureToBuildingRequest {
@@ -383,6 +445,23 @@ export interface AssignGreatFigureToBuildingRequest {
 
 export interface GreatFigurePointsResponse {
   points: number;
+  balances: GreatFigurePointBalances;
+  paidVisitors: number;
+  nextVisitorRewardIn: number;
+  securityProgress?: { safeSpecies: number; checked: boolean; nextCenter?: number };
+  legacyAllocationAvailable: boolean;
+}
+
+export interface GreatFigureAllocationRequest {
+  allocations: Partial<Record<GreatFigureNewPointTrack, number>>;
+}
+
+export interface ThemedExhibitionResponse {
+  giants?: { selected: boolean; missing: string[] };
+  unlocked: boolean;
+  enabled: boolean;
+  active: boolean;
+  missingSpecies: string[];
 }
 
 // ========================================
@@ -424,6 +503,36 @@ export interface StoryChapterResponse {
 
 export interface StoryChapterListResponse {
   chapters: StoryChapterResponse[];
+}
+
+export interface PersonalStoryEntry {
+  id: string;
+  title: string;
+  titleKo: string;
+  group: 'side' | 'season';
+  season?: number;
+  isUnlocked: boolean;
+  isStarted: boolean;
+  isCompleted: boolean;
+  currentSceneId: string | null;
+  unlockRequirement?: string;
+}
+
+export interface PersonalStoriesResponse {
+  stories: PersonalStoryEntry[];
+  glacier: {
+    gold: number;
+    cost: number;
+    seconds: number;
+    scouts: { id: string; name: string; busy: boolean }[];
+    assignment: { id: string; readyAt: string; ready: boolean } | null;
+    reportClaimed: boolean;
+    canDispatch: boolean;
+  };
+  legacyExhibit: {
+    selectedId: string | null;
+    options: { id: string; title: string; visited: boolean }[];
+  };
 }
 
 export interface StorySceneResponse {
@@ -504,22 +613,33 @@ export interface ParkShuttleResponse {
 
 /** Server-owned paid admission state; visitors drawn on the map are illustrative. */
 export interface ParkOperationsResponse {
+  starterFeedDinosaurId?: string;
+  earlyParcel?: import('./park-rides.types').ParkParcelBounds | null;
+  islandLayout?: Park['islandLayout'];
+  islandParcelIds?: string[];
+  habitatEnrichments?: { habitatId: string; props: HabitatEnrichmentPlacement[] }[];
+  habitatEnrichment?: { habitatId: string; props: HabitatEnrichmentPlacement[] };
+  iceCream?: ParkIceCreamServiceResponse;
   isOpen: boolean;
   canOpen: boolean;
   openingRequirements: string[];
   ticketPrice: number;
   /** Operating throughput before the vault blocks paid admission. */
   visitorsPerMinute: number;
+  /** Operating throughput during the payable offline window, with space in the vault. */
+  offlineVisitorsPerMinute?: number;
   demandPerMinute: number;
-  /** Maximum admissions per minute given the entrance and exhibit turnover. */
+  /** Maximum admissions per minute given the harbor, entrance and exhibit turnover. */
   capacity: number;
   occupancy?: { current: number; capacity: number; visitSeconds: number };
   /** Current admission limits and the next supported upgrade's local viewing effect. */
   admission?: {
     gatePerMinute: number;
     exhibitPerMinute: number;
+    harborPerMinute?: number;
     exhibitCount: number;
-    bottlenecks: Array<'demand' | 'entrance' | 'exhibit'>;
+    redirectedVisitors?: number;
+    bottlenecks: Array<'demand' | 'entrance' | 'exhibit' | 'harbor'>;
     entranceResearchCompleted: boolean;
     exhibitedDinosaurIds: string[];
     exhibits: Array<
@@ -528,9 +648,17 @@ export interface ParkOperationsResponse {
         dinosaurIds: string[];
         /** Walkable tiles from the entrance to this exhibit's viewing perimeter. */
         visitorPath?: Array<{ x: number; y: number }>;
+        /** Short walk outside the exhibit, starting at the last tile of visitorPath. */
+        viewingPath?: Array<{ x: number; y: number }>;
+        /** Zero-based index of the outside corner crossed between two fence sides. */
+        viewingCornerIndex?: number;
+        /** Points with a direct view of this exhibit and a road connection to the gate. */
+        viewingTiles?: BoundaryTile[];
+        viewingRoutes?: ParkViewingRoute[];
         /** Estimated share of the people currently inside the park. */
         visitors?: number;
         viewingCapacity?: number;
+        localViewing?: import('./park-habitat-viewing.types').ParkHabitatViewing;
       }
     >;
     platformImpact: {
@@ -553,6 +681,15 @@ export interface ParkOperationsResponse {
   parkLevel: number;
   firstVisitorsGoal: { current: number; target: number; rewarded: boolean };
   pathTiles: Array<{ x: number; y: number }>;
+  pathEdges?: Array<{ from: { x: number; y: number }; to: { x: number; y: number } }>;
+  roadsAuthored?: boolean;
+  roadSuggestion?: {
+    dinosaurId: string;
+    tiles: BoundaryTile[];
+    edges: Array<{ from: BoundaryTile; to: BoundaryTile }>;
+  };
+  roadBlockedTiles?: BoundaryTile[];
+  fenceLayout?: import('./park-boundary.types').ParkFenceLayout;
   entrance: {
     id: string;
     x: number;
@@ -561,8 +698,13 @@ export interface ParkOperationsResponse {
     height: number;
     onBoundary: boolean;
     side?: ParkEntranceSide | null;
+    level?: number;
+    visitorsPerMinute?: number;
+    connected?: boolean;
   } | null;
   suggestedEntrance: { x: number; y: number } | null;
   viewingPlatform: { id: string; level: number; status: string; completesAt: string | null } | null;
   shuttle?: ParkShuttleResponse;
+  harbor?: ParkHarborResponse;
+  resort?: ParkResortResponse;
 }

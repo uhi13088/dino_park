@@ -18,22 +18,37 @@ const definitions = [
 const C = {ink:'#193C2B', muted:'#526859', line:'#D6E0D3', bg:'#F5F8F0', white:'#FFFFFF'};
 const W=1940,H=1450,NW=270,NH=108,PAD=64,TOP=225,GH=1082;
 const esc = value => String(value).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-function table(key) {
-  const tag=`tech:nodes-${key}`;
+function table(name) {
+  const tag=`tech:${name}`;
   const block=markdown.split(`<!-- ${tag} -->`)[1]?.split(`<!-- /${tag} -->`)[0];
   if(!block) throw new Error(`Missing ${tag}`);
   const rows=block.split('\n').filter(x=>x.startsWith('|')).map(x=>x.trim().slice(1,-1).split('|').map(x=>x.trim()));
   return rows.slice(2).map(cells=>Object.fromEntries(rows[0].map((name,i)=>[name,cells[i]])));
 }
-const familyNodes = new Map(definitions.map(({key}) => [key, table(key)]));
+const familyNodes = new Map(definitions.map(({key}) => [key, table(`nodes-${key}`)]));
 const all = [...familyNodes.values()].flat();
 const byId=new Map(all.map(n=>[n.id,n]));
 if(all.length!==69 || byId.size!==all.length)throw new Error('Expected 69 unique nodes');
-function parents(n) {return n['선행']==='-'?[]:n['선행'].split(',').map(s=>{const [id,level]=s.split(':');return {id,level:Number(level)};});}
-const edges=all.flatMap(n=>parents(n).map(p=>({from:p.id,to:n.id,level:p.level})));
+const rankParents = new Map();
+for (const row of table('rank-prerequisites')) {
+  const n = byId.get(row.id), prerequisite = byId.get(row.prerequisite);
+  const rank = Number(row.level), level = Number(row.prerequisite_level);
+  if (!n || !prerequisite || !Number.isInteger(rank) || rank < 1 || rank > Number(n.max)
+      || !Number.isInteger(level) || level < 1 || level > Number(prerequisite.max)) {
+    throw new Error(`Invalid rank prerequisite ${JSON.stringify(row)}`);
+  }
+  if (!rankParents.has(row.id)) rankParents.set(row.id, []);
+  rankParents.get(row.id).push({id: prerequisite.id, level, rank});
+}
+function parents(n, rank) {
+  const common = n['선행']==='-'?[]:n['선행'].split(',').map(s=>{const [id,level]=s.split(':');return {id,level:Number(level)};});
+  const rankSpecific = rankParents.get(n.id) || [];
+  return common.concat(rank == null ? rankSpecific : rankSpecific.filter(p => p.rank === rank));
+}
+const edges=all.flatMap(n=>parents(n).map(p=>({from:p.id,to:n.id,level:p.level,rank:p.rank})));
 const roots=all.filter(n=>!parents(n).length);
 const labCache=new Map();
-function requiredLab(id,rank=1){const key=id+':'+rank;if(labCache.has(key))return labCache.get(key);const n=byId.get(id);const own=Number(n['연구소단계'].split(',')[rank-1]);const result=Math.max(own,...parents(n).map(p=>requiredLab(p.id,p.level)));labCache.set(key,result);return result;}
+function requiredLab(id,rank=1){const key=id+':'+rank;if(labCache.has(key))return labCache.get(key);const n=byId.get(id);const own=Number(n['연구소단계'].split(',')[rank-1]);const result=Math.max(own,...parents(n,rank).map(p=>requiredLab(p.id,p.level)));labCache.set(key,result);return result;}
 if(edges.length!==63 || roots.length!==7)throw new Error('Canonical edge/root counts changed; review the diagram');
 function text(x,y,label,size=24,weight=500,fill=C.ink,extra='') {
   return `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" ${extra}>${esc(label)}</text>`;
@@ -90,17 +105,24 @@ function panel(d) {
   s+=icon(d.key,58,42,d.color,62)+text(142,85,d.name,45,700,d.color)+text(145,121,d.caption,22,500,C.muted);
   s+=pill(W-273,68,`${ns.length}개 기술`,C.white,d.color,23);
   s+=text(W-280,119,'각 항목 최대 Lv.3 또는 5',19,500,C.muted);
-  s+=text(64,196,'실제 선행 관계 →',19,600,C.muted)+text(W-64,196,'연결선 Lv. = 필요한 선행 기술 레벨',18,400,C.muted,'text-anchor="end"');
   const local=edges.filter(e=>byId.get(e.to)['계열']===d.name);
+  const hasRankSpecificEdge = local.some(e => e.rank != null);
+  const legend = hasRankSpecificEdge
+    ? '연결선 Lv. = 선행 연구 레벨 · 점선 Lv.1 → 2 = 선행 Lv.1이 오른쪽 연구 Lv.2에 필요'
+    : '연결선 Lv. = 필요한 선행 기술 레벨';
+  s+=text(64,196,'실제 선행 관계 →',19,600,C.muted)+text(W-64,196,legend,18,400,C.muted,'text-anchor="end"');
   // Connectors are drawn first, so cards remain unobstructed.
   for(const [index,e]of local.entries()){
     const a=positions.get(e.from),b=positions.get(e.to),x1=a.x+NW,y1=a.y+NH/2,x2=b.x,y2=b.y+NH/2;
     const dx=x2-x1,mid=x1+dx*.50;
-    s+=`<path data-edge="${e.from}:${e.to}" d="M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2-8},${y2}" fill="none" stroke="${d.color}" stroke-opacity=".53" stroke-width="2.6" marker-end="url(#arrow-${d.key})"/>`;
+    const rankStyle = e.rank == null ? '' : ` data-target-rank="${e.rank}" stroke-dasharray="6 5"`;
+    s+=`<path data-edge="${e.from}:${e.to}" d="M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2-8},${y2}" fill="none" stroke="${d.color}" stroke-opacity=".53" stroke-width="2.6"${rankStyle} marker-end="url(#arrow-${d.key})"/>`;
     const t=.56, u=1-t;
     const lx=u*u*u*x1+3*u*u*t*mid+3*u*t*t*mid+t*t*t*(x2-8);
     const ly=u*u*u*y1+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y2;
-    s+=`<g data-edge-label="${index}"><rect x="${lx-30}" y="${ly-12}" width="60" height="24" rx="12" fill="${C.white}" stroke="${d.color}" stroke-opacity=".24"/>`+text(lx,ly+6,`Lv.${e.level}`,16,600,d.color,'text-anchor="middle"')+'</g>';
+    const label = `Lv.${e.level}` + (e.rank == null ? '' : ` → ${e.rank}`);
+    const labelWidth = e.rank == null ? 60 : 85;
+    s+=`<g data-edge-label="${index}"><rect x="${lx-labelWidth/2}" y="${ly-12}" width="${labelWidth}" height="24" rx="12" fill="${C.white}" stroke="${d.color}" stroke-opacity=".24"/>`+text(lx,ly+6,label,16,600,d.color,'text-anchor="middle"')+'</g>';
   }
   for(const n of ns){
     const p=positions.get(n.id), name=n['항목'];const nameFont=(name.replaceAll(' ','').length>9?23:25);
@@ -138,17 +160,23 @@ async function main(){
   const page=await browser.newPage({deviceScaleFactor:1});
   const labelFailures=[];
   for(const a of assets){
-    fs.writeFileSync(path.join(output,a.name+'.svg'),a.svg);
+    const svgPath = path.join(output, a.name + '.svg');
+    const pngPath = path.join(output, a.name + '.png');
+    const redraw = !fs.existsSync(pngPath) || !fs.existsSync(svgPath)
+      || fs.readFileSync(svgPath, 'utf8') !== a.svg;
     await page.setViewportSize({width:a.width,height:a.height});
     await page.setContent(`<html lang="ko"><meta charset="utf-8"><style>html,body{margin:0;padding:0;width:${a.width}px;height:${a.height}px}svg{display:block}</style>${a.svg}</html>`);
     await page.evaluate(()=>document.fonts.ready);
     const labels=await page.locator('[data-node] text').evaluateAll(els=>els.filter(el=>!el.textContent.startsWith('최대')&&el.getAttribute('font-size')>=23).map(el=>({label:el.textContent,w:el.getBBox().width})).filter(x=>x.w>236));
     labelFailures.push(...labels);
-    await page.screenshot({path:path.join(output,a.name+'.png'),fullPage:true});
+    if (redraw && !labels.length) {
+      await page.screenshot({path:pngPath,fullPage:true});
+      fs.writeFileSync(svgPath, a.svg);
+    }
   }
   await browser.close();
   if(labelFailures.length)throw new Error(`Text exceeds card: ${JSON.stringify(labelFailures)}`);
-  const report={source:'docs/current/research-trees.md',sourceSha256,nodeCount:all.length,edgeCount:edges.length,rootCount:roots.length,accountState:false,requiredFirstLab:Object.fromEntries(all.map(n=>[n.id,requiredLab(n.id)])),labelOverflow:labelFailures,families:panels.map(p=>({key:p.d.key,nodes:p.nodes.length,edges:p.edges,columns:p.columns})),files:assets.map(a=>({name:a.name,width:a.width,height:a.height}))};
+  const report={source:'docs/current/research-trees.md',sourceSha256,nodeCount:all.length,edgeCount:edges.length,rootCount:roots.length,rankSpecificEdges:edges.filter(e=>e.rank!=null),accountState:false,requiredFirstLab:Object.fromEntries(all.map(n=>[n.id,requiredLab(n.id)])),labelOverflow:labelFailures,families:panels.map(p=>({key:p.d.key,nodes:p.nodes.length,edges:p.edges,columns:p.columns})),files:assets.map(a=>({name:a.name,width:a.width,height:a.height}))};
   fs.writeFileSync(path.join(output,'render-check.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report,null,2));
 }

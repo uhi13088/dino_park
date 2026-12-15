@@ -28,12 +28,7 @@
         "alternatives": [
           {
             "kind": "research",
-            "technologyId": "gene-analysis",
-            "level": 1
-          },
-          {
-            "kind": "research",
-            "technologyId": "care-isolation",
+            "technologyId": "exp-clue-comparison",
             "level": 1
           }
         ]
@@ -59,8 +54,8 @@
         "rewardXp": 2111,
         "alternatives": [
           {
-            "kind": "paid",
-            "amount": 1600
+            "kind": "connected-exhibits",
+            "amount": 3
           }
         ]
       }
@@ -80,6 +75,18 @@
             "typeId": "research-dna-lab",
             "level": 5,
             "name": "DNA 연구소"
+          },
+          {
+            "kind": "building",
+            "typeId": "production-warehouse",
+            "level": 2,
+            "name": "창고"
+          },
+          {
+            "kind": "building",
+            "typeId": "operation-entrance-gate",
+            "level": 3,
+            "name": "입구 게이트"
           }
         ]
       },
@@ -105,7 +112,7 @@
         "alternatives": [
           {
             "kind": "dispatch",
-            "missionId": "natural-target-dimorphodon",
+            "missionId": "gene-target-dracorex",
             "reward": "egg"
           },
           {
@@ -120,8 +127,8 @@
         "rewardXp": 2612,
         "alternatives": [
           {
-            "kind": "paid",
-            "amount": 2500
+            "kind": "connected-exhibits",
+            "amount": 4
           }
         ]
       }
@@ -185,8 +192,12 @@
         "rewardXp": 3157,
         "alternatives": [
           {
-            "kind": "paid",
-            "amount": 3600
+            "kind": "connected-exhibits",
+            "amount": 4
+          },
+          {
+            "kind": "viewing-improvements",
+            "amount": 1
           }
         ]
       }
@@ -221,6 +232,11 @@
         "alternatives": [
           {
             "kind": "research",
+            "technologyId": "ops-entry",
+            "level": 2
+          },
+          {
+            "kind": "research",
             "technologyId": "gene-common-herbivore",
             "level": 2
           }
@@ -232,7 +248,7 @@
         "alternatives": [
           {
             "kind": "dispatch",
-            "missionId": "gene-target-ankylosaurus",
+            "missionId": "gene-target-edmontosaurus",
             "reward": "egg"
           },
           {
@@ -247,8 +263,12 @@
         "rewardXp": 3745,
         "alternatives": [
           {
-            "kind": "paid",
-            "amount": 4900
+            "kind": "connected-exhibits",
+            "amount": 5
+          },
+          {
+            "kind": "viewing-improvements",
+            "amount": 1
           }
         ]
       }
@@ -299,7 +319,7 @@
         "alternatives": [
           {
             "kind": "dispatch",
-            "missionId": "gene-target-carnotaurus",
+            "missionId": "gene-target-compsognathus",
             "reward": "egg"
           },
           {
@@ -314,8 +334,12 @@
         "rewardXp": 4380,
         "alternatives": [
           {
-            "kind": "paid",
-            "amount": 6400
+            "kind": "connected-exhibits",
+            "amount": 5
+          },
+          {
+            "kind": "viewing-improvements",
+            "amount": 1
           }
         ]
       }
@@ -350,13 +374,13 @@
         "alternatives": [
           {
             "kind": "research",
-            "technologyId": "care-incubation",
+            "technologyId": "gene-common-carnivore",
             "level": 1
           },
           {
             "kind": "research",
-            "technologyId": "ops-entry",
-            "level": 2
+            "technologyId": "care-incubation",
+            "level": 1
           }
         ]
       },
@@ -366,12 +390,12 @@
         "alternatives": [
           {
             "kind": "dispatch",
-            "missionId": "gene-target-corythosaurus",
+            "missionId": "natural-target-dimorphodon",
             "reward": "egg"
           },
           {
             "kind": "dispatch",
-            "missionId": "gene-target-dracorex",
+            "missionId": "gene-target-corythosaurus",
             "reward": "egg"
           }
         ]
@@ -381,8 +405,12 @@
         "rewardXp": 5059,
         "alternatives": [
           {
-            "kind": "paid",
-            "amount": 8100
+            "kind": "connected-exhibits",
+            "amount": 6
+          },
+          {
+            "kind": "viewing-improvements",
+            "amount": 2
           }
         ]
       }
@@ -402,6 +430,12 @@
             "typeId": "research-dna-lab",
             "level": 10,
             "name": "DNA 연구소"
+          },
+          {
+            "kind": "building",
+            "typeId": "operation-entrance-gate",
+            "level": 4,
+            "name": "입구 게이트"
           }
         ]
       },
@@ -409,6 +443,11 @@
         "id": "research",
         "rewardXp": 5780,
         "alternatives": [
+          {
+            "kind": "research",
+            "technologyId": "exp-field-mapping",
+            "level": 1
+          },
           {
             "kind": "research",
             "technologyId": "gene-common-carnivore",
@@ -422,13 +461,13 @@
         "alternatives": [
           {
             "kind": "dispatch",
-            "missionId": "gene-target-pachycephalosaurus",
+            "missionId": "gene-target-dilophosaurus",
             "reward": "egg"
           },
           {
             "kind": "dispatch",
-            "missionId": "mission.abandoned-lab.repeat-wall-store-survey.v1",
-            "reward": "material"
+            "missionId": "gene-target-pachycephalosaurus",
+            "reward": "egg"
           }
         ]
       },
@@ -437,8 +476,1794 @@
         "rewardXp": 5783,
         "alternatives": [
           {
-            "kind": "paid",
-            "amount": 10000
+            "kind": "connected-exhibits",
+            "amount": 6
+          },
+          {
+            "kind": "viewing-improvements",
+            "amount": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 15,
+    "targetLevel": 16,
+    "labPreparation": 11,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 6545,
+        "alternatives": [
+          {
+            "kind": "building",
+            "typeId": "production-warehouse",
+            "level": 4,
+            "name": "창고"
+          },
+          {
+            "kind": "building",
+            "typeId": "research-dna-lab",
+            "level": 11,
+            "name": "DNA 연구소"
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 6545,
+        "alternatives": [
+          {
+            "kind": "research",
+            "technologyId": "gene-analysis",
+            "level": 1
+          },
+          {
+            "kind": "research",
+            "technologyId": "gene-analysis",
+            "level": 2
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 6545,
+        "alternatives": [
+          {
+            "kind": "dispatch",
+            "missionId": "mission.mutation-crater.basic-mutation-cell.v1",
+            "reward": "material"
+          },
+          {
+            "kind": "synthesis",
+            "speciesId": "parasaurolophus-lux"
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 6546,
+        "alternatives": [
+          {
+            "kind": "connected-exhibits",
+            "amount": 5
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 16,
+    "targetLevel": 17,
+    "labPreparation": 12,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 7351,
+        "alternatives": [
+          {
+            "kind": "building",
+            "typeId": "visitor-viewing-platform",
+            "level": 4,
+            "name": "관람대"
+          },
+          {
+            "kind": "building",
+            "typeId": "research-dna-lab",
+            "level": 12,
+            "name": "DNA 연구소"
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 7351,
+        "alternatives": [
+          {
+            "kind": "research",
+            "technologyId": "care-adaptation",
+            "level": 4
+          },
+          {
+            "kind": "research",
+            "technologyId": "ops-entry",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 7351,
+        "alternatives": [
+          {
+            "kind": "dispatch",
+            "missionId": "natural-target-ichthyosaurus",
+            "reward": "egg"
+          },
+          {
+            "kind": "dispatch",
+            "missionId": "mission.fossil-valley.middle-repeat.v1",
+            "reward": "material"
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 7353,
+        "alternatives": [
+          {
+            "kind": "viewing-improvements",
+            "amount": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 17,
+    "targetLevel": 18,
+    "labPreparation": 13,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 8199,
+        "alternatives": [
+          {
+            "kind": "building",
+            "typeId": "operation-entrance-gate",
+            "level": 4,
+            "name": "입구 게이트"
+          },
+          {
+            "kind": "building",
+            "typeId": "research-dna-lab",
+            "level": 13,
+            "name": "DNA 연구소"
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 8199,
+        "alternatives": [
+          {
+            "kind": "research",
+            "technologyId": "exp-risk-reading",
+            "level": 1
+          },
+          {
+            "kind": "research",
+            "technologyId": "care-nutrition",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 8199,
+        "alternatives": [
+          {
+            "kind": "dispatch",
+            "missionId": "natural-target-plesiosaurus",
+            "reward": "egg"
+          },
+          {
+            "kind": "dispatch",
+            "missionId": "mission.fossil-valley.outer-terrace-survey.v1",
+            "reward": "material"
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 8200,
+        "alternatives": [
+          {
+            "kind": "connected-exhibits",
+            "amount": 6
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 18,
+    "targetLevel": 19,
+    "labPreparation": 14,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 9087,
+        "alternatives": [
+          {
+            "kind": "building",
+            "typeId": "habitat-forest",
+            "level": 1,
+            "name": "숲 서식지"
+          },
+          {
+            "kind": "building",
+            "typeId": "research-dna-lab",
+            "level": 14,
+            "name": "DNA 연구소"
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 9087,
+        "alternatives": [
+          {
+            "kind": "research",
+            "technologyId": "exp-cave-strata",
+            "level": 1
+          },
+          {
+            "kind": "research",
+            "technologyId": "care-interaction",
+            "level": 1
+          },
+          {
+            "kind": "research",
+            "technologyId": "care-isolation",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 9087,
+        "alternatives": [
+          {
+            "kind": "dispatch",
+            "missionId": "natural-target-pteranodon",
+            "reward": "egg"
+          },
+          {
+            "kind": "dispatch",
+            "missionId": "mission.mineral-cave.strata-pair.v1",
+            "reward": "material"
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 9090,
+        "alternatives": [
+          {
+            "kind": "expanded-habitat-observation"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 19,
+    "targetLevel": 20,
+    "labPreparation": 15,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 10016,
+        "alternatives": [
+          {
+            "kind": "building",
+            "typeId": "operation-vault",
+            "level": 2,
+            "name": "파크 금고"
+          },
+          {
+            "kind": "building",
+            "typeId": "research-dna-lab",
+            "level": 15,
+            "name": "DNA 연구소"
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 10016,
+        "alternatives": [
+          {
+            "kind": "research",
+            "technologyId": "care-marine",
+            "level": 1
+          },
+          {
+            "kind": "research",
+            "technologyId": "ops-maintenance",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 10016,
+        "alternatives": [
+          {
+            "kind": "dispatch",
+            "missionId": "natural-target-rhamphorhynchus",
+            "reward": "egg"
+          },
+          {
+            "kind": "dispatch",
+            "missionId": "mission.primal-swamp.middle-repeat.v1",
+            "reward": "material"
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 10018,
+        "alternatives": [
+          {
+            "kind": "viewing-improvements",
+            "amount": 2
+          },
+          {
+            "kind": "connected-exhibits",
+            "amount": 7
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 20,
+    "targetLevel": 21,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 10985,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 13
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 10985,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 4
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 10985,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 12,
+            "regions": 2
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 10987,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 8
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 21,
+    "targetLevel": 22,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 11994,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 14
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 11994,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 5
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 11994,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 13,
+            "regions": 2
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 11994,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 9
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 22,
+    "targetLevel": 23,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 13041,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 15
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 13041,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 6
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 13041,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 14,
+            "regions": 2
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 13043,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 10
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 23,
+    "targetLevel": 24,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 14127,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 16
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 14127,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 7
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 14127,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 15,
+            "regions": 2
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 14130,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 11
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 24,
+    "targetLevel": 25,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 15252,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 17
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 15252,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 8
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 15252,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 16,
+            "regions": 2
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 15255,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 12
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 25,
+    "targetLevel": 26,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 16415,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 18
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 16415,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 9
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 16415,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 17,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 16418,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 13
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 26,
+    "targetLevel": 27,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 17616,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 19
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 17616,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 10
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 17616,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 18,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 17618,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 14
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 27,
+    "targetLevel": 28,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 18854,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 20
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 18854,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 11
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 18854,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 19,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 18857,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 15
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 28,
+    "targetLevel": 29,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 20130,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 21
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 20130,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 12
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 20130,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 20,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 20131,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 16
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 29,
+    "targetLevel": 30,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 21443,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 22
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 21443,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 13
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 21443,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 21,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 21443,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 17
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 30,
+    "targetLevel": 31,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 22792,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 23
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 22792,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 14
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 22792,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 22,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 22793,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 18
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 31,
+    "targetLevel": 32,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 24178,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 24
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 24178,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 15
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 24178,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 23,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 24178,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 19
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 32,
+    "targetLevel": 33,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 25600,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 25
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 25600,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 16
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 25600,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 24,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 25600,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 20
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 33,
+    "targetLevel": 34,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 27057,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 26
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 27057,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 17
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 27057,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 25,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 27060,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 21
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 34,
+    "targetLevel": 35,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 28551,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 27
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 28551,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 18
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 28551,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 26,
+            "regions": 3
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 28553,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 22
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 35,
+    "targetLevel": 36,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 30081,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 28
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 30081,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 19
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 30081,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 27,
+            "regions": 4
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 30081,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 23
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 36,
+    "targetLevel": 37,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 31645,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 29
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 31645,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 20
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 31645,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 28,
+            "regions": 4
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 31647,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 24
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 37,
+    "targetLevel": 38,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 33245,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 30
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 33245,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 21
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 33245,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 29,
+            "regions": 4
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 33247,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 25
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 38,
+    "targetLevel": 39,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 34880,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 31
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 34880,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 22
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 34880,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 30,
+            "regions": 4
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 34881,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 26
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 39,
+    "targetLevel": 40,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 36549,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 32
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 36549,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 23
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 36549,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 31,
+            "regions": 4
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 36552,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 27
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 40,
+    "targetLevel": 41,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 38254,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 33
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 38254,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 24
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 38254,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 32,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 38254,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 28
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 41,
+    "targetLevel": 42,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 39992,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 34
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 39992,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 25
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 39992,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 33,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 39994,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 29
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 42,
+    "targetLevel": 43,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 41765,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 35
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 41765,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 26
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 41765,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 34,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 41767,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 30
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 43,
+    "targetLevel": 44,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 43572,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 36
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 43572,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 27
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 43572,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 35,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 43574,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 31
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 44,
+    "targetLevel": 45,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 45413,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 37
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 45413,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 28
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 45413,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 36,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 45414,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 32
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 45,
+    "targetLevel": 46,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 47288,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 38
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 47288,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 29
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 47288,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 37,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 47288,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 33
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 46,
+    "targetLevel": 47,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 49196,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 39
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 49196,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 30
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 49196,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 38,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 49197,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 34
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 47,
+    "targetLevel": 48,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 51138,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 40
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 51138,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 31
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 51138,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 39,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 51139,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 35
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 48,
+    "targetLevel": 49,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 53113,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 41
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 53113,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 32
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 53113,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 40,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 53114,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 36
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stage": 49,
+    "targetLevel": 50,
+    "labPreparation": 5,
+    "goals": [
+      {
+        "id": "facility",
+        "rewardXp": 55121,
+        "alternatives": [
+          {
+            "kind": "facility-ranks",
+            "amount": 42
+          }
+        ]
+      },
+      {
+        "id": "research",
+        "rewardXp": 55121,
+        "alternatives": [
+          {
+            "kind": "research-ranks",
+            "amount": 33
+          }
+        ]
+      },
+      {
+        "id": "field",
+        "rewardXp": 55121,
+        "alternatives": [
+          {
+            "kind": "survey-reports",
+            "amount": 41,
+            "regions": 5
+          }
+        ]
+      },
+      {
+        "id": "operation",
+        "rewardXp": 55123,
+        "alternatives": [
+          {
+            "kind": "exhibit-achievements",
+            "amount": 37
           }
         ]
       }

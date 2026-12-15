@@ -3,7 +3,7 @@
     {
       "id": "ops-entry",
       "name": "입장 수속",
-      "description": "입구의 분당 처리 상한을 높여 입구 혼잡을 줄임",
+      "description": "정문 처리량 4% 증가",
       "family": "ops",
       "prerequisites": [],
       "ranks": [
@@ -64,20 +64,20 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 20000,
-            "wood": 50,
-            "stone": 50,
-            "metal": 10
+            "gold": 10250,
+            "wood": 35,
+            "stone": 35,
+            "metal": 5
           },
-          "durationSeconds": 21600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 7260,
+          "minimumDurationSeconds": 3630
         }
       ]
     },
     {
       "id": "ops-flow",
       "name": "관람 동선",
-      "description": "평균 관람 시간을 줄여 열린 전시 구역의 관람 회전율을 높임",
+      "description": "평균 관람 시간 110초",
       "family": "ops",
       "prerequisites": [
         {
@@ -91,46 +91,46 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 5000,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 3600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 49500,
-            "wood": 150,
-            "stone": 120,
-            "metal": 30
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 93600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 300000,
-            "wood": 495,
-            "stone": 420,
-            "metal": 125
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 734400,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
     {
       "id": "ops-view-facilities",
       "name": "관람시설 설계",
-      "description": "추가 관람대 2·3·4번째의 건설 권한을 단계적으로 개방",
+      "description": "관람대 최대 2곳 건설",
       "family": "ops",
       "prerequisites": [
         {
@@ -144,46 +144,46 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6500,
-            "wood": 30,
-            "stone": 25,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 4500,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 64350,
-            "wood": 165,
-            "stone": 130,
-            "metal": 30
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 118800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 390000,
-            "wood": 545,
-            "stone": 460,
-            "metal": 140
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 907200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
     {
       "id": "ops-land",
       "name": "토지 개발",
-      "description": "새 정사각 부지의 확장 권한을 개방한다. 실제 확장은 별도 미리보기·확인과 자원 소비를 거친다.",
+      "description": "섬 부지 매입비 4% 절약",
       "family": "ops",
       "prerequisites": [
         {
@@ -197,72 +197,72 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3750,
-            "wood": 20,
-            "stone": 15,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 2700,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 11450,
-            "wood": 50,
-            "stone": 35,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 9900,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 18750,
-            "wood": 75,
-            "stone": 55,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 21600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         },
         {
           "level": 4,
           "labLevel": 8,
           "afterFirstHero": true,
           "costs": {
-            "gold": 33800,
-            "wood": 105,
-            "stone": 80,
-            "metal": 20
+            "gold": 2470,
+            "wood": 13,
+            "stone": 11,
+            "metal": 3
           },
-          "durationSeconds": 45000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 936,
+          "minimumDurationSeconds": 468
         },
         {
           "level": 5,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 81900,
-            "wood": 185,
-            "stone": 150,
-            "metal": 35
+            "gold": 3220,
+            "wood": 17,
+            "stone": 14,
+            "metal": 5
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1680,
+          "minimumDurationSeconds": 840
         }
       ]
     },
     {
       "id": "ops-engineering",
       "name": "시설 고도화",
-      "description": "연구소·서식지를 포함한 주요 시설의 강화 상한을10·20·25로 단계 개방",
+      "description": "DNA 연구소·금고·창고의 강화 상한 Lv.10",
       "family": "ops",
       "prerequisites": [
         {
@@ -276,46 +276,46 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3750,
-            "wood": 20,
-            "stone": 15,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 2700,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 64350,
-            "wood": 165,
-            "stone": 130,
-            "metal": 30
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 118800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1950000,
-            "wood": 1575,
-            "stone": 1335,
-            "metal": 440
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1771200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "ops-construction",
       "name": "공사 공법",
-      "description": "개별 건설·강화 시간을 완화; 마지막 강화 최소7일 유지",
+      "description": "건물 공사 시간 3% 단축",
       "family": "ops",
       "prerequisites": [
         {
@@ -329,46 +329,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 45000,
-            "wood": 140,
-            "stone": 110,
-            "metal": 25
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 275000,
-            "wood": 475,
-            "stone": 400,
-            "metal": 120
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 691200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1430,
-            "stone": 1210,
-            "metal": 400
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "ops-processing",
       "name": "생산 공정",
-      "description": "일반4자원 생산 시간을 줄임; 생산량과 단가는 별도 효과",
+      "description": "목재·석재·금속 생산 시간 4% 단축",
       "family": "ops",
       "prerequisites": [
         {
@@ -382,72 +382,72 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 5000,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 3600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8800,
-            "wood": 45,
-            "stone": 35,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 8100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 14400,
-            "wood": 70,
-            "stone": 50,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 17100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         },
         {
           "level": 4,
           "labLevel": 8,
           "afterFirstHero": true,
           "costs": {
-            "gold": 26000,
-            "wood": 95,
-            "stone": 70,
-            "metal": 15
+            "gold": 2470,
+            "wood": 13,
+            "stone": 11,
+            "metal": 3
           },
-          "durationSeconds": 36000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 936,
+          "minimumDurationSeconds": 468
         },
         {
           "level": 5,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 63000,
-            "wood": 170,
-            "stone": 135,
-            "metal": 30
+            "gold": 3220,
+            "wood": 17,
+            "stone": 14,
+            "metal": 5
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1680,
+          "minimumDurationSeconds": 840
         }
       ]
     },
     {
       "id": "ops-batch",
       "name": "일괄 생산",
-      "description": "시설당 한 작업의 선택 회분 상한을 늘려 긴 접속 간격에 대응",
+      "description": "목재·석재·금속 기본 최대 4회분",
       "family": "ops",
       "prerequisites": [
         {
@@ -461,46 +461,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 36000,
-            "wood": 120,
-            "stone": 95,
-            "metal": 25
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 73800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 220000,
-            "wood": 405,
-            "stone": 340,
-            "metal": 100
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1200000,
-            "wood": 1220,
-            "stone": 1030,
-            "metal": 340
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "ops-storage",
       "name": "창고 적재",
-      "description": "일반4자원의 창고 저장 한도를 개선해 큰 공사와 생산 배치를 준비",
+      "description": "창고가 있으면 자재별 보관량 10% 증가",
       "family": "ops",
       "prerequisites": [
         {
@@ -514,46 +514,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 45000,
-            "wood": 140,
-            "stone": 110,
-            "metal": 25
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 275000,
-            "wood": 475,
-            "stone": 400,
-            "metal": 120
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 691200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1430,
-            "stone": 1210,
-            "metal": 400
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "ops-maintenance",
       "name": "시설 정비",
-      "description": "가동 시설 골드 유지비를 줄임; 생산 작업비·공룡 유지비 제외",
+      "description": "시설 유지비 2% 절약",
       "family": "ops",
       "prerequisites": [
         {
@@ -567,72 +567,72 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3000,
-            "wood": 15,
-            "stone": 10,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 1800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8000,
-            "wood": 25,
-            "stone": 20,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 21600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 18000,
-            "wood": 40,
-            "stone": 30,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         },
         {
           "level": 4,
           "labLevel": 8,
           "afterFirstHero": true,
           "costs": {
-            "gold": 40000,
-            "wood": 60,
-            "stone": 45,
-            "metal": 20
+            "gold": 2470,
+            "wood": 13,
+            "stone": 11,
+            "metal": 3
           },
-          "durationSeconds": 259200,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 936,
+          "minimumDurationSeconds": 468
         },
         {
           "level": 5,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 80000,
-            "wood": 90,
-            "stone": 70,
-            "metal": 35
+            "gold": 3220,
+            "wood": 17,
+            "stone": 14,
+            "metal": 5
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1680,
+          "minimumDurationSeconds": 840
         }
       ]
     },
     {
       "id": "ops-materials",
       "name": "자재 규격화",
-      "description": "일반 건설·강화의 목재/석재/금속 소모를 완화; 연구 자재 제외",
+      "description": "건설 자재 2% 절약",
       "family": "ops",
       "prerequisites": [
         {
@@ -646,72 +646,72 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 5000,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 3600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8800,
-            "wood": 45,
-            "stone": 35,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 8100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 14400,
-            "wood": 70,
-            "stone": 50,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 17100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         },
         {
           "level": 4,
           "labLevel": 8,
           "afterFirstHero": true,
           "costs": {
-            "gold": 26000,
-            "wood": 95,
-            "stone": 70,
-            "metal": 15
+            "gold": 2470,
+            "wood": 13,
+            "stone": 11,
+            "metal": 3
           },
-          "durationSeconds": 36000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 936,
+          "minimumDurationSeconds": 468
         },
         {
           "level": 5,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 63000,
-            "wood": 170,
-            "stone": 135,
-            "metal": 30
+            "gold": 3220,
+            "wood": 17,
+            "stone": 14,
+            "metal": 5
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1680,
+          "minimumDurationSeconds": 840
         }
       ]
     },
     {
       "id": "ops-procurement",
       "name": "물자 조달",
-      "description": "일반4자원의 골드 구매 단가를 개선해 급한 부족분을 조달",
+      "description": "일반 자재 구입 단가 5% 할인",
       "family": "ops",
       "prerequisites": [
         {
@@ -725,46 +725,46 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 5000,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 3600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 49500,
-            "wood": 150,
-            "stone": 120,
-            "metal": 30
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 93600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 300000,
-            "wood": 495,
-            "stone": 420,
-            "metal": 125
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 734400,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
     {
       "id": "ops-finance",
       "name": "금고 관리",
-      "description": "전체 보유 골드 저장 한도를 개선; 이자/별도 예금/직접 수익 없음",
+      "description": "금고가 있으면 골드 한도 10% 증가",
       "family": "ops",
       "prerequisites": [
         {
@@ -778,46 +778,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 45000,
-            "wood": 140,
-            "stone": 110,
-            "metal": 25
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 275000,
-            "wood": 475,
-            "stone": 400,
-            "metal": 120
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 691200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1430,
-            "stone": 1210,
-            "metal": 400
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "ops-building-budget",
       "name": "건축 경제",
-      "description": "건물 건설·강화의 골드 지출을 완화; 채용·합성 연구비 제외",
+      "description": "건물 건설·강화 골드 5% 절약",
       "family": "ops",
       "prerequisites": [
         {
@@ -831,46 +831,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 45000,
-            "wood": 140,
-            "stone": 110,
-            "metal": 25
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 275000,
-            "wood": 475,
-            "stone": 400,
-            "metal": 120
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 691200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1430,
-            "stone": 1210,
-            "metal": 400
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "ops-offline",
       "name": "부재중 운영",
-      "description": "기존 오프라인 운영 계수를 개선해 비접속 입장료·유지비를 함께 정산",
+      "description": "비접속 입장 비율 5%p 증가",
       "family": "ops",
       "prerequisites": [
         {
@@ -884,46 +884,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 45000,
-            "wood": 140,
-            "stone": 110,
-            "metal": 25
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 275000,
-            "wood": 475,
-            "stone": 400,
-            "metal": 120
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 691200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1430,
-            "stone": 1210,
-            "metal": 400
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "ops-marketing",
       "name": "파크 홍보",
-      "description": "실제 관람 가능한 공룡의 방문 수요를 높임",
+      "description": "관람 수요 3% 증가",
       "family": "ops",
       "prerequisites": [
         {
@@ -937,46 +937,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 30000,
-            "wood": 60,
-            "stone": 50,
-            "metal": 20
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 172800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 12,
           "afterFirstHero": true,
           "costs": {
-            "gold": 75000,
-            "wood": 90,
-            "stone": 75,
-            "metal": 40
+            "gold": 4290,
+            "wood": 18,
+            "stone": 15,
+            "metal": 5
           },
-          "durationSeconds": 345600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 3300,
+          "minimumDurationSeconds": 1650
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 150000,
-            "wood": 130,
-            "stone": 110,
-            "metal": 70
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
     {
       "id": "ops-comfort",
       "name": "편의시설 개선",
-      "description": "완공된 화장실의 이용 인원을 늘려 편의시설 혼잡을 완화한다.",
+      "description": "관람길 편의시설이 동시에 받는 손님 10% 증가",
       "family": "ops",
       "prerequisites": [
         {
@@ -990,46 +990,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 45000,
-            "wood": 140,
-            "stone": 110,
-            "metal": 25
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 275000,
-            "wood": 475,
-            "stone": 400,
-            "metal": 120
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 691200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1430,
-            "stone": 1210,
-            "metal": 400
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "ops-exhibitions",
       "name": "테마 전시 기획",
-      "description": "세 테마 전시 프로그램을 순서대로 열고 하나를 수동 선택한다. 지정된 세 종을 실제 관람할 수 있을 때만 수요가 증가한다.",
+      "description": "초식 친구들 전시를 열면 관람 수요 3% 증가",
       "family": "ops",
       "prerequisites": [
         {
@@ -1043,46 +1043,46 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 325000,
-            "wood": 495,
-            "stone": 420,
-            "metal": 125
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 777600,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1787500,
-            "wood": 1505,
-            "stone": 1275,
-            "metal": 420
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1641600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7800000,
-            "wood": 2905,
-            "stone": 2665,
-            "metal": 1065
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1814400
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-adaptation",
       "name": "환경 적응",
-      "description": "배치된 호환 서식지 공룡의 행복도 감소·배고픔 증가 속도를 총2/4/6/8/10% 완화한다.; 복귀 간격에 맞춘 기본 돌봄 효율을 선택한다. 기존 항목의 ID·최대 단계·효과를 보존한다.",
+      "description": "호환 서식지의 허기 증가와 행복도 감소 속도 2% 완화",
       "family": "care",
       "prerequisites": [],
       "ranks": [
@@ -1143,20 +1143,20 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 20000,
-            "wood": 50,
-            "stone": 50,
-            "metal": 10
+            "gold": 10250,
+            "wood": 35,
+            "stone": 35,
+            "metal": 5
           },
-          "durationSeconds": 21600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 7260,
+          "minimumDurationSeconds": 3630
         }
       ]
     },
     {
       "id": "care-upkeep",
       "name": "사육 관리",
-      "description": "기존 유지비 대상 공룡의 골드 유지비를 총3/6/10% 줄인다.; 공룡 수가 늘어난 뒤 관리 비용에 투자한다. 기존 항목의 ID·최대 단계·효과를 보존한다.",
+      "description": "공룡 유지비 3% 절약",
       "family": "care",
       "prerequisites": [
         {
@@ -1170,46 +1170,46 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3000,
-            "wood": 15,
-            "stone": 10,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 1800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8000,
-            "wood": 25,
-            "stone": 20,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 21600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 18000,
-            "wood": 40,
-            "stone": 30,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         }
       ]
     },
     {
       "id": "care-nutrition",
       "name": "영양 관리",
-      "description": "급식 한 번의 행복도 회복을 개선한다. 행복100 상한·배고픔 회복량·사료 소비는 유지한다.; 사료를 사용하는 실제 돌봄의 회복 가치를 높인다. 상태 악화 속도 기술과 다른 순간 효과다.",
+      "description": "급식 시 행복도 추가 회복 +2",
       "family": "care",
       "prerequisites": [
         {
@@ -1223,72 +1223,72 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 5000,
-            "wood": 30,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 3600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8800,
-            "wood": 50,
-            "stone": 30,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 8100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 14400,
-            "wood": 75,
-            "stone": 45,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 17100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         },
         {
           "level": 4,
           "labLevel": 8,
           "afterFirstHero": true,
           "costs": {
-            "gold": 26000,
-            "wood": 105,
-            "stone": 65,
-            "metal": 15
+            "gold": 2470,
+            "wood": 13,
+            "stone": 11,
+            "metal": 3
           },
-          "durationSeconds": 36000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 936,
+          "minimumDurationSeconds": 468
         },
         {
           "level": 5,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 63000,
-            "wood": 185,
-            "stone": 120,
-            "metal": 30
+            "gold": 3220,
+            "wood": 17,
+            "stone": 14,
+            "metal": 5
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1680,
+          "minimumDurationSeconds": 840
         }
       ]
     },
     {
       "id": "care-interaction",
       "name": "교감 훈련",
-      "description": "명시적 개별 교감의 행복도 회복을 개선한다. 교감 시간/기본 증가량의 원천을 통일하고 독립 교감 시각을 사용한다.; 사료 투입과 별도로 직접 교감하는 플레이에 투자한다.",
+      "description": "교감 시 행복도 추가 회복 +1",
       "family": "care",
       "prerequisites": [
         {
@@ -1302,72 +1302,72 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 5000,
-            "wood": 30,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 3600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8800,
-            "wood": 50,
-            "stone": 30,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 8100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 14400,
-            "wood": 75,
-            "stone": 45,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 17100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         },
         {
           "level": 4,
           "labLevel": 8,
           "afterFirstHero": true,
           "costs": {
-            "gold": 26000,
-            "wood": 105,
-            "stone": 65,
-            "metal": 15
+            "gold": 2470,
+            "wood": 13,
+            "stone": 11,
+            "metal": 3
           },
-          "durationSeconds": 36000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 936,
+          "minimumDurationSeconds": 468
         },
         {
           "level": 5,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 63000,
-            "wood": 185,
-            "stone": 120,
-            "metal": 30
+            "gold": 3220,
+            "wood": 17,
+            "stone": 14,
+            "metal": 5
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1680,
+          "minimumDurationSeconds": 840
         }
       ]
     },
     {
       "id": "care-group-feeding",
       "name": "단체 급식",
-      "description": "수동 선택·비용 확인·확정으로 여러 개체를 급식한다. 개체별 비용/적격은 유지한다.; 개체 수가 늘어난 파크에서 반복 조작을 줄이는 새 행동을 제공한다.",
+      "description": "전시 중인 공룡을 골라 최대 3마리까지 사료 재고로 급식",
       "family": "care",
       "prerequisites": [
         {
@@ -1381,46 +1381,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 36000,
-            "wood": 135,
-            "stone": 85,
-            "metal": 20
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 73800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 220000,
-            "wood": 445,
-            "stone": 310,
-            "metal": 90
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1200000,
-            "wood": 1340,
-            "stone": 930,
-            "metal": 295
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "care-group-interaction",
       "name": "단체 교감",
-      "description": "수동으로 여러 개체를 선택해 교감한다. 개체별 적격/쿨다운은 유지한다.; 성장한 파크의 돌봄 경로를 직접 선택하고 개별 교감 반복을 줄인다.",
+      "description": "전시 공룡 최대 3마리와 한 번에 교감",
       "family": "care",
       "prerequisites": [
         {
@@ -1434,46 +1434,46 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 200000,
-            "wood": 425,
-            "stone": 295,
-            "metal": 85
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1100000,
-            "wood": 1280,
-            "stone": 885,
-            "metal": 285
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4800000,
-            "wood": 2470,
-            "stone": 1855,
-            "metal": 720
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-incubation",
       "name": "반복 부화 공정",
-      "description": "일반 반복 자연종 알의 부화 시간을 추가 단축한다. 첫 지정60초 부화는 제외한다.; 부화장 건물의 슬롯/기본 효율과 별도로 반복 원종 수집 속도에 투자한다.",
+      "description": "일반 원종 알 부화 시간 4% 단축",
       "family": "care",
       "prerequisites": [
         {
@@ -1487,72 +1487,72 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 5000,
-            "wood": 30,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 3600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8800,
-            "wood": 50,
-            "stone": 30,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 8100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 14400,
-            "wood": 75,
-            "stone": 45,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 17100,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         },
         {
           "level": 4,
           "labLevel": 8,
           "afterFirstHero": true,
           "costs": {
-            "gold": 26000,
-            "wood": 105,
-            "stone": 65,
-            "metal": 15
+            "gold": 2470,
+            "wood": 13,
+            "stone": 11,
+            "metal": 3
           },
-          "durationSeconds": 36000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 936,
+          "minimumDurationSeconds": 468
         },
         {
           "level": 5,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 63000,
-            "wood": 185,
-            "stone": 120,
-            "metal": 30
+            "gold": 3220,
+            "wood": 17,
+            "stone": 14,
+            "metal": 5
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1680,
+          "minimumDurationSeconds": 840
         }
       ]
     },
     {
       "id": "care-hatch-capacity",
       "name": "부화 설비 확장",
-      "description": "완공 부화장의 총 부화 자리를 파크 공통으로 늘린다. 추가 자리는 연구 효과를 따른다.; 여러 종류의 자연종 알을 동시에 진행하는 운영 선택을 연다.",
+      "description": "부화장 완공 시 동시 부화 칸 +1",
       "family": "care",
       "prerequisites": [
         {
@@ -1566,46 +1566,46 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 250000,
-            "wood": 495,
-            "stone": 345,
-            "metal": 100
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1375000,
-            "wood": 1505,
-            "stone": 1040,
-            "metal": 335
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1339200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6000000,
-            "wood": 2905,
-            "stone": 2180,
-            "metal": 850
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-nursery",
       "name": "신생 개체 보육",
-      "description": "일반 반복 부화로 새로 수령한 개체의 초기 상태 악화를 잠시 유예한다. 기존 개체의 돌봄 시각을 초기화하지 않는다.; 여러 알을 수령한 뒤 파크 배치·다른 활동을 준비할 여유를 준다.",
+      "description": "일반 알에서 부화한 공룡의 돌봄 시간 30분 유예",
       "family": "care",
       "prerequisites": [
         {
@@ -1619,46 +1619,46 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1250000,
-            "wood": 1430,
-            "stone": 990,
-            "metal": 315
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3300000,
-            "wood": 2430,
-            "stone": 1655,
-            "metal": 590
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 1987200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6000000,
-            "wood": 2905,
-            "stone": 2180,
-            "metal": 850
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-desert",
       "name": "건조 환경 사육",
-      "description": "Lv.1은 사막 서식지의 건설·호환 사육 권한을 연다. Lv.2/3은 그 환경에 맞게 실제 전시 중인 개체 유지비를추가 완화한다.; 새 지역에서 얻은 종의 적합한 전시 환경을 선택하는 해금 분기다.",
+      "description": "사막 서식지를 지어 오우라노사우루스와 코엘로피시스를 전시할 수 있다.",
       "family": "care",
       "prerequisites": [
         {
@@ -1672,46 +1672,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 58500,
-            "wood": 170,
-            "stone": 110,
-            "metal": 25
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 108000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 275000,
-            "wood": 520,
-            "stone": 360,
-            "metal": 105
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 691200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1575,
-            "stone": 1090,
-            "metal": 350
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "care-volcanic",
       "name": "화산 환경 사육",
-      "description": "Lv.1은 화산 서식지의 건설·호환 사육 권한을 연다. Lv.2/3은 그 환경에 맞게 실제 전시 중인 개체 유지비를추가 완화한다.; 새 지역에서 얻은 종의 적합한 전시 환경을 선택하는 해금 분기다.",
+      "description": "화산 서식지를 지어 케라토사우루스, 마준가사우루스, 카르노타우루스, 아크로칸토사우루스를 전시할 수 있다.",
       "family": "care",
       "prerequisites": [
         {
@@ -1725,46 +1725,46 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1625000,
-            "wood": 1575,
-            "stone": 1090,
-            "metal": 350
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1512000,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3300000,
-            "wood": 2430,
-            "stone": 1655,
-            "metal": 590
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 1987200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6000000,
-            "wood": 2905,
-            "stone": 2180,
-            "metal": 850
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-glacier",
       "name": "극지 환경 사육",
-      "description": "Lv.1은 빙하 서식지의 건설·호환 사육 권한을 연다. Lv.2/3은 그 환경에 맞게 실제 전시 중인 개체 유지비를추가 완화한다.; 새 지역에서 얻은 종의 적합한 전시 환경을 선택하는 해금 분기다.",
+      "description": "빙하 서식지를 지어 에드몬토사우루스, 파키케팔로사우루스, 유타랩터를 전시할 수 있다.",
       "family": "care",
       "prerequisites": [
         {
@@ -1778,46 +1778,46 @@
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6500000,
-            "wood": 2905,
-            "stone": 2180,
-            "metal": 850
+            "gold": 135000,
+            "wood": 150,
+            "stone": 110,
+            "metal": 38
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1814400
+          "durationSeconds": 345600,
+          "minimumDurationSeconds": 172800
         },
         {
           "level": 2,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 5500000,
-            "wood": 2775,
-            "stone": 2080,
-            "metal": 810
+            "gold": 148500,
+            "wood": 165,
+            "stone": 121,
+            "metal": 42
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 380160,
+          "minimumDurationSeconds": 190080
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6000000,
-            "wood": 2905,
-            "stone": 2180,
-            "metal": 850
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-aerial",
       "name": "익룡 사육",
-      "description": "Lv.1은 익룡 돔의 건설·호환 사육 권한을 연다. Lv.2/3은 그 환경의 실제 전시 개체 유지비를추가 완화한다.; 비행·수중 생태의 실제 원종을 수용할 수 있는 별도 사육 경로를 연다.",
+      "description": "익룡 돔을 지을 수 있다. 초대형 익룡을 전시하려면 거대종 사육 Lv.3도 필요하다.",
       "family": "care",
       "prerequisites": [
         {
@@ -1831,99 +1831,100 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 325000,
-            "wood": 545,
-            "stone": 380,
-            "metal": 110
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 777600,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1375000,
-            "wood": 1505,
-            "stone": 1040,
-            "metal": 335
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1339200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6000000,
-            "wood": 2905,
-            "stone": 2180,
-            "metal": 850
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-marine",
       "name": "해양 생물 사육",
-      "description": "Lv.1은 해양관의 건설·호환 사육 권한을 연다. Lv.2/3은 그 환경의 실제 전시 개체 유지비를추가 완화한다.; 비행·수중 생태의 실제 원종을 수용할 수 있는 별도 사육 경로를 연다.",
+      "description": "해양관을 지을 수 있다. 초대형 해양 생물을 전시하려면 거대종 사육 Lv.3도 필요하다.",
       "family": "care",
-      "prerequisites": [
-        {
-          "technologyId": "care-aerial",
-          "level": 1
-        }
-      ],
+      "prerequisites": [],
       "ranks": [
         {
           "level": 1,
-          "labLevel": 20,
+          "labLevel": 3,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1625000,
-            "wood": 1575,
-            "stone": 1090,
-            "metal": 350
+            "gold": 12000,
+            "wood": 40,
+            "stone": 30,
+            "metal": 5
           },
-          "durationSeconds": 1512000,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 21600,
+          "minimumDurationSeconds": 0
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3300000,
-            "wood": 2430,
-            "stone": 1655,
-            "metal": 590
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 1987200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040,
+          "prerequisites": [
+            {
+              "technologyId": "care-aerial",
+              "level": 1
+            }
+          ]
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6000000,
-            "wood": 2905,
-            "stone": 2180,
-            "metal": 850
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-giant",
       "name": "거대종 사육",
-      "description": "실제 GIANT 크기의 육상 초식→육상 육식→기타 거대종(익룡 포함)의 사육 허가를 누적 개방한다. 별도 호환 환경과 안전 조건은 유지한다.",
+      "description": "초대형 초식공룡을 전시할 수 있다. 넓힌 초원 안에 가로와 세로가 네 칸씩 이어지는 빈자리가 필요하다.",
       "family": "care",
       "prerequisites": [
         {
@@ -1937,46 +1938,46 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 325000,
-            "wood": 545,
-            "stone": 380,
-            "metal": 110
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 777600,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1787500,
-            "wood": 1655,
-            "stone": 1145,
-            "metal": 365
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1641600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7800000,
-            "wood": 3195,
-            "stone": 2400,
-            "metal": 935
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1814400
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-isolation",
       "name": "격리 연구",
-      "description": "보안센터가 담당하는 위험 전시 공룡의 유지비를 총3/6/10% 추가 줄인다.; 위험종 운영비에 투자한다. 기존 항목의 ID·최대 단계·효과를 보존한다.",
+      "description": "위험종 유지비 3% 절약",
       "family": "care",
       "prerequisites": [
         {
@@ -2003,33 +2004,33 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 12000,
-            "wood": 40,
-            "stone": 30,
-            "metal": 5
+            "gold": 4250,
+            "wood": 20,
+            "stone": 15,
+            "metal": 2
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1860,
+          "minimumDurationSeconds": 930
         },
         {
           "level": 3,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 30000,
-            "wood": 60,
-            "stone": 50,
-            "metal": 15
+            "gold": 4500,
+            "wood": 20,
+            "stone": 15,
+            "metal": 4
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1920,
+          "minimumDurationSeconds": 960
         }
       ]
     },
     {
       "id": "care-transfer",
       "name": "집단 이동 관리",
-      "description": "여러 개체의 호환 목적지 칸을 함께 미리보기하고 수동 확정한다. 대상 한도는 연구 효과를 따른다.; 커진 파크의 서식지 재배치를 반복 개별 이동 대신 계획한 한 작업으로 처리한다.",
+      "description": "전시 공룡 최대 3마리를 함께 이동. 한 마리라도 배치할 수 없으면 모두 원래 자리에 남는다.",
       "family": "care",
       "prerequisites": [
         {
@@ -2043,46 +2044,46 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1000000,
-            "wood": 1220,
-            "stone": 845,
-            "metal": 270
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 2640000,
-            "wood": 2065,
-            "stone": 1410,
-            "metal": 500
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 1684800,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4800000,
-            "wood": 2470,
-            "stone": 1855,
-            "metal": 720
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "care-feeding-plans",
       "name": "급식 계획",
-      "description": "개체/서식지별 수동 급식 대상 프리셋을 저장한다. 자동 구매/급식/소모는 없다.; 자주 돌보는 대상과 필요한 자원을 준비한 뒤 수동으로 확인·실행하는 계획 도구를 제공한다.",
+      "description": "이 기기에 급식 조를 2개까지 저장. 불러온 조를 확인하고 직접 급식한다.",
       "family": "care",
       "prerequisites": [
         {
@@ -2096,39 +2097,39 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1000000,
-            "wood": 1220,
-            "stone": 845,
-            "metal": 270
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 2640000,
-            "wood": 2065,
-            "stone": 1410,
-            "metal": 500
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 1684800,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4800000,
-            "wood": 2470,
-            "stone": 1855,
-            "metal": 720
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
@@ -2144,7 +2145,7 @@
           "labLevel": 1,
           "afterFirstHero": true,
           "costs": {
-            "gold": 400,
+            "gold": 2000,
             "wood": 5,
             "stone": 5,
             "metal": 0
@@ -2157,26 +2158,26 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7150,
-            "wood": 30,
-            "stone": 30,
+            "gold": 2250,
+            "wood": 8,
+            "stone": 6,
             "metal": 0
           },
-          "durationSeconds": 5400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 264,
+          "minimumDurationSeconds": 132
         },
         {
           "level": 3,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 70200,
-            "wood": 155,
-            "stone": 150,
-            "metal": 40
+            "gold": 2760,
+            "wood": 15,
+            "stone": 12,
+            "metal": 4
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1440,
+          "minimumDurationSeconds": 720
         }
       ]
     },
@@ -2197,65 +2198,65 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 58500,
-            "wood": 140,
-            "stone": 135,
-            "metal": 35
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 108000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 12,
           "afterFirstHero": true,
           "costs": {
-            "gold": 128700,
-            "wood": 230,
-            "stone": 230,
-            "metal": 70
+            "gold": 4290,
+            "wood": 18,
+            "stone": 15,
+            "metal": 5
           },
-          "durationSeconds": 234000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 3300,
+          "minimumDurationSeconds": 1650
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 390000,
-            "wood": 495,
-            "stone": 510,
-            "metal": 170
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 907200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         },
         {
           "level": 4,
           "labLevel": 18,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1183000,
-            "wood": 970,
-            "stone": 1030,
-            "metal": 355
+            "gold": 19500,
+            "wood": 52,
+            "stone": 39,
+            "metal": 13
           },
-          "durationSeconds": 1339200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 42120,
+          "minimumDurationSeconds": 21060
         },
         {
           "level": 5,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 2275000,
-            "wood": 1545,
-            "stone": 1600,
-            "metal": 595
+            "gold": 53200,
+            "wood": 90,
+            "stone": 68,
+            "metal": 26
           },
-          "durationSeconds": 2030400,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 120960,
+          "minimumDurationSeconds": 60480
         }
       ]
     },
@@ -2276,46 +2277,46 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1625000,
-            "wood": 1290,
-            "stone": 1335,
-            "metal": 495
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1512000,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4290000,
-            "wood": 2185,
-            "stone": 2225,
-            "metal": 925
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 9000000,
-            "wood": 2615,
-            "stone": 2930,
-            "metal": 1335
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 2419200
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "exp-collection",
       "name": "정밀 채집",
-      "description": "기존안 유지: 반복 가능 DNA 수집 미션 성공 완료 때 하급 DNA를 기술 단계에 따라 추가한다.; 수량 중심 반복 채집 투자와 상위 품질 미션 개방을 구별한다.",
+      "description": "첫 전시 후 기초 DNA 두 곳을 재조사하면 하급 DNA 1개 추가",
       "family": "exp",
       "prerequisites": [
         {
@@ -2329,39 +2330,39 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 30000,
-            "wood": 60,
-            "stone": 50,
-            "metal": 20
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 172800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 12,
           "afterFirstHero": true,
           "costs": {
-            "gold": 75000,
-            "wood": 90,
-            "stone": 75,
-            "metal": 40
+            "gold": 4290,
+            "wood": 18,
+            "stone": 15,
+            "metal": 5
           },
-          "durationSeconds": 345600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 3300,
+          "minimumDurationSeconds": 1650
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 150000,
-            "wood": 130,
-            "stone": 110,
-            "metal": 70
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
@@ -2382,39 +2383,39 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 58500,
-            "wood": 140,
-            "stone": 135,
-            "metal": 35
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 108000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 357500,
-            "wood": 470,
-            "stone": 485,
-            "metal": 165
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 820800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1950000,
-            "wood": 1420,
-            "stone": 1465,
-            "metal": 545
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1771200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
@@ -2435,39 +2436,39 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1625000,
-            "wood": 1290,
-            "stone": 1335,
-            "metal": 495
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1512000,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4290000,
-            "wood": 2185,
-            "stone": 2225,
-            "metal": 925
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7800000,
-            "wood": 2615,
-            "stone": 2930,
-            "metal": 1335
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1814400
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
@@ -2488,39 +2489,39 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6500,
-            "wood": 25,
-            "stone": 25,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 4500,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 64350,
-            "wood": 150,
-            "stone": 140,
-            "metal": 35
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 118800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 390000,
-            "wood": 495,
-            "stone": 510,
-            "metal": 170
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 907200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
@@ -2541,39 +2542,39 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 58500,
-            "wood": 140,
-            "stone": 135,
-            "metal": 35
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 108000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 357500,
-            "wood": 470,
-            "stone": 485,
-            "metal": 165
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 820800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1950000,
-            "wood": 1420,
-            "stone": 1465,
-            "metal": 545
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1771200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
@@ -2594,46 +2595,46 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 325000,
-            "wood": 450,
-            "stone": 460,
-            "metal": 155
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 777600,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1787500,
-            "wood": 1355,
-            "stone": 1400,
-            "metal": 520
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1641600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7800000,
-            "wood": 2615,
-            "stone": 2930,
-            "metal": 1335
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1814400
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "exp-risk-reading",
       "name": "위험 흔적 판독",
-      "description": "자연 육식종의 흔적과 안전 거리를 직접 판단하는 추적 미션 유형을 연다.; 연구 재료 수집과 다른 자연종 원종 확보 목표를 제공한다.",
+      "description": "파견 전 필요한 대응력과 배정 가능한 인원 확인",
       "family": "exp",
       "prerequisites": [
         {
@@ -2647,39 +2648,39 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6500,
-            "wood": 25,
-            "stone": 25,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 4500,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 64350,
-            "wood": 150,
-            "stone": 140,
-            "metal": 35
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 118800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 390000,
-            "wood": 495,
-            "stone": 510,
-            "metal": 170
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 907200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
@@ -2700,39 +2701,39 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 325000,
-            "wood": 450,
-            "stone": 460,
-            "metal": 155
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 777600,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1787500,
-            "wood": 1355,
-            "stone": 1400,
-            "metal": 520
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1641600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7800000,
-            "wood": 2615,
-            "stone": 2930,
-            "metal": 1335
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1814400
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
@@ -2757,46 +2758,46 @@
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7500000,
-            "wood": 2380,
-            "stone": 2665,
-            "metal": 1210
+            "gold": 135000,
+            "wood": 150,
+            "stone": 110,
+            "metal": 38
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 2419200
+          "durationSeconds": 345600,
+          "minimumDurationSeconds": 172800
         },
         {
           "level": 2,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8250000,
-            "wood": 2495,
-            "stone": 2800,
-            "metal": 1275
+            "gold": 148500,
+            "wood": 165,
+            "stone": 121,
+            "metal": 42
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 2419200
+          "durationSeconds": 380160,
+          "minimumDurationSeconds": 190080
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 9000000,
-            "wood": 2615,
-            "stone": 2930,
-            "metal": 1335
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 2419200
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "exp-clue-comparison",
       "name": "흔적 대조",
-      "description": "후속 조사 중 서로 다른 현장 단서를 비교해 진로를 선택하는 대체 풀이 경로를 연다.; 정답 보너스 대신 플레이어가 사용할 수 있는 조사 행동을 늘린다.",
+      "description": "열린 조사 중 기본 시간이 짧은 2건을 비교하고 해당 장소로 바로 이동",
       "family": "exp",
       "prerequisites": [],
       "ranks": [
@@ -2818,33 +2819,33 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4400,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1210,
+            "wood": 8,
+            "stone": 6,
             "metal": 0
           },
-          "durationSeconds": 3360,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 264,
+          "minimumDurationSeconds": 132
         },
         {
           "level": 3,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 43200,
-            "wood": 120,
-            "stone": 115,
-            "metal": 30
+            "gold": 2760,
+            "wood": 15,
+            "stone": 12,
+            "metal": 4
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1440,
+          "minimumDurationSeconds": 720
         }
       ]
     },
     {
       "id": "exp-objective-choice",
       "name": "조사 목표 선택",
-      "description": "출발 전에 열린 장소의 짧은 관측/집중 조사 등 서로 다른 목표 유형을 선택할 수 있게 한다.; 플레이 가능한 조작 길이와 목표에 맞춰 같은 장소의 미션을 고르게 한다.",
+      "description": "단서 비교에서 원종 알 조사만 골라 보기",
       "family": "exp",
       "prerequisites": [
         {
@@ -2858,39 +2859,39 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 36000,
-            "wood": 110,
-            "stone": 105,
-            "metal": 30
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 73800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 220000,
-            "wood": 365,
-            "stone": 375,
-            "metal": 125
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1200000,
-            "wood": 1095,
-            "stone": 1135,
-            "metal": 425
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
@@ -2911,39 +2912,39 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1000000,
-            "wood": 995,
-            "stone": 1030,
-            "metal": 385
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 2640000,
-            "wood": 1690,
-            "stone": 1720,
-            "metal": 715
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 1684800,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4800000,
-            "wood": 2020,
-            "stone": 2265,
-            "metal": 1030
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
@@ -2972,26 +2973,26 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7150,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1210,
+            "wood": 8,
+            "stone": 6,
             "metal": 0
           },
-          "durationSeconds": 5400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 264,
+          "minimumDurationSeconds": 132
         },
         {
           "level": 3,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 70200,
-            "wood": 130,
-            "stone": 100,
-            "metal": 45
+            "gold": 2760,
+            "wood": 15,
+            "stone": 12,
+            "metal": 4
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1440,
+          "minimumDurationSeconds": 720
         }
       ]
     },
@@ -3012,39 +3013,39 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6500,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 4500,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 64350,
-            "wood": 125,
-            "stone": 100,
-            "metal": 45
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 118800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 390000,
-            "wood": 410,
-            "stone": 345,
-            "metal": 205
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 907200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
@@ -3065,39 +3066,39 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 58500,
-            "wood": 120,
-            "stone": 95,
-            "metal": 40
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 108000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 357500,
-            "wood": 390,
-            "stone": 330,
-            "metal": 195
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 820800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1950000,
-            "wood": 1180,
-            "stone": 1000,
-            "metal": 655
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1771200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
@@ -3126,26 +3127,26 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7150,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1210,
+            "wood": 8,
+            "stone": 6,
             "metal": 0
           },
-          "durationSeconds": 5400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 264,
+          "minimumDurationSeconds": 132
         },
         {
           "level": 3,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 70200,
-            "wood": 130,
-            "stone": 100,
-            "metal": 45
+            "gold": 2760,
+            "wood": 15,
+            "stone": 12,
+            "metal": 4
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1440,
+          "minimumDurationSeconds": 720
         }
       ]
     },
@@ -3166,39 +3167,39 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6500,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 4500,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 64350,
-            "wood": 125,
-            "stone": 100,
-            "metal": 45
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 118800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 390000,
-            "wood": 410,
-            "stone": 345,
-            "metal": 205
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 907200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
@@ -3219,46 +3220,46 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 58500,
-            "wood": 120,
-            "stone": 95,
-            "metal": 40
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 108000,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 357500,
-            "wood": 390,
-            "stone": 330,
-            "metal": 195
+            "gold": 8360,
+            "wood": 27,
+            "stone": 20,
+            "metal": 7
           },
-          "durationSeconds": 820800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 11880,
+          "minimumDurationSeconds": 5940
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1950000,
-            "wood": 1180,
-            "stone": 1000,
-            "metal": 655
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1771200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         }
       ]
     },
     {
       "id": "gene-analysis",
       "name": "고급 유전자 분석",
-      "description": "기존 3단계의 영웅 하이브리드/영웅 변종/전설 계통 분석 권한을 유지한다. 스피노랩터·파라 룩스·인도미누스의 기존 공개 경로와 이미 얻은 해금 권한을 보존한다. 첫 지정 및 반복 스테고케라톱스는 이 연구를 요구하지 않는다.",
+      "description": "변이 분화구의 기초 변이세포 채집 개방",
       "family": "gene",
       "prerequisites": [],
       "ranks": [
@@ -3267,7 +3268,7 @@
           "labLevel": 1,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4000,
+            "gold": 10000,
             "wood": 20,
             "stone": 15,
             "metal": 0
@@ -3280,26 +3281,26 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 12000,
-            "wood": 40,
-            "stone": 30,
-            "metal": 5
+            "gold": 10250,
+            "wood": 20,
+            "stone": 15,
+            "metal": 2
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1860,
+          "minimumDurationSeconds": 930
         },
         {
           "level": 3,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 30000,
-            "wood": 60,
-            "stone": 50,
-            "metal": 15
+            "gold": 10500,
+            "wood": 20,
+            "stone": 15,
+            "metal": 4
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1920,
+          "minimumDurationSeconds": 960
         }
       ]
     },
@@ -3320,39 +3321,39 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 325000,
-            "wood": 375,
-            "stone": 315,
-            "metal": 185
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 777600,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1787500,
-            "wood": 1130,
-            "stone": 955,
-            "metal": 625
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1641600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7800000,
-            "wood": 2180,
-            "stone": 2000,
-            "metal": 1600
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1814400
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
@@ -3373,46 +3374,46 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1875000,
-            "wood": 1075,
-            "stone": 910,
-            "metal": 595
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1641600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4950000,
-            "wood": 1820,
-            "stone": 1520,
-            "metal": 1110
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 9000000,
-            "wood": 2180,
-            "stone": 2000,
-            "metal": 1600
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 2419200
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "gene-combination-foundation",
       "name": "확장 하이브리드 설계",
-      "description": "안키로덕터·카르노랩터·알로사이노 등 실제 영웅 하이브리드의 후속 레시피 설계 권한을 단계별로 개방한다. 기존 스테고케라톱스·스피노랩터 공개 레시피는 이 연구의 추가 조건으로 삼지 않는다.",
+      "description": "영웅 실험 합성 시간 1% 단축과 안키로덕터 재현",
       "family": "gene",
       "prerequisites": [
         {
@@ -3426,46 +3427,46 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6500,
-            "wood": 25,
-            "stone": 20,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 4500,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 64350,
-            "wood": 125,
-            "stone": 100,
-            "metal": 45
+            "gold": 2530,
+            "wood": 14,
+            "stone": 11,
+            "metal": 4
           },
-          "durationSeconds": 118800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1320,
+          "minimumDurationSeconds": 660
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 390000,
-            "wood": 410,
-            "stone": 345,
-            "metal": 205
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 907200,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         }
       ]
     },
     {
       "id": "gene-combination-special",
       "name": "특수 복합 조합 설계",
-      "description": "기가스피누스·인도랩터·스코르피오스 렉스·아즈다르코 제왕종 같은 실제 후속 영웅 하이브리드의 레시피군을 개방한다. 보유 원종과 격리/비행 등 실제 전시 조건을 함께 요구한다.",
+      "description": "미등록 계통의 실험 합성비 1% 추가 할인",
       "family": "gene",
       "prerequisites": [
         {
@@ -3479,46 +3480,46 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 325000,
-            "wood": 375,
-            "stone": 315,
-            "metal": 185
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 777600,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1787500,
-            "wood": 1130,
-            "stone": 955,
-            "metal": 625
+            "gold": 41800,
+            "wood": 71,
+            "stone": 53,
+            "metal": 20
           },
-          "durationSeconds": 1641600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 95040,
+          "minimumDurationSeconds": 47520
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7800000,
-            "wood": 2180,
-            "stone": 2000,
-            "metal": 1600
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1814400
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "gene-combination-legendary",
       "name": "전설 조합 설계",
-      "description": "Lv.1/2는 인도미누스 렉스 제왕종·메가로돈 렉스의 후속 레시피를 각각 개방하고, Lv.3은 이 두 후속 레시피의 상급 DNA 소모 효율을 개선한다. DNA 감소율은 효과 상세를 따르고, 부모·재료·비용·시간은 DNA 정본의 완성 계획을 따른다. 상급 품질·성공률·보호 규칙은 유지하며 기존 인도미누스 렉스를 소급 잠그지 않는다.",
+      "description": "전설 실험 합성에 쓰는 DNA 1% 추가 절약. 기본 성공률은 10%다.",
       "family": "gene",
       "prerequisites": [
         {
@@ -3532,46 +3533,46 @@
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1875000,
-            "wood": 1075,
-            "stone": 910,
-            "metal": 595
+            "gold": 38000,
+            "wood": 64,
+            "stone": 48,
+            "metal": 18
           },
-          "durationSeconds": 1641600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 86400,
+          "minimumDurationSeconds": 43200
         },
         {
           "level": 2,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 4950000,
-            "wood": 1820,
-            "stone": 1520,
-            "metal": 1110
+            "gold": 79200,
+            "wood": 106,
+            "stone": 80,
+            "metal": 27
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 190080,
+          "minimumDurationSeconds": 95040
         },
         {
           "level": 3,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 6000000,
-            "wood": 1980,
-            "stone": 1815,
-            "metal": 1455
+            "gold": 162000,
+            "wood": 180,
+            "stone": 132,
+            "metal": 46
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 414720,
+          "minimumDurationSeconds": 207360
         }
       ]
     },
     {
       "id": "gene-culture",
       "name": "배양 공정",
-      "description": "기존 일반/반복 DNA 합성 시간 단축 효과를 유지한다. 첫 지정 100% 스테고케라톱스의 기본 시간은 줄이지 않는다.",
+      "description": "반복·실험 합성 시간 2% 단축",
       "family": "gene",
       "prerequisites": [
         {
@@ -3585,72 +3586,72 @@
           "labLevel": 5,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3000,
-            "wood": 15,
-            "stone": 10,
+            "gold": 1100,
+            "wood": 7,
+            "stone": 5,
             "metal": 0
           },
-          "durationSeconds": 1800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 240,
+          "minimumDurationSeconds": 120
         },
         {
           "level": 2,
           "labLevel": 6,
           "afterFirstHero": true,
           "costs": {
-            "gold": 8000,
-            "wood": 25,
-            "stone": 20,
-            "metal": 5
+            "gold": 1485,
+            "wood": 9,
+            "stone": 7,
+            "metal": 2
           },
-          "durationSeconds": 21600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 396,
+          "minimumDurationSeconds": 198
         },
         {
           "level": 3,
           "labLevel": 7,
           "afterFirstHero": true,
           "costs": {
-            "gold": 18000,
-            "wood": 40,
-            "stone": 30,
-            "metal": 10
+            "gold": 1920,
+            "wood": 11,
+            "stone": 9,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 576,
+          "minimumDurationSeconds": 288
         },
         {
           "level": 4,
           "labLevel": 8,
           "afterFirstHero": true,
           "costs": {
-            "gold": 40000,
-            "wood": 60,
-            "stone": 45,
-            "metal": 20
+            "gold": 2470,
+            "wood": 13,
+            "stone": 11,
+            "metal": 3
           },
-          "durationSeconds": 259200,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 936,
+          "minimumDurationSeconds": 468
         },
         {
           "level": 5,
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 80000,
-            "wood": 90,
-            "stone": 70,
-            "metal": 35
+            "gold": 3220,
+            "wood": 17,
+            "stone": 14,
+            "metal": 5
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 1680,
+          "minimumDurationSeconds": 840
         }
       ]
     },
     {
       "id": "gene-synthesis-budget",
       "name": "합성 예산 관리",
-      "description": "반복 DNA 합성의 골드 연구비만 절감한다. 재료 양·성공률·시간·기술 연구비·직원 다이아 가격은 바꾸지 않는다. 첫 지정 합성은 제외한다.",
+      "description": "반복·실험 합성 골드 5% 절약",
       "family": "gene",
       "prerequisites": [
         {
@@ -3664,72 +3665,72 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 45000,
-            "wood": 105,
-            "stone": 85,
-            "metal": 40
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 12,
           "afterFirstHero": true,
           "costs": {
-            "gold": 99000,
-            "wood": 175,
-            "stone": 145,
-            "metal": 80
+            "gold": 4290,
+            "wood": 18,
+            "stone": 15,
+            "metal": 5
           },
-          "durationSeconds": 187200,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 3300,
+          "minimumDurationSeconds": 1650
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 300000,
-            "wood": 375,
-            "stone": 315,
-            "metal": 185
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 734400,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         },
         {
           "level": 4,
           "labLevel": 18,
           "afterFirstHero": true,
           "costs": {
-            "gold": 910000,
-            "wood": 735,
-            "stone": 640,
-            "metal": 390
+            "gold": 19500,
+            "wood": 52,
+            "stone": 39,
+            "metal": 13
           },
-          "durationSeconds": 1080000,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 42120,
+          "minimumDurationSeconds": 21060
         },
         {
           "level": 5,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1750000,
-            "wood": 1170,
-            "stone": 990,
-            "metal": 650
+            "gold": 53200,
+            "wood": 90,
+            "stone": 68,
+            "metal": 26
           },
-          "durationSeconds": 1598400,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 120960,
+          "minimumDurationSeconds": 60480
         }
       ]
     },
     {
       "id": "gene-dna-quantification",
       "name": "DNA 정량 배양",
-      "description": "반복 합성의 DNA 샘플 요구량만 소폭 줄여 화석 계곡에서 모은 DNA의 활용을 높인다. 촉매·배양액·안정제·변이세포는 같은 이름의 중복 절감 연구로 나누지 않는다. 첫 지정 레시피는 제외한다.",
+      "description": "반복·실험 합성의 DNA 4% 절약. 필요한 수량은 올림한다.",
       "family": "gene",
       "prerequisites": [
         {
@@ -3743,72 +3744,72 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 250000,
-            "wood": 340,
-            "stone": 285,
-            "metal": 170
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 18,
           "afterFirstHero": true,
           "costs": {
-            "gold": 770000,
-            "wood": 670,
-            "stone": 585,
-            "metal": 355
+            "gold": 16500,
+            "wood": 44,
+            "stone": 33,
+            "metal": 11
           },
-          "durationSeconds": 950400,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 35640,
+          "minimumDurationSeconds": 17820
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1075,
-            "stone": 910,
-            "metal": 595
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         },
         {
           "level": 4,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3900000,
-            "wood": 1815,
-            "stone": 1510,
-            "metal": 1105
+            "gold": 93600,
+            "wood": 125,
+            "stone": 94,
+            "metal": 32
           },
-          "durationSeconds": 2289600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 224640,
+          "minimumDurationSeconds": 112320
         },
         {
           "level": 5,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7000000,
-            "wood": 2160,
-            "stone": 1980,
-            "metal": 1585
+            "gold": 189000,
+            "wood": 210,
+            "stone": 154,
+            "metal": 54
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 483840,
+          "minimumDurationSeconds": 241920
         }
       ]
     },
     {
       "id": "gene-preservation",
       "name": "시료 보존",
-      "description": "기존 안정제 미사용 실패 반환율80→최대90% 효과를 유지한다. 안정제를 사용한 필수 재료100% 반환이 우선하며 성공률50/30과 확정 보호 시도 수는 바꾸지 않는다.",
+      "description": "실패 시 소모한 재료의 82% 반환. 품질별 소수점은 버리고 안정제는 돌려받지 못한다.",
       "family": "gene",
       "prerequisites": [
         {
@@ -3822,72 +3823,72 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 30000,
-            "wood": 60,
-            "stone": 50,
-            "metal": 20
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 172800,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 12,
           "afterFirstHero": true,
           "costs": {
-            "gold": 75000,
-            "wood": 90,
-            "stone": 75,
-            "metal": 40
+            "gold": 4290,
+            "wood": 18,
+            "stone": 15,
+            "metal": 5
           },
-          "durationSeconds": 345600,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 3300,
+          "minimumDurationSeconds": 1650
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 150000,
-            "wood": 130,
-            "stone": 110,
-            "metal": 70
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         },
         {
           "level": 4,
           "labLevel": 18,
           "afterFirstHero": true,
           "costs": {
-            "gold": 300000,
-            "wood": 180,
-            "stone": 150,
-            "metal": 110
+            "gold": 19500,
+            "wood": 52,
+            "stone": 39,
+            "metal": 13
           },
-          "durationSeconds": 864000,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 42120,
+          "minimumDurationSeconds": 21060
         },
         {
           "level": 5,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 600000,
-            "wood": 240,
-            "stone": 200,
-            "metal": 160
+            "gold": 53200,
+            "wood": 90,
+            "stone": 68,
+            "metal": 26
           },
-          "durationSeconds": 1209600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 120960,
+          "minimumDurationSeconds": 60480
         }
       ]
     },
     {
       "id": "gene-study-budget",
       "name": "기술 연구 예산 관리",
-      "description": "연구트리 기술 과제의 골드 연구비만 절감한다. 합성 예산 관리와 달리 DNA 합성비는 줄이지 않으며 재료·연구원 다이아 고용비도 바꾸지 않는다.",
+      "description": "기술 연구비 2% 절약",
       "family": "gene",
       "prerequisites": [
         {
@@ -3901,72 +3902,72 @@
           "labLevel": 10,
           "afterFirstHero": true,
           "costs": {
-            "gold": 45000,
-            "wood": 105,
-            "stone": 85,
-            "metal": 40
+            "gold": 2300,
+            "wood": 12,
+            "stone": 10,
+            "metal": 3
           },
-          "durationSeconds": 86400,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 1200,
+          "minimumDurationSeconds": 600
         },
         {
           "level": 2,
           "labLevel": 12,
           "afterFirstHero": true,
           "costs": {
-            "gold": 99000,
-            "wood": 175,
-            "stone": 145,
-            "metal": 80
+            "gold": 4290,
+            "wood": 18,
+            "stone": 15,
+            "metal": 5
           },
-          "durationSeconds": 187200,
-          "minimumDurationSeconds": 0
+          "durationSeconds": 3300,
+          "minimumDurationSeconds": 1650
         },
         {
           "level": 3,
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 300000,
-            "wood": 375,
-            "stone": 315,
-            "metal": 185
+            "gold": 9120,
+            "wood": 29,
+            "stone": 22,
+            "metal": 8
           },
-          "durationSeconds": 734400,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 12960,
+          "minimumDurationSeconds": 6480
         },
         {
           "level": 4,
           "labLevel": 18,
           "afterFirstHero": true,
           "costs": {
-            "gold": 910000,
-            "wood": 735,
-            "stone": 640,
-            "metal": 390
+            "gold": 19500,
+            "wood": 52,
+            "stone": 39,
+            "metal": 13
           },
-          "durationSeconds": 1080000,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 42120,
+          "minimumDurationSeconds": 21060
         },
         {
           "level": 5,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1750000,
-            "wood": 1170,
-            "stone": 990,
-            "metal": 650
+            "gold": 53200,
+            "wood": 90,
+            "stone": 68,
+            "metal": 26
           },
-          "durationSeconds": 1598400,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 120960,
+          "minimumDurationSeconds": 60480
         }
       ]
     },
     {
       "id": "gene-study-protocol",
       "name": "기술 실험 절차 개선",
-      "description": "기술 연구 작업의 기본 시간을 추가 단축한다. DNA 합성 시간은 배양 공정이 담당하고 연구원 수는 병렬 작업 수만 결정한다. 연구소/기술 보정을 모두 적용한 뒤 후기7일/극후반14·21·28일 하한을 유지한다.",
+      "description": "기술 연구 시간 2% 단축",
       "family": "gene",
       "prerequisites": [
         {
@@ -3980,69 +3981,827 @@
           "labLevel": 15,
           "afterFirstHero": true,
           "costs": {
-            "gold": 250000,
-            "wood": 340,
-            "stone": 285,
-            "metal": 170
+            "gold": 7600,
+            "wood": 24,
+            "stone": 18,
+            "metal": 6
           },
-          "durationSeconds": 604800,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 10800,
+          "minimumDurationSeconds": 5400
         },
         {
           "level": 2,
           "labLevel": 18,
           "afterFirstHero": true,
           "costs": {
-            "gold": 770000,
-            "wood": 670,
-            "stone": 585,
-            "metal": 355
+            "gold": 16500,
+            "wood": 44,
+            "stone": 33,
+            "metal": 11
           },
-          "durationSeconds": 950400,
-          "minimumDurationSeconds": 604800
+          "durationSeconds": 35640,
+          "minimumDurationSeconds": 17820
         },
         {
           "level": 3,
           "labLevel": 20,
           "afterFirstHero": true,
           "costs": {
-            "gold": 1500000,
-            "wood": 1075,
-            "stone": 910,
-            "metal": 595
+            "gold": 45600,
+            "wood": 77,
+            "stone": 58,
+            "metal": 22
           },
-          "durationSeconds": 1425600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 103680,
+          "minimumDurationSeconds": 51840
         },
         {
           "level": 4,
           "labLevel": 23,
           "afterFirstHero": true,
           "costs": {
-            "gold": 3900000,
-            "wood": 1815,
-            "stone": 1510,
-            "metal": 1105
+            "gold": 93600,
+            "wood": 125,
+            "stone": 94,
+            "metal": 32
           },
-          "durationSeconds": 2289600,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 224640,
+          "minimumDurationSeconds": 112320
         },
         {
           "level": 5,
           "labLevel": 25,
           "afterFirstHero": true,
           "costs": {
-            "gold": 7000000,
-            "wood": 2160,
-            "stone": 1980,
-            "metal": 1585
+            "gold": 189000,
+            "wood": 210,
+            "stone": 154,
+            "metal": 54
           },
-          "durationSeconds": 2419200,
-          "minimumDurationSeconds": 1209600
+          "durationSeconds": 483840,
+          "minimumDurationSeconds": 241920
         }
       ]
     }
   ],
+  "effectText": {
+    "ops-entry": [
+      "정문 처리량 4% 증가",
+      "정문 처리량 8% 증가",
+      "정문 처리량 12% 증가",
+      "정문 처리량 16% 증가",
+      "정문 처리량 20% 증가"
+    ],
+    "ops-maintenance": [
+      "시설 유지비 2% 절약",
+      "시설 유지비 4% 절약",
+      "시설 유지비 6% 절약",
+      "시설 유지비 8% 절약",
+      "시설 유지비 10% 절약"
+    ],
+    "ops-marketing": [
+      "관람 수요 3% 증가",
+      "관람 수요 6% 증가",
+      "관람 수요 10% 증가"
+    ],
+    "care-adaptation": [
+      "호환 서식지의 허기 증가와 행복도 감소 속도 2% 완화",
+      "호환 서식지의 허기 증가와 행복도 감소 속도 4% 완화",
+      "호환 서식지의 허기 증가와 행복도 감소 속도 6% 완화",
+      "호환 서식지의 허기 증가와 행복도 감소 속도 8% 완화",
+      "호환 서식지의 허기 증가와 행복도 감소 속도 10% 완화"
+    ],
+    "care-upkeep": [
+      "공룡 유지비 3% 절약",
+      "공룡 유지비 6% 절약",
+      "공룡 유지비 10% 절약"
+    ],
+    "care-isolation": [
+      "위험종 유지비 3% 절약",
+      "위험종 유지비 6% 절약",
+      "위험종 유지비 10% 절약"
+    ],
+    "exp-collection": [
+      "첫 전시 후 기초 DNA 두 곳을 재조사하면 하급 DNA 1개 추가",
+      "첫 전시 후 기초 DNA 두 곳을 재조사하면 하급 DNA 2개 추가",
+      "첫 전시 후 기초 DNA 두 곳을 재조사하면 하급 DNA 3개 추가"
+    ],
+    "gene-analysis": [
+      "변이 분화구의 기초 변이세포 채집 개방",
+      "영웅 실험 합성과 파라 룩스 재현 개방",
+      "전설 실험 합성 개방"
+    ],
+    "gene-culture": [
+      "반복·실험 합성 시간 2% 단축",
+      "반복·실험 합성 시간 4% 단축",
+      "반복·실험 합성 시간 6% 단축",
+      "반복·실험 합성 시간 8% 단축",
+      "반복·실험 합성 시간 10% 단축"
+    ],
+    "gene-preservation": [
+      "실패 시 소모한 재료의 82% 반환. 품질별 소수점은 버리고 안정제는 돌려받지 못한다.",
+      "실패 시 소모한 재료의 84% 반환. 품질별 소수점은 버리고 안정제는 돌려받지 못한다.",
+      "실패 시 소모한 재료의 86% 반환. 품질별 소수점은 버리고 안정제는 돌려받지 못한다.",
+      "실패 시 소모한 재료의 88% 반환. 품질별 소수점은 버리고 안정제는 돌려받지 못한다.",
+      "실패 시 소모한 재료의 90% 반환. 품질별 소수점은 버리고 안정제는 돌려받지 못한다."
+    ],
+    "gene-study-budget": [
+      "기술 연구비 2% 절약",
+      "기술 연구비 4% 절약",
+      "기술 연구비 6% 절약",
+      "기술 연구비 8% 절약",
+      "기술 연구비 10% 절약"
+    ],
+    "gene-study-protocol": [
+      "기술 연구 시간 2% 단축",
+      "기술 연구 시간 4% 단축",
+      "기술 연구 시간 6% 단축",
+      "기술 연구 시간 8% 단축",
+      "기술 연구 시간 10% 단축"
+    ],
+    "ops-flow": [
+      "평균 관람 시간 110초",
+      "평균 관람 시간 100초",
+      "평균 관람 시간 90초"
+    ],
+    "ops-view-facilities": [
+      "관람대 최대 2곳 건설",
+      "관람대 최대 3곳 건설",
+      "관람대 최대 4곳 건설"
+    ],
+    "ops-land": [
+      "섬 부지 매입비 4% 절약",
+      "섬 부지 매입비 8% 절약",
+      "섬 부지 매입비 12% 절약",
+      "섬 부지 매입비 16% 절약",
+      "섬 부지 매입비 20% 절약"
+    ],
+    "ops-engineering": [
+      "DNA 연구소·금고·창고의 강화 상한 Lv.10",
+      "DNA 연구소·금고·창고의 강화 상한 Lv.20",
+      "DNA 연구소·금고·창고의 강화 상한 Lv.25"
+    ],
+    "ops-construction": [
+      "건물 공사 시간 3% 단축",
+      "건물 공사 시간 6% 단축",
+      "건물 공사 시간 10% 단축"
+    ],
+    "ops-processing": [
+      "목재·석재·금속 생산 시간 4% 단축",
+      "목재·석재·금속 생산 시간 8% 단축",
+      "목재·석재·금속 생산 시간 12% 단축",
+      "목재·석재·금속 생산 시간 16% 단축",
+      "목재·석재·금속 생산 시간 20% 단축"
+    ],
+    "ops-batch": [
+      "목재·석재·금속 기본 최대 4회분",
+      "목재·석재·금속 기본 최대 5회분",
+      "목재·석재·금속 기본 최대 6회분"
+    ],
+    "ops-storage": [
+      "창고가 있으면 자재별 보관량 10% 증가",
+      "창고가 있으면 자재별 보관량 20% 증가",
+      "창고가 있으면 자재별 보관량 30% 증가"
+    ],
+    "ops-materials": [
+      "건설 자재 2% 절약",
+      "건설 자재 4% 절약",
+      "건설 자재 6% 절약",
+      "건설 자재 8% 절약",
+      "건설 자재 10% 절약"
+    ],
+    "ops-procurement": [
+      "일반 자재 구입 단가 5% 할인",
+      "일반 자재 구입 단가 10% 할인",
+      "일반 자재 구입 단가 15% 할인"
+    ],
+    "ops-finance": [
+      "금고가 있으면 골드 한도 10% 증가",
+      "금고가 있으면 골드 한도 20% 증가",
+      "금고가 있으면 골드 한도 30% 증가"
+    ],
+    "ops-building-budget": [
+      "건물 건설·강화 골드 5% 절약",
+      "건물 건설·강화 골드 10% 절약",
+      "건물 건설·강화 골드 15% 절약"
+    ],
+    "ops-offline": [
+      "비접속 입장 비율 5%p 증가",
+      "비접속 입장 비율 10%p 증가",
+      "비접속 입장 비율 15%p 증가"
+    ],
+    "ops-comfort": [
+      "관람길 편의시설이 동시에 받는 손님 10% 증가",
+      "관람길 편의시설이 동시에 받는 손님 20% 증가",
+      "관람길 편의시설이 동시에 받는 손님 30% 증가"
+    ],
+    "ops-exhibitions": [
+      "초식 친구들 전시를 열면 관람 수요 3% 증가",
+      "거인의 발자국 전시를 열면 관람 수요 6% 증가",
+      "두 테마 중 운영 중인 전시의 관람 수요 10% 증가"
+    ],
+    "care-nutrition": [
+      "급식 시 행복도 추가 회복 +2",
+      "급식 시 행복도 추가 회복 +4",
+      "급식 시 행복도 추가 회복 +6",
+      "급식 시 행복도 추가 회복 +8",
+      "급식 시 행복도 추가 회복 +10"
+    ],
+    "care-interaction": [
+      "교감 시 행복도 추가 회복 +1",
+      "교감 시 행복도 추가 회복 +2",
+      "교감 시 행복도 추가 회복 +3",
+      "교감 시 행복도 추가 회복 +4",
+      "교감 시 행복도 추가 회복 +5"
+    ],
+    "care-group-feeding": [
+      "전시 중인 공룡을 골라 최대 3마리까지 사료 재고로 급식",
+      "전시 중인 공룡을 골라 최대 6마리까지 사료 재고로 급식",
+      "전시 중인 공룡을 골라 최대 9마리까지 사료 재고로 급식"
+    ],
+    "care-group-interaction": [
+      "전시 공룡 최대 3마리와 한 번에 교감",
+      "전시 공룡 최대 6마리와 한 번에 교감",
+      "전시 공룡 최대 9마리와 한 번에 교감"
+    ],
+    "care-incubation": [
+      "일반 원종 알 부화 시간 4% 단축",
+      "일반 원종 알 부화 시간 8% 단축",
+      "일반 원종 알 부화 시간 12% 단축",
+      "일반 원종 알 부화 시간 16% 단축",
+      "일반 원종 알 부화 시간 20% 단축"
+    ],
+    "care-hatch-capacity": [
+      "부화장 완공 시 동시 부화 칸 +1",
+      "부화장 완공 시 동시 부화 칸 +2",
+      "부화장 완공 시 동시 부화 칸 +3"
+    ],
+    "care-nursery": [
+      "일반 알에서 부화한 공룡의 돌봄 시간 30분 유예",
+      "일반 알에서 부화한 공룡의 돌봄 시간 1시간 유예",
+      "일반 알에서 부화한 공룡의 돌봄 시간 2시간 유예"
+    ],
+    "care-desert": [
+      "사막 서식지를 지어 오우라노사우루스와 코엘로피시스를 전시할 수 있다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 5% 절약한다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 10% 절약한다."
+    ],
+    "care-volcanic": [
+      "화산 서식지를 지어 케라토사우루스, 마준가사우루스, 카르노타우루스, 아크로칸토사우루스를 전시할 수 있다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 5% 절약한다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 10% 절약한다."
+    ],
+    "care-glacier": [
+      "빙하 서식지를 지어 에드몬토사우루스, 파키케팔로사우루스, 유타랩터를 전시할 수 있다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 5% 절약한다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 10% 절약한다."
+    ],
+    "care-aerial": [
+      "익룡 돔을 지을 수 있다. 초대형 익룡을 전시하려면 거대종 사육 Lv.3도 필요하다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 5% 절약한다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 10% 절약한다."
+    ],
+    "care-marine": [
+      "해양관을 지을 수 있다. 초대형 해양 생물을 전시하려면 거대종 사육 Lv.3도 필요하다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 5% 절약한다.",
+      "이 환경에 전시한 공룡의 유지비를 추가로 10% 절약한다."
+    ],
+    "care-giant": [
+      "초대형 초식공룡을 전시할 수 있다. 넓힌 초원 안에 가로와 세로가 네 칸씩 이어지는 빈자리가 필요하다.",
+      "초대형 육식공룡도 전시할 수 있다. 종에 맞는 서식지와 넉넉한 공간을 준비한다.",
+      "초대형 익룡과 해양 생물, 하이브리드도 전시할 수 있다. 필요한 환경 연구와 서식지 크기는 종마다 다르다."
+    ],
+    "care-transfer": [
+      "전시 공룡 최대 3마리를 함께 이동. 한 마리라도 배치할 수 없으면 모두 원래 자리에 남는다.",
+      "전시 공룡 최대 6마리를 함께 이동. 한 마리라도 배치할 수 없으면 모두 원래 자리에 남는다.",
+      "전시 공룡 최대 9마리를 함께 이동. 한 마리라도 배치할 수 없으면 모두 원래 자리에 남는다."
+    ],
+    "care-feeding-plans": [
+      "이 기기에 급식 조를 2개까지 저장. 불러온 조를 확인하고 직접 급식한다.",
+      "이 기기에 급식 조를 4개까지 저장. 불러온 조를 확인하고 직접 급식한다.",
+      "이 기기에 급식 조를 6개까지 저장. 불러온 조를 확인하고 직접 급식한다."
+    ],
+    "exp-field-mapping": [
+      "기슭 화석층의 화석 계곡 재조사를 연다. 탐험가를 파견하고 보고서를 받으면 하급 DNA 5개를 얻는다.",
+      "갈대 수로변 구획과 반복 조사 개방 · 하급 배양액 2개.",
+      "외벽 보관동 구획과 반복 조사 개방 · 하급 합성촉매 1개."
+    ],
+    "exp-frontier-routes": [
+      "상층 화석단 개방 · 하급 DNA 10개 회수.",
+      "넓은 삼각주 개방 · 하급 배양액 5개 회수.",
+      "외곽 적재장 개방 · 하급 합성촉매 3개 회수.",
+      "외곽 광맥대 개방 · 하급 안정제 4개 회수.",
+      "분화구 바깥 고리 개방 · 하급 변이세포 6개 회수."
+    ],
+    "exp-deep-expedition": [
+      "단층 관측저지 · 하급 DNA 24개 · 침수 고목지 · 하급 배양액 8개.",
+      "하부 반응로 · 하급 합성촉매 5개 · 심층 공동 · 하급 안정제 8개.",
+      "심부 열극 · 하급 변이세포 12개."
+    ],
+    "exp-quality-survey": [
+      "중급 보상 미션 개방 · DNA 6개, 배양액 2개.",
+      "중급 보상 미션 개방 · 합성촉매 2개, 안정제 2개.",
+      "중급 보상 미션 개방 · 변이세포 3개."
+    ],
+    "exp-highgrade-sampling": [
+      "상급 보상 미션 개방 · DNA 6개, 배양액 1개.",
+      "상급 보상 미션 개방 · 합성촉매 1개, 안정제 1개.",
+      "상급 보상 미션 개방 · 변이세포 1개."
+    ],
+    "exp-cave-strata": [
+      "입구 층리실 · 층리 대조 미션 개방 · 하급 안정제 2개 회수.",
+      "갈림굴 · 암흔 식별 미션 개방 · 하급 안정제 4개 회수.",
+      "광맥 공동 · 지층 연결 미션 개방 · 하급 안정제 6개 회수."
+    ],
+    "exp-wetland-crossing": [
+      "버드나무 여울 · 물결 역추적 미션 개방 · 하급 배양액 5개 회수.",
+      "물때 둔덕 · 수위 대조 미션 개방 · 하급 배양액 8개 회수.",
+      "물길 합류점 · 흐름 연결 미션 개방 · 하급 배양액 12개 회수."
+    ],
+    "exp-crater-reading": [
+      "외기 관측대 · 분기공 흔적 미션 개방 · 하급 변이세포 6개 회수.",
+      "열흔 능선 · 환경 패턴 대조 미션 개방 · 하급 변이세포 9개 회수.",
+      "열극 관측대 · 주기 확인 미션 개방 · 하급 변이세포 12개 회수."
+    ],
+    "exp-risk-reading": [
+      "파견 전 필요한 대응력과 배정 가능한 인원 확인",
+      "준비비와 연료를 쓴 뒤 잔량까지 확인",
+      "보고서 반복 제한과 성장 성과 한도까지 확인"
+    ],
+    "exp-ruin-containment": [
+      "오염 보관실 · 밀봉 확인 개방 · 하급 합성촉매 3개 회수.",
+      "실험 구획 · 전원 분리 확인 개방 · 하급 합성촉매 5개 회수.",
+      "격리 반응로 · 퇴로 검증 개방 · 하급 합성촉매 8개 회수."
+    ],
+    "exp-apex-tracking": [
+      "아르젠티노사우루스 이동로 대조 개방 · 하급 DNA 25개 회수.",
+      "티타노사우루스 보행 흔적 추적 개방 · 하급 DNA 30개 회수.",
+      "바하리아사우루스 활동권 추적 개방 · 하급 DNA 36개 회수."
+    ],
+    "exp-clue-comparison": [
+      "열린 조사 중 기본 시간이 짧은 2건을 비교하고 해당 장소로 바로 이동",
+      "열린 조사 중 기본 시간이 짧은 3건을 비교하고 해당 장소로 바로 이동",
+      "열린 조사 중 기본 시간이 짧은 4건을 비교하고 해당 장소로 바로 이동"
+    ],
+    "exp-objective-choice": [
+      "단서 비교에서 원종 알 조사만 골라 보기",
+      "연구 재료 조사도 골라 보기",
+      "기본 1시간 이내 조사도 골라 보기"
+    ],
+    "exp-evidence-validation": [
+      "화석 연대 교차 검증 개방 · 하급 DNA 20개 회수.",
+      "습지 채취점 비교 검증 개방 · 하급 배양액 12개 회수.",
+      "연구소 기록 교차 검증 개방 · 하급 합성촉매 8개 회수."
+    ],
+    "gene-common-herbivore": [
+      "갈리미무스·에드몬토사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총2종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "드라코렉스·코리토사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총4종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "마이아사우라·무타부라사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총6종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다."
+    ],
+    "gene-uncommon-herbivore": [
+      "안킬로사우루스·파키케팔로사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총2종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "켄트로사우루스·사우롤로푸스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총4종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "오우라노사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총5종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다."
+    ],
+    "gene-rare-herbivore": [
+      "브라키오사우루스·디플로도쿠스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총2종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "아파토사우루스·카마라사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총4종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "테리지노사우루스·니게르사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총6종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다."
+    ],
+    "gene-common-carnivore": [
+      "딜로포사우루스·콤프소그나투스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총2종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "코엘로피시스·프로콤프소그나투스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총4종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "케라토사우루스·마준가사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총6종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다."
+    ],
+    "gene-uncommon-carnivore": [
+      "알로사우루스·카르노타우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총2종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "바리오닉스·수코미무스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총4종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "데이노니쿠스·유타랩터·메갈로사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총7종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다."
+    ],
+    "gene-rare-carnivore": [
+      "티라노사우루스 렉스·스피노사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총2종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "기가노토사우루스·아크로칸토사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총4종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "타르보사우루스·카르카로돈토사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총6종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다."
+    ],
+    "gene-epic-natural": [
+      "아르젠티노사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총1종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "파타고티탄의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총2종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "드레드노투스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총3종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다."
+    ],
+    "gene-legend-natural": [
+      "티타노사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총1종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "바하리아사우루스의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총2종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다.",
+      "리바이어던의 추적/종 지정 알 회수 목표를 추가한다. 현재 레벨에서 총3종의 목표를 선택할 수 있다. 각 목표 최초 성공 수령은 해당 종 지정 알1개이며 기술 완료 즉시 지급하지 않는다."
+    ],
+    "gene-combination-foundation": [
+      "영웅 실험 합성 시간 1% 단축과 안키로덕터 재현",
+      "영웅 실험 합성 시간 2% 단축과 카르노랩터 재현",
+      "영웅 실험 합성 시간 3% 단축"
+    ],
+    "gene-combination-special": [
+      "미등록 계통의 실험 합성비 1% 추가 할인",
+      "미등록 계통의 실험 합성비 2% 추가 할인",
+      "미등록 계통의 실험 합성비 4% 추가 할인"
+    ],
+    "gene-combination-legendary": [
+      "전설 실험 합성에 쓰는 DNA 1% 추가 절약. 기본 성공률은 10%다.",
+      "전설 실험 합성에 쓰는 DNA 2% 추가 절약. 기본 성공률은 10%다.",
+      "전설 실험 합성에 쓰는 DNA 10% 추가 절약. 기본 성공률은 10%다."
+    ],
+    "gene-synthesis-budget": [
+      "반복·실험 합성 골드 5% 절약",
+      "반복·실험 합성 골드 10% 절약",
+      "반복·실험 합성 골드 15% 절약",
+      "반복·실험 합성 골드 20% 절약",
+      "반복·실험 합성 골드 25% 절약"
+    ],
+    "gene-dna-quantification": [
+      "반복·실험 합성의 DNA 4% 절약. 필요한 수량은 올림한다.",
+      "반복·실험 합성의 DNA 8% 절약. 필요한 수량은 올림한다.",
+      "반복·실험 합성의 DNA 12% 절약. 필요한 수량은 올림한다.",
+      "반복·실험 합성의 DNA 16% 절약. 필요한 수량은 올림한다.",
+      "반복·실험 합성의 DNA 20% 절약. 필요한 수량은 올림한다."
+    ]
+  },
+  "effects": {
+    "ops-entry": [
+      4,
+      8,
+      12,
+      16,
+      20
+    ],
+    "ops-maintenance": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "ops-marketing": [
+      3,
+      6,
+      10
+    ],
+    "care-adaptation": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "care-upkeep": [
+      3,
+      6,
+      10
+    ],
+    "care-isolation": [
+      3,
+      6,
+      10
+    ],
+    "exp-collection": [
+      1,
+      2,
+      3
+    ],
+    "gene-analysis": [
+      1,
+      2,
+      3
+    ],
+    "gene-culture": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "gene-preservation": [
+      82,
+      84,
+      86,
+      88,
+      90
+    ],
+    "gene-study-budget": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "gene-study-protocol": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "ops-flow": [
+      110,
+      100,
+      90
+    ],
+    "ops-view-facilities": [
+      2,
+      3,
+      4
+    ],
+    "ops-land": [
+      24,
+      28,
+      32,
+      36,
+      40
+    ],
+    "ops-engineering": [
+      10,
+      20,
+      25
+    ],
+    "ops-construction": [
+      3,
+      6,
+      10
+    ],
+    "ops-processing": [
+      4,
+      8,
+      12,
+      16,
+      20
+    ],
+    "ops-batch": [
+      4,
+      5,
+      6
+    ],
+    "ops-storage": [
+      10,
+      20,
+      30
+    ],
+    "ops-materials": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "ops-procurement": [
+      5,
+      10,
+      15
+    ],
+    "ops-finance": [
+      10,
+      20,
+      30
+    ],
+    "ops-building-budget": [
+      5,
+      10,
+      15
+    ],
+    "ops-offline": [
+      5,
+      10,
+      15
+    ],
+    "ops-comfort": [
+      10,
+      20,
+      30
+    ],
+    "ops-exhibitions": [
+      3,
+      6,
+      10
+    ],
+    "care-nutrition": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "care-interaction": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "care-group-feeding": [
+      3,
+      6,
+      9
+    ],
+    "care-group-interaction": [
+      3,
+      6,
+      9
+    ],
+    "care-incubation": [
+      4,
+      8,
+      12,
+      16,
+      20
+    ],
+    "care-hatch-capacity": [
+      1,
+      2,
+      3
+    ],
+    "care-nursery": [
+      1800,
+      3600,
+      7200
+    ],
+    "care-desert": [
+      0,
+      5,
+      10
+    ],
+    "care-volcanic": [
+      0,
+      5,
+      10
+    ],
+    "care-glacier": [
+      0,
+      5,
+      10
+    ],
+    "care-aerial": [
+      0,
+      5,
+      10
+    ],
+    "care-marine": [
+      0,
+      5,
+      10
+    ],
+    "care-giant": [
+      1,
+      2,
+      3
+    ],
+    "care-transfer": [
+      3,
+      6,
+      9
+    ],
+    "care-feeding-plans": [
+      2,
+      4,
+      6
+    ],
+    "exp-field-mapping": [
+      1,
+      2,
+      3
+    ],
+    "exp-frontier-routes": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "exp-deep-expedition": [
+      2,
+      4,
+      5
+    ],
+    "exp-quality-survey": [
+      2,
+      4,
+      5
+    ],
+    "exp-highgrade-sampling": [
+      2,
+      4,
+      5
+    ],
+    "exp-cave-strata": [
+      1,
+      2,
+      3
+    ],
+    "exp-wetland-crossing": [
+      1,
+      2,
+      3
+    ],
+    "exp-crater-reading": [
+      1,
+      2,
+      3
+    ],
+    "exp-risk-reading": [
+      1,
+      2,
+      3
+    ],
+    "exp-ruin-containment": [
+      1,
+      2,
+      3
+    ],
+    "exp-apex-tracking": [
+      1,
+      2,
+      3
+    ],
+    "exp-clue-comparison": [
+      2,
+      3,
+      4
+    ],
+    "exp-objective-choice": [
+      1,
+      2,
+      3
+    ],
+    "exp-evidence-validation": [
+      1,
+      2,
+      3
+    ],
+    "gene-common-herbivore": [
+      2,
+      4,
+      6
+    ],
+    "gene-uncommon-herbivore": [
+      2,
+      4,
+      5
+    ],
+    "gene-rare-herbivore": [
+      2,
+      4,
+      6
+    ],
+    "gene-common-carnivore": [
+      2,
+      4,
+      6
+    ],
+    "gene-uncommon-carnivore": [
+      2,
+      4,
+      7
+    ],
+    "gene-rare-carnivore": [
+      2,
+      4,
+      6
+    ],
+    "gene-epic-natural": [
+      1,
+      2,
+      3
+    ],
+    "gene-legend-natural": [
+      1,
+      2,
+      3
+    ],
+    "gene-combination-foundation": [
+      1,
+      2,
+      3
+    ],
+    "gene-combination-special": [
+      1,
+      2,
+      4
+    ],
+    "gene-combination-legendary": [
+      1,
+      2,
+      10
+    ],
+    "gene-synthesis-budget": [
+      5,
+      10,
+      15,
+      20,
+      25
+    ],
+    "gene-dna-quantification": [
+      4,
+      8,
+      12,
+      16,
+      20
+    ]
+  },
   "facilities": {
     "research-dna-lab": [
       {
@@ -4063,7 +4822,7 @@
       {
         "level": 2,
         "costs": {
-          "gold": 8000,
+          "gold": 4500,
           "wood": 40,
           "stone": 30,
           "metal": 0
@@ -4078,7 +4837,7 @@
       {
         "level": 3,
         "costs": {
-          "gold": 11200,
+          "gold": 6500,
           "wood": 50,
           "stone": 38,
           "metal": 0
@@ -4093,7 +4852,7 @@
       {
         "level": 4,
         "costs": {
-          "gold": 15200,
+          "gold": 9000,
           "wood": 60,
           "stone": 45,
           "metal": 0
@@ -4108,7 +4867,7 @@
       {
         "level": 5,
         "costs": {
-          "gold": 20800,
+          "gold": 12000,
           "wood": 91,
           "stone": 69,
           "metal": 23
@@ -4123,12 +4882,12 @@
       {
         "level": 6,
         "costs": {
-          "gold": 28000,
+          "gold": 18000,
           "wood": 104,
           "stone": 78,
           "metal": 26
         },
-        "durationSeconds": 1125,
+        "durationSeconds": 1200,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4142,12 +4901,12 @@
       {
         "level": 7,
         "costs": {
-          "gold": 36800,
+          "gold": 22000,
           "wood": 117,
           "stone": 88,
           "metal": 30
         },
-        "durationSeconds": 1500,
+        "durationSeconds": 1800,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4161,12 +4920,12 @@
       {
         "level": 8,
         "costs": {
-          "gold": 48000,
+          "gold": 26000,
           "wood": 130,
           "stone": 98,
           "metal": 33
         },
-        "durationSeconds": 2250,
+        "durationSeconds": 2700,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4180,12 +4939,12 @@
       {
         "level": 9,
         "costs": {
-          "gold": 62400,
+          "gold": 30000,
           "wood": 143,
           "stone": 108,
           "metal": 36
         },
-        "durationSeconds": 3000,
+        "durationSeconds": 3600,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4199,12 +4958,12 @@
       {
         "level": 10,
         "costs": {
-          "gold": 80000,
+          "gold": 36000,
           "wood": 192,
           "stone": 144,
           "metal": 48
         },
-        "durationSeconds": 4500,
+        "durationSeconds": 5400,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4218,12 +4977,12 @@
       {
         "level": 11,
         "costs": {
-          "gold": 104000,
+          "gold": 42000,
           "wood": 208,
           "stone": 156,
           "metal": 52
         },
-        "durationSeconds": 9000,
+        "durationSeconds": 7200,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4237,12 +4996,12 @@
       {
         "level": 12,
         "costs": {
-          "gold": 136000,
+          "gold": 48000,
           "wood": 224,
           "stone": 168,
           "metal": 56
         },
-        "durationSeconds": 13500,
+        "durationSeconds": 9000,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4256,12 +5015,12 @@
       {
         "level": 13,
         "costs": {
-          "gold": 176000,
+          "gold": 54000,
           "wood": 240,
           "stone": 180,
           "metal": 60
         },
-        "durationSeconds": 27000,
+        "durationSeconds": 10800,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4275,12 +5034,12 @@
       {
         "level": 14,
         "costs": {
-          "gold": 224000,
+          "gold": 62000,
           "wood": 256,
           "stone": 192,
           "metal": 64
         },
-        "durationSeconds": 40500,
+        "durationSeconds": 14400,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4294,12 +5053,12 @@
       {
         "level": 15,
         "costs": {
-          "gold": 288000,
+          "gold": 72000,
           "wood": 323,
           "stone": 243,
           "metal": 81
         },
-        "durationSeconds": 54000,
+        "durationSeconds": 18000,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4313,12 +5072,12 @@
       {
         "level": 16,
         "costs": {
-          "gold": 368000,
+          "gold": 84000,
           "wood": 342,
           "stone": 257,
           "metal": 86
         },
-        "durationSeconds": 81000,
+        "durationSeconds": 21600,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4332,12 +5091,12 @@
       {
         "level": 17,
         "costs": {
-          "gold": 464000,
+          "gold": 96000,
           "wood": 361,
           "stone": 271,
           "metal": 91
         },
-        "durationSeconds": 108000,
+        "durationSeconds": 28800,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4351,12 +5110,12 @@
       {
         "level": 18,
         "costs": {
-          "gold": 584000,
+          "gold": 110000,
           "wood": 380,
           "stone": 285,
           "metal": 95
         },
-        "durationSeconds": 162000,
+        "durationSeconds": 36000,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4370,12 +5129,12 @@
       {
         "level": 19,
         "costs": {
-          "gold": 736000,
+          "gold": 130000,
           "wood": 399,
           "stone": 300,
           "metal": 100
         },
-        "durationSeconds": 216000,
+        "durationSeconds": 43200,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4389,12 +5148,12 @@
       {
         "level": 20,
         "costs": {
-          "gold": 928000,
+          "gold": 160000,
           "wood": 484,
           "stone": 363,
           "metal": 121
         },
-        "durationSeconds": 270000,
+        "durationSeconds": 54000,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4408,12 +5167,12 @@
       {
         "level": 21,
         "costs": {
-          "gold": 1168000,
+          "gold": 210000,
           "wood": 506,
           "stone": 380,
           "metal": 127
         },
-        "durationSeconds": 324000,
+        "durationSeconds": 72000,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4427,12 +5186,12 @@
       {
         "level": 22,
         "costs": {
-          "gold": 1472000,
+          "gold": 270000,
           "wood": 528,
           "stone": 396,
           "metal": 132
         },
-        "durationSeconds": 432000,
+        "durationSeconds": 86400,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4446,12 +5205,12 @@
       {
         "level": 23,
         "costs": {
-          "gold": 1856000,
+          "gold": 360000,
           "wood": 550,
           "stone": 413,
           "metal": 138
         },
-        "durationSeconds": 540000,
+        "durationSeconds": 129600,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4465,12 +5224,12 @@
       {
         "level": 24,
         "costs": {
-          "gold": 2336000,
+          "gold": 480000,
           "wood": 572,
           "stone": 429,
           "metal": 143
         },
-        "durationSeconds": 648000,
+        "durationSeconds": 172800,
         "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
@@ -4484,13 +5243,13 @@
       {
         "level": 25,
         "costs": {
-          "gold": 2944000,
+          "gold": 650000,
           "wood": 675,
           "stone": 507,
           "metal": 169
         },
-        "durationSeconds": 1209600,
-        "minimumDurationSeconds": 604800,
+        "durationSeconds": 259200,
+        "minimumDurationSeconds": 0,
         "parkLevel": 3,
         "afterFirstHero": true,
         "effect": 24.0,
@@ -5435,6 +6194,20 @@
       10
     ],
     "entryBonusPercent": [
+      4,
+      8,
+      12,
+      16,
+      20
+    ],
+    "facilityMaintenancePercent": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "productionTimePercent": [
       4,
       8,
       12,

@@ -395,6 +395,13 @@
 .scout-roster__mission {
   grid-column: 1 / -1;
 }
+.scout-roster__ready-report {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
 .scout-roster__row button {
   padding-inline: 9px;
 }

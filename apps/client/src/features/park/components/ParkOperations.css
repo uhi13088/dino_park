@@ -103,6 +103,15 @@
 .park-operations__action {
   flex-shrink: 0;
 }
+.park-operations__recovery {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.park-operations__recovery .park-operations__action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .park-operations__admission {
   margin-top: 8px;
   padding-block: 8px;
@@ -338,6 +347,12 @@
   inline-size: min(392px, calc(100% - var(--park-hud-left) - var(--park-hud-right)));
 }
 
+@media (orientation: landscape) {
+  .park-world .park-world__drawer--opening-guide.park-panel-surface {
+    inline-size: clamp(210px, 43%, 392px);
+  }
+}
+
 .park-world__drawer--operations.park-panel-surface .park-operations {
   display: flex;
   min-block-size: 0;
@@ -521,4 +536,39 @@
     padding-block-start: 0;
     border-block-start: 0;
   }
+}
+.park-world .park-operations__admission-factors[data-harbor='true'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.park-world .park-operations__admission-factors[data-harbor='true'] > :nth-child(-n + 2) {
+  border-block-end: 1px solid var(--park-panel-line);
+}
+
+.park-world .park-operations__admission-factors[data-harbor='true'] > :nth-child(3) {
+  border-inline-start: 0;
+}
+
+.park-world__drawer--operations .park-operations__goal:has(.park-operations__hide) {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.park-operations__goal:has(.park-operations__hide) > div:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.park-operations__goal .park-operations__hide {
+  padding: 6px 2px;
+  color: #765130;
+  background: none;
+  border: none;
+  font-size: 12px;
+  text-decoration: underline;
+}
+.park-operations__goal:has(.park-operations__hide) p {
+  flex-basis: 100%;
 }

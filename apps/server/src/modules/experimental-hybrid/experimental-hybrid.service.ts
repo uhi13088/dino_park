@@ -1,3 +1,11 @@
+import { scheduleSupport, resolveSupport } from '../great-figure/support-work';
+import { teamInclude, teamOf, shortened, support } from '../great-figure/figure-support';
+import { researchAt, effectOf } from '@dino-park/game-data';
+import { advanceSurvey } from '../exploration/hybrid-survey';
+import { loadScoutWorld } from '../exploration/scout-world';
+import { hybridHabitatOptions } from './hybrid-habitat-options';
+import { journal } from '../park/park-outcomes';
+import { useReportedMaterials, recordParkActions } from '../park/late-guide-progress';
 import { randomInt, randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
@@ -11,6 +19,7 @@ import {
   SYNTHESIS_RULES,
 } from '@dino-park/game-data';
 import {
+  CODEX_RARITY_LABELS,
   MaterialQuality,
   Rarity,
   RESEARCH_MATERIAL_LABELS,
@@ -27,8 +36,10 @@ import {
 } from '@dino-park/shared';
 import { Prisma, type ExperimentalHybridJob } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { currentDinosaurState } from '../park/park-admission.logic';
+import { currentDinosaurState, firstExhibitionSelection } from '../park/park-admission.logic';
+import { hasReceivedHybrid } from '../park/hybrid-development';
 import { ParkOperationsService } from '../park/park-operations.service';
+import { assertNormalParkOperation } from '../park/park-recovery.state';
 import { highestCompletedFacilityLevel } from '../research/research-facilities';
 import { ExperimentalHybridArtService } from './experimental-hybrid-art.service';
 import { ExperimentalHybridArtWorker } from './experimental-hybrid-art-worker';
@@ -65,7 +76,7 @@ function lockedAction(reasons: string[]) {
   if (reasons.length) throw new BadRequestException(reasons[0]);
 }
 
-function startRequirement(
+export function startRequirement(
   parkLevel: number,
   hasFirstExhibit: boolean,
   labLevel: number,
@@ -98,14 +109,12 @@ export class ExperimentalHybridService {
     const park = await tx.park.findUniqueOrThrow({
       where: { userId },
       include: {
-        user: { select: { nickname: true } },
+        user: { select: { nickname: true, ...teamInclude.user.select } },
         buildings: true,
         dinosaurs: true,
-        firstSynthesis: { select: { exhibitedAt: true } },
+        firstSynthesis: firstExhibitionSelection,
         technologyResearch: {
-          where: { technologyId: 'gene-analysis', completesAt: { lte: time } },
-          orderBy: { level: 'desc' },
-          take: 1,
+          where: { technologyId: { startsWith: 'gene-' }, completesAt: { lte: time } },
         },
         resourceInventory: {
           where: { quality: { gte: MaterialQuality.MIDDLE } },
@@ -119,7 +128,8 @@ export class ExperimentalHybridService {
       select: { gold: true },
     });
     const labLevel = highestCompletedFacilityLevel(park.buildings, RESEARCH_LAB_ID);
-    const analysisLevel = park.technologyResearch[0]?.level ?? 0;
+    const analysisLevel =
+      researchAt(park.technologyResearch, time.getTime()).get('gene-analysis') ?? 0;
     const gates = (tier: ExperimentalHybridTier) =>
       startRequirement(
         park.level,
@@ -128,7 +138,7 @@ export class ExperimentalHybridService {
         analysisLevel,
         tier,
       );
-    return { park, gold, gates };
+    return { park, gold, gates, labLevel };
   }
 
   private async quoteFor(
@@ -137,10 +147,10 @@ export class ExperimentalHybridService {
     selection: ExperimentalHybridSelection,
     time: Date,
   ) {
-    const { park, gold, gates } = await this.context(tx, userId, time);
+    const { park, gold, gates, labLevel } = await this.context(tx, userId, time);
     const blockers = gates(selection.tier);
     const [left, right] = selection.parentIds.map((id) =>
-      park.dinosaurs.find((row) => row.id === id),
+      park.dinosaurs.find((row) => row.id === id && !row.isRelief),
     );
     const parents = [
       left && classicParent(left.speciesId),
@@ -171,6 +181,8 @@ export class ExperimentalHybridService {
             selection.focus,
             selection.tier,
             registered,
+            researchAt(park.technologyResearch, time.getTime()),
+            labLevel,
           )
         : null;
     const reply: ExperimentalHybridQuote = {
@@ -181,11 +193,11 @@ export class ExperimentalHybridService {
           : draftIdentity(design)
         : null,
       registered,
-      artReady: registered && lineup?.artworkState === 'ready',
+      artReady: lineup?.artworkState === 'ready',
       blockers,
       reasons: [],
       gold: design?.cost.gold ?? 0,
-      durationSeconds: design?.cost.durationSeconds ?? 0,
+      durationSeconds: shortened(design?.cost.durationSeconds ?? 0, support(teamOf(park), 'dna')),
       ingredients: [],
       attempt: 1,
       guaranteedAttempt: rule.guaranteedAttempt,
@@ -212,7 +224,7 @@ export class ExperimentalHybridService {
       })
     )
       blockers.push('행복도 30 이상·허기 80 이하인 원종 두 마리를 배정하세요.');
-    const [busy, prior] = await Promise.all([
+    const [busy, prior, alreadyDeveloped] = await Promise.all([
       tx.experimentalHybridJob.findUnique({ where: { activeSlot: park.id }, select: { id: true } }),
       lineup
         ? tx.experimentalHybridJob.findFirst({
@@ -226,7 +238,9 @@ export class ExperimentalHybridService {
             select: { attempt: true, success: true },
           })
         : null,
+      lineup ? hasReceivedHybrid(tx, park.id, { lineageId: lineup.id }) : false,
     ]);
+    reply.alreadyDeveloped = alreadyDeveloped;
     if (park.repeatSyntheses.length || busy)
       blockers.push('진행 중인 합성 결과를 먼저 수령하세요.');
     if (lineup?.artworkState !== 'ready' && !this.artist.enabled)
@@ -242,7 +256,11 @@ export class ExperimentalHybridService {
         amount: 1,
       });
     const { debits, shortages } = spendIngredients(requirements, park.resourceInventory);
-    const refunds = failureRefunds(debits, !!selection.stabilizer);
+    const refunds = failureRefunds(
+      debits,
+      !!selection.stabilizer,
+      effectOf(researchAt(park.technologyResearch, time.getTime()), 'gene-preservation', 80),
+    );
     reply.ingredients = requirements.map((item) => {
       const allocations = debits
         .filter(({ material }) => item.material === material)
@@ -271,6 +289,24 @@ export class ExperimentalHybridService {
       registered ? '등록한 연구자료로 연구비와 시간을 줄였어요.' : '새 조합의 실험 비용이에요.',
     ];
     return { park, quote: reply, lineup, design, debits };
+  }
+
+  async surveyQuote(tx: Tx, userId: string, selection: ExperimentalHybridSelection, now: Date) {
+    const { park, quote, lineup } = await this.quoteFor(tx, userId, selection, now);
+    if (selection.tier !== Rarity.EPIC || !quote.design)
+      throw new BadRequestException('호환 원종 두 마리로 영웅 조합을 선택하세요.');
+    lockedAction(
+      startRequirement(
+        park.level,
+        !!park.firstSynthesis?.exhibitedAt,
+        highestCompletedFacilityLevel(park.buildings, RESEARCH_LAB_ID),
+        researchAt(park.technologyResearch, now.getTime()).get('gene-analysis') ?? 0,
+        selection.tier,
+      ),
+    );
+    if (lineup?.artworkState !== 'ready' && !this.artist.enabled)
+      throw new BadRequestException('새 외형 생성이 가능할 때 조사할 수 있어요.');
+    return quote;
   }
 
   private async registerLineage(tx: Tx, design: Design) {
@@ -365,14 +401,35 @@ export class ExperimentalHybridService {
       };
     });
     const learned = new Set(registered.map((doc) => doc.lineageId));
+    const received =
+      job?.claimedAt && job.success && !job.cancelledAt
+        ? park.dinosaurs.find((d) => d.id === job.resultDinosaurId)
+        : undefined;
     const recoveredKey = lineageKey(['iguanodon', 'triceratops'], 'balanced', Rarity.EPIC);
     return {
+      parkLevel: park.level,
+      ...(received &&
+        job && {
+          firstViewing: {
+            visitors: journal(park.growthJournal).counts['species:' + received.speciesId] ?? 0,
+            placed: received.isInPark,
+            habitats: received.isInPark
+              ? []
+              : hybridHabitatOptions(
+                  park,
+                  lineageIdentity(job.lineage, true),
+                  now.getTime(),
+                  received,
+                ),
+          },
+        }),
       serverTime: now.toISOString(),
       unlocked: !lockReasons.length,
       lockReasons,
       gold,
       artEnabled: this.artist.enabled,
       parents: park.dinosaurs.flatMap((parent) => {
+        if (parent.isRelief) return [];
         const species = classicParent(parent.speciesId);
         if (!species) return [];
         const care = currentDinosaurState(parent, now.getTime(), park);
@@ -428,10 +485,20 @@ export class ExperimentalHybridService {
   }
 
   quote(userId: string, selection: ExperimentalHybridSelection) {
-    return this.locked(
-      userId,
-      async (tx, now) => (await this.quoteFor(tx, userId, selection, now)).quote,
-    );
+    return this.locked(userId, async (tx, now) => {
+      const { park, quote } = await this.quoteFor(tx, userId, selection, now);
+      if (quote.design) quote.habitats = hybridHabitatOptions(park, quote.design, now.getTime());
+      return quote;
+    });
+  }
+
+  // Resolve elapsed dispatches before a debit or a refund changes stock on return.
+  private async settleDepartures(tx: Tx, userId: string, parkId: string, now: Date) {
+    const active = await tx.hybridSurveyPlan.findUnique({
+      where: { activeSlot: parkId },
+      select: { id: true },
+    });
+    if (active) await advanceSurvey(tx, await loadScoutWorld(tx, userId, now), now);
   }
 
   async start(userId: string, { requestId, ...selection }: ExperimentalHybridStart) {
@@ -447,8 +514,10 @@ export class ExperimentalHybridService {
         select: { id: true },
       });
       if (existing) return this.stateFor(tx, userId, now);
+      assertNormalParkOperation(park);
       lockedAction(quote.blockers);
       if (!design) throw new BadRequestException('실험할 수 없는 원종 조합이에요.');
+      await this.settleDepartures(tx, userId, park.id, now);
       const lineage = lineup ?? (await this.registerLineage(tx, design));
       for (const { material, quality, amount } of debits) {
         const result = await tx.resourceInventory.updateMany({
@@ -464,7 +533,7 @@ export class ExperimentalHybridService {
         orderBy: { sequence: 'desc' },
         select: { sequence: true },
       });
-      await tx.experimentalHybridJob.create({
+      const started = await tx.experimentalHybridJob.create({
         data: {
           parkId: park.id,
           lineageId: lineage.id,
@@ -482,12 +551,15 @@ export class ExperimentalHybridService {
           refunds: failureRefunds(
             debits,
             !!selection.stabilizer,
+            effectOf(researchAt(park.technologyResearch, now.getTime()), 'gene-preservation', 80),
           ) as unknown as Prisma.InputJsonValue,
           goldCost: quote.gold,
           startedAt: now,
           readyAt: new Date(now.getTime() + quote.durationSeconds * 1000),
         },
       });
+      await scheduleSupport(tx, userId, support(teamOf(park), 'dna'), 'experiment:' + started.id);
+      await useReportedMaterials(tx, park, debits, started.id);
       if (success)
         await tx.experimentalHybridLineage.updateMany({
           where: { id: lineage.id, artworkState: { in: ['idle', 'failed'] } },
@@ -553,6 +625,8 @@ export class ExperimentalHybridService {
       if (active === 'generating')
         throw new BadRequestException('외형 생성이 끝나면 결과를 수령할 수 있어요.');
       const technicalFailure = job.success && job.lineage.artworkState !== 'ready';
+      await resolveSupport(tx, userId, 'experiment:' + job.id, job.success && !technicalFailure);
+      if (technicalFailure || !job.success) await this.settleDepartures(tx, userId, park.id, now);
       let resultDinosaurId: string | null = null;
       if (technicalFailure) {
         await this.restoreIngredients(tx, park.id, job.debits as unknown as Ingredient[]);
@@ -580,15 +654,35 @@ export class ExperimentalHybridService {
           create: { parkId: park.id, speciesId: identity.species.id, firstCollectedAt: now },
           update: {},
         });
-        await tx.experimentalHybridRecipe.upsert({
+        const recipe = await tx.experimentalHybridRecipe.upsert({
           where: { parkId_lineageId: { parkId: park.id, lineageId: job.lineageId } },
           create: { parkId: park.id, lineageId: job.lineageId, source: 'discovered' },
           update: {},
+          select: { source: true, learnedAt: true },
         });
         await tx.experimentalHybridLineage.updateMany({
           where: { id: job.lineageId, discoveredBy: null },
           data: { discoveredBy: park.user.nickname },
         });
+        const first = !(await hasReceivedHybrid(tx, park.id, { lineageId: job.lineageId }));
+        // Learning a document while a full-price original is incubating does not change that job.
+        const reproduced = recipe.source !== 'discovered' && recipe.learnedAt <= job.startedAt;
+        const resultLabel = reproduced ? '연구자료 첫 재현' : '새 하이브리드 개발';
+        const gate =
+          job.lineage.tier === Rarity.LEGENDARY
+            ? EXPERIMENTAL_HYBRID_ACCESS.legendary
+            : EXPERIMENTAL_HYBRID_ACCESS.basic;
+        await recordParkActions(tx, park, [
+          {
+            kind: first ? 'development' : 'application',
+            job: id,
+            at: job.readyAt.getTime(),
+            label: first
+              ? `${resultLabel} · ${CODEX_RARITY_LABELS[identity.species.rarity]} ${identity.species.nameKo}`
+              : '실험 합성 기술 첫 활용',
+            proofs: gate.geneAnalysis ? ['gene-analysis:' + gate.geneAnalysis] : [],
+          },
+        ]);
       }
       await tx.experimentalHybridJob.update({
         where: { id },

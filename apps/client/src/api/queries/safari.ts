@@ -8,7 +8,7 @@ import { api, tokenManager } from '../client';
 import { queryKeys } from '.';
 import { cancelResourceReads } from './resources';
 
-const safariKey = [...queryKeys.park, 'safari'] as const;
+export const safariKey = [...queryKeys.park, 'safari'] as const;
 
 export function useParkSafari(enabled = true) {
   return useQuery({

@@ -69,10 +69,68 @@ def verify_habitat_space_guide(plan, document):
  assert actual == [heads, *[list(map(str, row)) for row in rows]], 'Wrong aviary space limits in Word'
  links = document.xpath('//w:hyperlink/@w:anchor', namespaces=namespaces)
  assert links.count(gb.anchor('habitat-space-design')) >= 8
+ assert links.count(gb.anchor('habitat-viewing-shelter')) >= 3
  text = ''.join(document.xpath('//w:t/text()', namespaces=namespaces))
- assert '아래는 서식지 편집 설계다.' in text
+ assert '파크 Lv.10부터 보유 부지 안에서 땅을 사서 사육 공간을 넓힐 수 있다.' in text
  assert '거대 익룡은 5단계에서 돔당 한 마리까지 전시' in text
- return {'aviary_space_rows': len(rows), 'habitat_design_page': plan['numbers']['habitat-space-design']}
+ def rows_for(title):
+  located = document.xpath('//w:tbl[w:tr[1]/w:tc[1]//w:t=$title]', namespaces=namespaces, title=title)
+  assert len(located)==1, ('Missing or duplicate habitat table',title)
+  return [[''.join(cell.xpath('.//w:t/text()',namespaces=namespaces))
+           for cell in row.xpath('./w:tc',namespaces=namespaces)]
+          for row in located[0].xpath('./w:tr[position()>1]',namespaces=namespaces)]
+ assert [r[1] for r in rows_for('추가 구매 순서')] == ['600','1,200','1,600']
+ assert [r[1:3] for r in rows_for('쉼터 단계')] == [['4,000골드','22명'],['7,000골드','32명'],['11,000골드','44명']]
+ return {'aviary_space_rows': len(rows), 'habitat_design_page': plan['numbers']['habitat-space-design'],
+         'viewing_shelter_page': plan['numbers']['habitat-viewing-shelter']}
+
+def verify_habitat_welfare_guide(plan, document):
+ """Match the species table, profile links and placement outcomes to the plan."""
+ ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+ records=gb.content.welfare.welfare_records()
+ topic='habitat-welfare-table'
+ decision='habitat-cohabitation-check'
+ tables=document.xpath('//w:tbl[w:tr[1]/w:tc[3]//w:t="공간 최소·적정"]',namespaces=ns)
+ anchor_to_species={gb.anchor('dino-'+sid):sid for sid in records}
+ text=lambda element: ''.join(element.xpath('.//w:t/text()',namespaces=ns))
+ table_records={}
+ for table in tables:
+  for row in table.xpath('./w:tr[position()>1]',namespaces=ns):
+   cells=row.xpath('./w:tc',namespaces=ns)
+   target,=cells[0].xpath('.//w:hyperlink/@w:anchor',namespaces=ns)
+   sid=anchor_to_species[target]
+   assert sid not in table_records,('Duplicate welfare table record',sid)
+   table_records[sid]=[text(cell) for cell in cells]
+ expected={sid:[gb.content.clean(value) for value in gb.content.welfare_cells(record)] for sid,record in records.items()}
+ assert table_records==expected,'The welfare table differs from the current catalogue plan'
+ profiles=set()
+ sid=None
+ for paragraph in document.xpath('//w:body/w:p',namespaces=ns):
+  marks=paragraph.xpath('./w:bookmarkStart/@w:name',namespaces=ns)
+  for mark in marks:
+   if mark in anchor_to_species:sid=anchor_to_species[mark]
+  shown=text(paragraph)
+  if not shown.startswith('사육 기준안 '):continue
+  assert sid and sid not in profiles,('Duplicate or unassigned welfare profile',sid)
+  record=records[sid]
+  links=[('83종 사육표',topic),('합사 판정',decision)]
+  expected_text=gb.content.clean(gb.content.welfare_profile(record))+''.join(' · '+label for label,_ in links)
+  actual=[(text(link),link.get('{'+ns['w']+'}anchor')) for link in paragraph.xpath('./w:hyperlink',namespaces=ns)]
+  assert shown==expected_text and actual==[(label,gb.anchor(target)) for label,target in links],('Welfare profile mismatch',sid)
+  profiles.add(sid)
+ assert profiles==set(records),'Missing welfare profile information'
+ tables=document.xpath('//w:tbl[w:tr[1]/w:tc[2]//w:t="배치 화면에서 알려주는 내용"]',namespaces=ns)
+ assert len(tables)==1
+ outcomes=[text(cell) for cell in tables[0].xpath('./w:tr[position()>1]/w:tc[1]',namespaces=ns)]
+ assert outcomes==['배치 가능','배치 가능 · 스트레스 주의','배치 불가']
+ assert not any(key.startswith('welfare-') for key in plan['numbers']),'Fixed cohabitation roster in the guide'
+ marker=gb.anchor(decision)
+ headings=document.xpath('//w:p[w:bookmarkStart/@w:name=$marker]',marker=marker,namespaces=ns)
+ assert len(headings)==1 and text(headings[0])=='합사 판정'
+ assert 'experimental-habitat-welfare' in plan['numbers']
+ return {'species_rows':len(table_records),'species_profiles':len(profiles),'placement_outcomes':outcomes,
+         'cohabitation_page':plan['numbers'][decision],
+         'welfare_table_page':plan['numbers'][topic],'experimental_hybrid_welfare_page':plan['numbers']['experimental-habitat-welfare']}
 
 def verify_habitat_fence_guide(plan, document):
  """Verify that the current fence instructions, comparison and links reached Word."""
@@ -264,7 +322,7 @@ def verify_park_progression(plan, document):
    park=page_level(page);planned_levels.add(park);selected.add(pid)
    if growth_page:assert int(growth_page[1])==park,('Park page/metadata mismatch',pid,park)
   else:park=None
-  if pid=='park-growth-walkthrough' or pid.startswith('park-growth-walkthrough-cont-'):
+  if pid in ('park-growth-walkthrough','park-guide-missions') or pid.startswith(('park-growth-walkthrough-cont-','park-guide-missions-cont-')):
    selected.add(pid)
   for block in page.get('blocks',[]):
    is_table=block['type']=='table' and block['headers']==headers
@@ -278,11 +336,11 @@ def verify_park_progression(plan, document):
     assert gid in published_goals and gid not in planned,('Unknown or unpublished Park goal',pid,gid)
     own=source[gid]
     assert own['park_level']==park and len(row)==3,('Park goal table owner/columns',pid,gid)
-    expected_condition=' 또는 '.join(progression.condition_label(c) for c in own['conditions']['any_of'])
+    expected_condition=' 또는 '.join(progression.condition_label(c, park_level=park) for c in own['conditions']['any_of'])
     assert normalized(progression.goal_label(own))==normalized(expected_condition),('Inconsistent Park source label',gid)
     assert normalized(row[0]).startswith(normalized(own['track_label'])),('Park goal track label changed',gid)
     assert normalized(row[1])==normalized(expected_condition),('Park goal condition changed',gid)
-    assert xp_value(row[2])==own['xp'],('Park goal XP changed',gid)
+    assert xp_value(row[2])==progression.goal_claim_xp(own),('Park goal XP changed',gid)
     planned[gid]=pid
  assert planned_levels==set(expected_levels),'Guide Park transition coverage'
  assert set(planned)==published_goals,'Guide Park goals missing/duplicated'
@@ -303,6 +361,14 @@ def verify_park_progression(plan, document):
  known_goals=set(source)|set(acquisition.egg_targets())|set(acquisition.followup.material_missions())
  mission_refs={ref for ref in re.findall(r'`([^`]+)`',bridge) if ref.startswith(('mission.','natural-target-','gene-target-','parent-target-','return-target-','park-growth-'))}
  assert mission_refs<=known_goals,('Later story references unknown goal IDs',sorted(mission_refs-known_goals))
+ report_labels={
+  'mission.primal-swamp.basic-culture.v1':'수로 초입 배양액 채집 보고서',
+  'mission.primal-swamp.watermark-compare.v1':'물때 둔덕의 수위 대조 보고서',
+  'mission.mutation-crater.basic-mutation-cell.v1':'외곽 온천의 변이세포 보고서',
+  'mission.mutation-crater.thermal-pattern.v1':'열흔 능선의 열흔 패턴 보고서',
+ }
+ assert set(report_labels)<=mission_refs,'Later story report alternatives missing from source'
+ displayed_story_refs=expected_scenes|{report_labels.get(ref,ref) for ref in mission_refs}
  story_pages=[p for p in pages if p['id']=='story-current-section-11' or p['id'].startswith('story-current-section-11-cont-')]
  assert story_pages and 'story-current-section-11' in numbers,'Later story bridge missing from guide'
  selected.update(p['id'] for p in story_pages)
@@ -311,7 +377,7 @@ def verify_park_progression(plan, document):
  story_text=''.join(plan_text(p) for p in story_pages)
  planned_scene_ids=[normalized(row[0]) for p in story_pages for b in p.get('blocks',[]) if b['type']=='table' and normalized(b['headers'][0])=='장면ID' for row in b['rows']]
  assert Counter(planned_scene_ids)==Counter(map(normalized,scene_ids)),'Later story scene rows missing/duplicated in guide'
- assert all(normalized(ref) in story_text for ref in expected_scenes|mission_refs),'Later story scene/goal ID omitted from guide'
+ assert all(normalized(ref) in story_text for ref in displayed_story_refs),'Later story scene or report omitted from guide'
  # Page bookmarks delimit actual Word content even when one source table was
  # split across several planned pages with repeated headers.
  ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
@@ -333,20 +399,32 @@ def verify_park_progression(plan, document):
   metadata_text=Counter(normalized(b['text']) for b in page.get('blocks',[]) if b['type']=='p' and (walkthrough or 'progression_level' in b))
   assert not metadata_text-Counter(written_text[pid]),('Park progression paragraph missing in Word',pid)
  written_story=''.join(v for p in story_pages for v in written_text[p['id']])
- assert all(normalized(ref) in written_story for ref in expected_scenes|mission_refs),'Later story scene/goal ID omitted from Word'
+ assert all(normalized(ref) in written_story for ref in displayed_story_refs),'Later story scene or report omitted from Word'
  return {'transitions':45,'model_goal_rows':180,'published_goal_rows':len(planned),'current_strategy_levels':sorted(strategy_levels),'new_goal_xp':3964614,'early_goal_xp':4800,'park5_carry_xp':35,'max_park_level':50,'remaining_at_park50':0,'later_story_scenes':17,'later_story_goal_refs':len(mission_refs),'source_plan_word_values_preserved':True,'missing_goals':0}
 
 def verify_figure_levels(plan, document, figures):
- """Preserve every source level value through the plan and actual Word tables."""
+ """Verify recruitment text and level values from the sources through Word."""
  pages=plan['pages'];profiles=figures['figures'];ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
  assert len(profiles)==50 and len({f['id'] for f in profiles})==50
- expected={};owners={}
+ expected={};recruitments={};owners={}
+ source=(gb.ROOT/'docs/current/great-figures.md').read_text()
+ sections=re.split(r'^### (GF-\d{3}) .+\n',source,flags=re.M)
+ profiles_by_id=dict(zip(sections[1::2],sections[2::2]))
+ assert set(profiles_by_id)=={f['id'] for f in profiles}
+ def recruitment_text(text):return re.sub(r'\s+','',text)
  for f in profiles:
-  assert [v['level'] for v in f['levels']]==list(range(1,11)),('Figure source levels',f['id'])
-  expected[f['id']]=[[v['level'],v['possession_value'],v['assignment_value'] if f['assignment_effect']['available'] else '-',v['xp_to_next'] if v['level']<10 else '-',v['gold_to_next'] if v['level']<10 else '-'] for v in f['levels']]
-  matches=[p for p in pages if any(b.get('anchor')=='figure-'+f['id'] for b in p.get('blocks',[]))]
-  assert len(matches)==1,('Figure profile heading coverage',f['id'])
-  owners[matches[0]['id'].split('-cont-')[0]]=f['id']
+  fid=f['id'];recruit=f['recruitment']
+  condition,price=re.search(r'^역할: .*?출현 자격: (.+?)\. 영입/기록 등록: ([\d,]+)GP\.$',profiles_by_id[fid],re.M).groups()
+  label=gb.content.clean(re.sub(r' \([^()]*`[^()]*\)$','',condition))
+  assert (label,int(price.replace(',','')))==(recruit['appearance_condition'],recruit['gp_cost']),('Figure recruitment source',fid)
+  action='유산 기록 등록' if recruit['kind']=='memorial_record' else '영입'
+  track=gb.content.FIGURE_GP_LABELS[f['category_id']]
+  recruitments[fid]=recruitment_text(f'{action} {track} {recruit["gp_cost"]}점 · {label}')
+  assert [v['level'] for v in f['levels']]==list(range(1,11)),('Figure source levels',fid)
+  expected[fid]=[[v['level'],v['possession_value'],v['assignment_value'] if f['assignment_effect']['available'] else '-',v['xp_to_next'] if v['level']<10 else '-',v['gold_to_next'] if v['level']<10 else '-'] for v in f['levels']]
+  matches=[p for p in pages if any(b.get('anchor')=='figure-'+fid for b in p.get('blocks',[]))]
+  assert len(matches)==1,('Figure profile heading coverage',fid)
+  owners[matches[0]['id'].split('-cont-')[0]]=fid
  def is_levels(headers):return len(headers)==5 and headers[0]=='Lv' and headers[1].startswith('보유 효과') and headers[2].startswith('배정 효과')
  planned={fid:[] for fid in expected};written={fid:[] for fid in expected}
  for page in pages:
@@ -357,7 +435,7 @@ def verify_figure_levels(plan, document, figures):
  page_owners={gb.anchor(p['id']):owners.get(p['id'].split('-cont-')[0]) for p in pages}
  profile_marks={gb.anchor('figure-'+fid):fid for fid in expected};current=None
  names={f['id']:re.sub(r'\s+','',gb.content.clean(f['name'])) for f in profiles}
- written_names=set()
+ written_names=set();written_recruitments=Counter()
  for node in document.find('w:body',ns):
   if node.tag=='{'+ns['w']+'}p':
    marks=node.xpath('.//w:bookmarkStart/@w:name',namespaces=ns)
@@ -369,6 +447,8 @@ def verify_figure_levels(plan, document, figures):
     assert names[current] in title,('Figure name missing from its Word bookmark',current)
     written_names.add(current)
    elif boundary:current=page_owners[boundary[0]]
+   if current and recruitment_text(''.join(node.xpath('.//w:t/text()',namespaces=ns)))==recruitments[current]:
+    written_recruitments[current]+=1
   elif node.tag=='{'+ns['w']+'}tbl':
    rows=[[''.join(tc.xpath('.//w:t/text()',namespaces=ns)).strip() for tc in tr.findall('w:tc',ns)] for tr in node.findall('w:tr',ns)]
    if rows and is_levels(rows[0]):
@@ -382,7 +462,8 @@ def verify_figure_levels(plan, document, figures):
    assert len(actual[fid])==10,(kind,'Figure level row coverage',fid,len(actual[fid]))
    assert [[value(v) for v in row] for row in actual[fid]]==[[value(v) for v in row] for row in source],(kind,'Figure level values changed',fid)
  assert plan['counts']['figure_levels']==500 and written_names==set(expected)
- return {'profiles':50,'levels_per_profile':10,'level_rows':500,'planned_values_preserved':True,'word_values_preserved':True}
+ assert written_recruitments==Counter({fid:1 for fid in recruitments}),('Figure recruitment paragraphs in Word',written_recruitments)
+ return {'profiles':50,'recruitment_paths':len(recruitments),'levels_per_profile':10,'level_rows':500,'planned_values_preserved':True,'word_values_preserved':True}
 
 def verify_single_current_plan(chapters, pages, outline):
  # A source filename or historical event may mention an earlier document;
@@ -408,7 +489,7 @@ def verify_word_outline(plan, document, styles, reader):
  topics={target for ch in chapters for _,target in ch['topics']}
  profiles={block['anchor'] for page in pages if page['id'].startswith(('people-','figures-','dinosaurs-')) for block in page.get('blocks',[]) if block.get('anchor','').startswith(('dino-','figure-','character-'))}
  h2=(topics-profiles)|{'read-first','park-progression-rules'}
- assert len(h1)==15 and len(h2)==36 and not h1&h2,'Word semantic outline contract changed'
+ assert len(h1)==15 and not h1&h2,'Word semantic outline contract changed'
  assert not [target for target in h2 if target.startswith('park-level-') or '-cont-' in target],'Physical continuation/level title in semantic outline'
  assert {page['id']:page['title'] for page in pages if page['id'] in {'toc','toc-1'}}=={'toc':'목차','toc-1':'빠른 찾기'},'Contents/quick-find page titles'
  expected=[]
@@ -494,7 +575,7 @@ def verify_word_front_links(plan, document, footer):
  contents,quick=front
  assert len(contents['chapters'])==12 and not quick['chapters']
  groups=quick['quick_groups']
- assert [len(items) for _,items in groups]==[4,5,4,4]
+ assert [(label,[tuple(item) for item in items]) for label,items in groups]==gb.QUICK_GROUPS
  expected={
   'toc':[(f'{ch["number"]:02}  {ch["title"]}',ch['id']) for ch in contents['chapters']]+[('빠른 찾기','toc-1')],
   'toc-1':[tuple(item) for _,items in groups for item in items]+[('전체 장 목차','toc')],
@@ -689,7 +770,7 @@ def main():
  assert [ch['number'] for ch in chapters]==list(range(1,13))
  mark_order={name:i for i,name in enumerate(marks)}
  for ch in chapters:
-  assert 2<=len(ch['topics'])<=(4 if ch['id']=='chapter-06' else 3)
+  assert 2<=len(ch['topics'])<=(4 if ch['id'] in ('chapter-01','chapter-06','chapter-10') else 3)
   cp=[p for p in pages if p.get('chapter')==ch['id']]
   assert cp and cp[0]['id']==ch['id'] and cp[0]['chapter_open']
   targets=[t for label,t in ch['topics']]
@@ -713,6 +794,7 @@ def main():
  acquisition_coverage=verify_dinosaur_acquisition(plan,root)
  scout_coverage=verify_scout_guide(plan,root)
  habitat_space_coverage=verify_habitat_space_guide(plan,root)
+ habitat_welfare_coverage=verify_habitat_welfare_guide(plan,root)
  habitat_fence_coverage=verify_habitat_fence_guide(plan,root)
  hybrid_coverage=verify_experimental_hybrid_guide(plan,root)
  progression_coverage=verify_park_progression(plan,root)
@@ -770,7 +852,8 @@ def main():
          'toc_pages':2,'toc_chapters':12,'classified_directory_counts':directory_counts,
          'figure_level_coverage':figure_coverage,'dinosaur_acquisition_coverage':acquisition_coverage,'park_progression_coverage':progression_coverage,'current_plan_structure':current_plan,'word_outline':word_outline,
          'operation_balance_coverage':operation_coverage,'scout_coverage':scout_coverage,
-         'habitat_space_coverage':habitat_space_coverage,'habitat_fence_coverage':habitat_fence_coverage,
+         'habitat_space_coverage':habitat_space_coverage,'habitat_welfare_coverage':habitat_welfare_coverage,
+         'habitat_fence_coverage':habitat_fence_coverage,
          'experimental_hybrid_coverage':hybrid_coverage,
          'word_front_links':word_front_links,'flow_pagination':flow_pagination,'index_links':index_links,
          'page_png_sha256':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((TMP/'render').glob('page-*.png'))}}

@@ -1,40 +1,44 @@
+import { PARK_ADMISSION } from '@dino-park/shared';
+import { duties } from '../park/park-duty';
+import { availableInvestment, vaultInvestment } from './vault-investment';
+import { scheduleSupport } from '../great-figure/support-work';
+import { shortened } from '../great-figure/figure-support';
+import { facilityQuote } from '@dino-park/game-data';
+import { readResearch } from './read-research';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   TECHNOLOGY_CATALOG,
   getBuildingById,
   getResearchFacilityUpgrade,
   getTechnology,
-  RESEARCH_LAB_ID,
 } from '@dino-park/game-data';
 import type {
   ResearchFacilityState,
   ResearchStateResponse,
   ResearchTechnologyState,
 } from '@dino-park/shared';
-import type { Prisma } from '@prisma/client';
+
 import { PrismaService } from '../../prisma/prisma.service';
 import { isBuilderBusy } from '../building/building-upgrade.logic';
-import { getParkStorageLimits } from '../economy/park-storage-limits';
+
 import { ParkOperationsService } from '../park/park-operations.service';
+import { assertNormalParkOperation } from '../park/park-recovery.state';
 import { ResourcesService } from '../resources/resources.service';
 import {
-  highestCompletedFacilityLevel,
   researchFacilityBlock,
   researchFacilityCap,
   researchFacilityLevel,
 } from './research-facilities';
 import {
-  completedTechnologyLevels,
   describePrerequisite,
   isConnectedResearch,
   missingFunds,
   quoteResearchRank,
+  researchRankPrerequisites,
   RESEARCH_FACILITY_IDS,
   RESEARCH_MATERIALS,
   RESEARCHER_CAPACITY,
 } from './technology-progress';
-
-type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class ResearchService {
@@ -44,52 +48,7 @@ export class ResearchService {
     private readonly resources: ResourcesService,
   ) {}
 
-  private async read(tx: Tx, userId: string, now: Date) {
-    const park = await tx.park.findUniqueOrThrow({
-      where: { userId },
-      include: {
-        buildings: true,
-        firstSynthesis: { select: { claimedAt: true } },
-        technologyResearch: { orderBy: { completesAt: 'asc' } },
-        resourceInventory: {
-          where: { quality: 0, material: { in: [...RESEARCH_MATERIALS] } },
-          select: { material: true, amount: true },
-        },
-      },
-    });
-    const { gold } = await tx.currency.findUniqueOrThrow({
-      where: { userId },
-      select: { gold: true },
-    });
-    const { goldCapacity, capacityPerMaterial } = await getParkStorageLimits(tx, park.id, now);
-    const amounts = new Map(
-      park.resourceInventory.map(({ material, amount }) => [material, amount]),
-    );
-    const stock = {
-      wood: amounts.get('wood') ?? 0,
-      stone: amounts.get('stone') ?? 0,
-      metal: amounts.get('metal') ?? 0,
-    };
-    const activeResearch = park.technologyResearch.filter(({ technologyId }) =>
-      getTechnology(technologyId),
-    );
-    const completed = completedTechnologyLevels(activeResearch, now);
-    const pending = activeResearch.filter(({ completesAt }) => completesAt > now);
-    const firstHero = !!park.firstSynthesis?.claimedAt;
-    const context = {
-      labLevel: highestCompletedFacilityLevel(park.buildings, RESEARCH_LAB_ID),
-      parkLevel: park.level,
-      firstHero,
-      completed,
-      activeJobs: pending.length,
-      gold,
-      goldCapacity,
-      capacityPerMaterial,
-      stock,
-    };
-    return { park, pending, context };
-  }
-
+  private read = readResearch;
   private response(
     { park, pending, context }: Awaited<ReturnType<ResearchService['read']>>,
     now: Date,
@@ -105,7 +64,7 @@ export class ResearchService {
         connected: isConnectedResearch(technology.id),
         maxLevel: technology.ranks.length,
         completedLevel,
-        prerequisites: technology.prerequisites.map((prerequisite) =>
+        prerequisites: researchRankPrerequisites(technology, rank).map((prerequisite) =>
           describePrerequisite(prerequisite, completed),
         ),
         next: rank ? quoteResearchRank(technology, rank, context) : null,
@@ -121,10 +80,11 @@ export class ResearchService {
             researchFacilityLevel(right) - researchFacilityLevel(left) || right.level - left.level,
         )[0];
       const completedLevel = building ? researchFacilityLevel(building) : 0;
-      const plan =
+      const basePlan =
         !building || building.status === 'ACTIVE'
           ? getResearchFacilityUpgrade(typeId, (building?.level ?? 0) + 1)
           : undefined;
+      const plan = basePlan && facilityQuote(basePlan, completed);
       const name = getBuildingById(typeId)?.nameKo ?? typeId;
       const unavailableReason = plan
         ? (researchFacilityBlock(plan, park.level, firstHero, completed) ??
@@ -152,7 +112,11 @@ export class ResearchService {
               parkLevel: plan.parkLevel,
               effect: plan.effect,
               costs: plan.costs,
-              durationSeconds: plan.durationSeconds,
+              durationSeconds: shortened(
+                plan.durationSeconds,
+                context.builder,
+                plan.minimumDurationSeconds,
+              ),
               minimumDurationSeconds: plan.minimumDurationSeconds,
               ...(plan.prerequisite
                 ? { prerequisite: describePrerequisite(plan.prerequisite, completed) }
@@ -188,7 +152,20 @@ export class ResearchService {
     return this.prisma.$transaction(async (tx) => {
       await this.operations.settleInTransaction(tx, userId, true);
       const now = new Date();
-      return this.response(await this.read(tx, userId, now), now);
+      const world = await this.read(tx, userId, now);
+      const state = this.response(world, now);
+      if (
+        state.parkLevel >= 20 &&
+        world.park.isOpen &&
+        !world.park.recoveryOpening &&
+        state.gold + PARK_ADMISSION.ticketPrice > state.goldCapacity
+      ) {
+        const orders = await duties(tx, userId);
+        const { goals, balance } = availableInvestment(state.gold, orders);
+        if (!goals.length) state.platformBudget = Math.max(0, balance);
+        state.investment = vaultInvestment(state, world, orders);
+      }
+      return state;
     });
   }
 
@@ -207,6 +184,7 @@ export class ResearchService {
         (job) => job.technologyId === technologyId && job.level === level,
       );
       if (level <= completedLevel || alreadyStarted) return this.response(world, now);
+      assertNormalParkOperation(park);
       if (level !== completedLevel + 1)
         throw new BadRequestException('직전 단계 연구를 먼저 완료하세요.');
       const quote = quoteResearchRank(technology, rank, context);
@@ -225,7 +203,33 @@ export class ResearchService {
           quote.costs.gold,
           `기술 연구: ${technology.name} Lv.${level}`,
         );
-      await tx.parkTechnologyResearch.create({
+      if (park.level >= 20 && park.level < 50) {
+        const used = researchRankPrerequisites(technology, rank).map(
+          (r) => r.technologyId + ':' + r.level,
+        );
+        for (const id of ['gene-study-budget', 'gene-study-protocol']) {
+          const n = context.completed.get(id) ?? 0;
+          if (!n) continue;
+          const other = new Map(context.completed);
+          other.set(id, n - 1);
+          const previous = quoteResearchRank(technology, rank, { ...context, completed: other });
+          if (
+            previous.costs.gold > quote.costs.gold ||
+            previous.durationSeconds > quote.durationSeconds
+          )
+            used.push(id + ':' + n);
+        }
+        if (used.length)
+          await tx.parkGrowthClaim.createMany({
+            data: used.map((k) => ({
+              parkId: park.id,
+              xp: 0,
+              goalId: 'research-use:' + technologyId + ':' + level + '|' + k,
+            })),
+            skipDuplicates: true,
+          });
+      }
+      const started = await tx.parkTechnologyResearch.create({
         data: {
           parkId: park.id,
           technologyId,
@@ -234,6 +238,18 @@ export class ResearchService {
           completesAt: new Date(now.getTime() + quote.durationSeconds * 1000),
         },
       });
+      if (
+        context.study?.figureId &&
+        quote.durationSeconds <
+          quoteResearchRank(technology, rank, { ...context, study: undefined }).durationSeconds
+      )
+        await scheduleSupport(
+          tx,
+          userId,
+          context.study,
+          'study:' + technologyId + ':' + level,
+          started.completesAt,
+        );
       return this.response(await this.read(tx, userId, now), now);
     });
   }

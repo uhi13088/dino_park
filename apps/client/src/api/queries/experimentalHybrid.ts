@@ -8,6 +8,7 @@ import type {
 import { useAuthStore } from '@/stores/useAuthStore';
 import { api, tokenManager } from '../client';
 import { queryKeys } from './index';
+import { parkGrowthKey } from './parkGrowth';
 import { cancelResourceReads, resourcesQueryKey } from './resources';
 
 const endpoint = '/experimental-hybrids';
@@ -85,15 +86,18 @@ export function useExperimentalHybridAction() {
         client.cancelQueries({ queryKey: stateKey(userId) }),
         client.cancelQueries({ queryKey: quoteKey(userId) }),
       ]),
-    onSuccess: async (state) => {
+    onSuccess: async (state, action) => {
       client.setQueryData(stateKey(userId), state);
       const keys = [
         quoteKey(userId),
+        queryKeys.scoutExpedition(),
+        ['survey-estimate'],
         queryKeys.dinosaurs,
         resourcesQueryKey,
         queryKeys.currency(),
         queryKeys.parkOperations(),
         queryKeys.firstSynthesis(),
+        ...(action.kind === 'claim' ? [parkGrowthKey] : []),
       ];
       await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
     },

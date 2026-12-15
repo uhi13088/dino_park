@@ -9,6 +9,7 @@ import re
 import sys
 sys.dont_write_bytecode=True
 import check_building_progression_v06 as building
+import research_curve_v06 as curve
 
 ROOT=Path(__file__).resolve().parents[2]
 TECH=ROOT/'docs/current/research-trees.md'
@@ -25,7 +26,16 @@ TEXT=TECH.read_text()
 NODES={r['id']:r for group in ['ops','care','exp','gene'] for r in marked(TEXT,'tech','nodes-'+group)}
 LABS={k:list(map(int,r['연구소단계'].split(','))) for k,r in NODES.items()}
 PARENTS={k:[] if r['선행']=='-' else [(v.split(':')[0],int(v.split(':')[1])) for v in r['선행'].split(',')] for k,r in NODES.items()}
+RANK_PARENTS={}
+for row in marked(TEXT,'tech','rank-prerequisites'):
+    RANK_PARENTS.setdefault((row['id'],int(row['level'])),[]).append(
+        (row['prerequisite'],int(row['prerequisite_level'])))
 LEGACY={(r['group'],int(r['level'])):r for r in building.table('tech-costs')}
+GOLD_OVERRIDES={(r['id'],int(r['level'])):int(r['gold']) for r in building.table('research-gold-overrides')}
+BASE_OVERRIDES={(r['id'],int(r['level'])):{key:int(r[key]) for key in ('gold','wood','stone','metal','seconds')}
+                for r in building.table('research-base-overrides')}
+assert all(identifier in NODES and 1<=level<=int(NODES[identifier]['max'])
+           for identifier,level in GOLD_OVERRIDES.keys() | BASE_OVERRIDES.keys() | RANK_PARENTS.keys())
 BANDS={int(r['lab']):r for r in building.table('research-bands')}
 ROLES={r['id']:r for r in building.table('research-roles')}
 RANKS={int(r['rank']):r for r in building.table('research-ranks')}
@@ -36,23 +46,26 @@ POLICY={r['id']:int(r['value']) for r in building.table('research-policy')}
 ROUNDING=sorted((int(r['from_seconds']),int(r['quantum'])) for r in building.table('research-rounding'))
 CAPS=[(int(r['rank']),int(r['lab']),int(r['cap'])) for r in marked(TEXT,'tech','engineering-caps')]
 
+def prerequisites_for_rank(node_id,rank):
+    return PARENTS[node_id]+RANK_PARENTS.get((node_id,rank),[])
+
 @lru_cache(None)
 def effective_lab(node_id,rank):
-    return max([LABS[node_id][rank-1]]+[effective_lab(p,n) for p,n in PARENTS[node_id]])
+    return max([LABS[node_id][rank-1]]+[effective_lab(p,n) for p,n in prerequisites_for_rank(node_id,rank)])
 
 @lru_cache(None)
 def after_hero(node_id,rank):
     # Preserve legacy A4/5's metal gate even on the three initial basic nodes.
     legacy=NODES[node_id]['비용군']!='N'
     metal=int(LEGACY[NODES[node_id]['비용군'],rank]['metal']) if legacy else 0
-    return bool(int(NODES[node_id]['첫영웅후']) or metal or any(after_hero(p,n) for p,n in PARENTS[node_id]))
+    return bool(int(NODES[node_id]['첫영웅후']) or metal or any(after_hero(p,n) for p,n in prerequisites_for_rank(node_id,rank)))
 
 def round_base_time(raw):
     raw=F(raw)
     quantum=max((start,quantum) for start,quantum in ROUNDING if raw>=start)[1]
     return min(POLICY['max_base_seconds'],building.ceil(raw,quantum))
 
-def base_cost(node_id,rank):
+def base_cost(node_id,rank,*,include_overrides=True):
     node=NODES[node_id];lab=effective_lab(node_id,rank)
     assert 1<=rank<=int(node['max'])
     if node['비용군']!='N':
@@ -68,6 +81,16 @@ def base_cost(node_id,rank):
         floor=POLICY['new_final_min_seconds'] if rank==int(node['max']) and after_hero(node_id,rank) else 0
     floor=max(floor,int(BANDS[lab]['min_seconds']))
     if lab>=POLICY['ultra_lab']:floor=max(floor,int(ROLES[role]['ultra_min_days'])*DAY if role!='legacy' else POLICY['legacy_ultra_min_seconds'])
+    if include_overrides:
+        data['gold']=GOLD_OVERRIDES.get((node_id,rank),data['gold'])
+        data.update(BASE_OVERRIDES.get((node_id,rank),{}))
+    floor=curve.research(data,lab,rank,floor)
+    if rank>1 and lab>=5:
+        previous=base_cost(node_id,rank-1,include_overrides=include_overrides)
+        for key in ('gold','seconds','wood','stone','metal'):
+            minimum=previous[key]+(250 if key=='gold' else 60 if key=='seconds' else 0)
+            data[key]=max(minimum,data[key])
+        floor=data['seconds']//2
     data['seconds']=max(data['seconds'],floor)
     return {'id':node_id,'name':node['항목'],'family':node['계열'],'level':rank,'required_lab':lab,'declared_lab':LABS[node_id][rank-1],
             'role':role,'min_seconds':floor,'after_hero':after_hero(node_id,rank),**data}
@@ -85,7 +108,7 @@ def event_dependencies(event):
         if required:deps.append(('tech','ops-engineering',required))
         return tuple(deps)
     _,node_id,rank=event
-    deps=[('lab',LABS[node_id][rank-1])]+[('tech',p,n) for p,n in PARENTS[node_id]]
+    deps=[('lab',LABS[node_id][rank-1])]+[('tech',p,n) for p,n in prerequisites_for_rank(node_id,rank)]
     if rank>1:deps.append(('tech',node_id,rank-1))
     return tuple(deps)
 

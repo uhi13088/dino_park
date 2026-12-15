@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Prisma, TransactionType } from '@prisma/client';
-import { MAX_OFFLINE_HOURS, OFFLINE_REVENUE_RATE } from '@dino-park/shared';
+import { PARK_ADMISSION } from '@dino-park/shared';
 import { getExpeditionEnergy } from '../exploration/expedition-state';
 import { ParkOperationsService } from '../park/park-operations.service';
 
@@ -47,13 +47,16 @@ export class EconomyService {
   async collectOfflineRevenue(userId: string) {
     return this.prisma.$transaction(async (tx) => {
       const settled = await this.operations.settleInTransaction(tx, userId);
+      const grossRevenue = settled.gross + settled.rideGold + settled.resortGold;
       return {
-        offlineHours: Math.min(MAX_OFFLINE_HOURS, Math.max(0, settled.elapsedHours)),
+        offlineHours: settled.offlineHours,
         baseRevenue: 0,
-        offlineRate: OFFLINE_REVENUE_RATE,
-        totalRevenue: Math.max(0, settled.gross - settled.maintenance),
-        collected: settled.gross > 0,
+        offlineRate: PARK_ADMISSION.offlineTicketPrice / PARK_ADMISSION.ticketPrice,
+        totalRevenue: Math.max(0, grossRevenue - settled.maintenance),
+        collected: grossRevenue > 0,
         grossAdmissionGold: settled.gross,
+        grossRideGold: settled.rideGold,
+        grossResortGold: settled.resortGold,
         maintenanceGold: settled.maintenance,
       };
     });
@@ -154,49 +157,6 @@ export class EconomyService {
       -amount,
       reason,
       updated.diamond,
-    );
-
-    return updated;
-  }
-
-  /**
-   * DNA 추가
-   */
-  async addDna(userId: string, amount: number, reason: string) {
-    const currency = await this.prisma.currency.update({
-      where: { userId },
-      data: { dna: { increment: amount } },
-    });
-
-    await this.recordTransaction(userId, TransactionType.EARN, 'dna', amount, reason, currency.dna);
-
-    return currency;
-  }
-
-  /**
-   * DNA 차감
-   */
-  async spendDna(userId: string, amount: number, reason: string) {
-    const currency = await this.prisma.currency.findUnique({
-      where: { userId },
-    });
-
-    if (!currency || currency.dna < amount) {
-      throw new BadRequestException('DNA가 부족합니다.');
-    }
-
-    const updated = await this.prisma.currency.update({
-      where: { userId },
-      data: { dna: { decrement: amount } },
-    });
-
-    await this.recordTransaction(
-      userId,
-      TransactionType.SPEND,
-      'dna',
-      -amount,
-      reason,
-      updated.dna,
     );
 
     return updated;

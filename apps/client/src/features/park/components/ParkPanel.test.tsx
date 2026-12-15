@@ -4,13 +4,15 @@ import { MemoryRouter } from 'react-router-dom';
 import { FUEL_DEPOT_TYPE_ID, getGenericBuildingUpgradeQuote } from '@dino-park/game-data';
 import {
   BuildingStatus,
+  ICE_CREAM_STALL_ID,
   type BuildingResponse,
   type DinosaurResponse,
+  type ParkOperationsResponse,
   type ResourcesResponse,
 } from '@dino-park/shared';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api, queryKeys, tokenManager, useDinosaurs } from '@/api';
-import { useUIStore } from '@/stores';
+import { useGameStore, useUIStore } from '@/stores';
 import ParkPanel from './ParkPanel';
 
 const dinosaur: DinosaurResponse = {
@@ -36,7 +38,239 @@ afterEach(() => {
   cleanup();
   useUIStore.getState().closeModal();
   useUIStore.getState().closeSidePanel();
+  useGameStore.getState().cancelPlacement();
   vi.restoreAllMocks();
+});
+
+it('offers decoration and information center placement from the build menu', () => {
+  const client = new QueryClient();
+  const operations: ParkOperationsResponse = {
+    isOpen: true,
+    canOpen: true,
+    openingRequirements: [],
+    ticketPrice: 20,
+    visitorsPerMinute: 12,
+    demandPerMinute: 22,
+    capacity: 12,
+    totalVisitors: 40,
+    totalAdmissionGold: 800,
+    hourlyMaintenance: 150,
+    gold: 100_000,
+    parkLevel: 20,
+    firstVisitorsGoal: { current: 40, target: 20, rewarded: true },
+    pathTiles: [],
+    entrance: null,
+    suggestedEntrance: null,
+    viewingPlatform: { id: 'platform', status: BuildingStatus.ACTIVE, level: 1, completesAt: null },
+  };
+  useUIStore.getState().openSidePanel('building_list');
+  render(
+    <QueryClientProvider client={client}>
+      <ParkPanel dinosaurs={[]} buildings={[]} operations={operations} onShowResources={() => {}} />
+    </QueryClientProvider>,
+  );
+  for (const name of ['정보센터', '화단', '가로등', '공룡 동상']) {
+    expect(screen.getByRole('button', { name: `${name} 건설 위치 선택` })).toBeEnabled();
+  }
+  fireEvent.click(screen.getByRole('button', { name: '가로등 건설 위치 선택' }));
+  expect(useGameStore.getState().placementData).toEqual({
+    type: 'building',
+    typeId: 'decoration-street-lamp',
+  });
+  client.clear();
+});
+
+it('opens the Lv.10 ice cream build offer and hires a cleaner on the installed stall', async () => {
+  const client = new QueryClient();
+  const stall: BuildingResponse = {
+    id: 'ice-cream',
+    typeId: ICE_CREAM_STALL_ID,
+    level: 1,
+    status: BuildingStatus.ACTIVE,
+    positionX: 1,
+    positionY: 2,
+    assignedGreatFigureId: null,
+  };
+  const operations: ParkOperationsResponse = {
+    isOpen: true,
+    canOpen: true,
+    openingRequirements: [],
+    ticketPrice: 3,
+    visitorsPerMinute: 12,
+    demandPerMinute: 22,
+    capacity: 12,
+    totalVisitors: 40,
+    totalAdmissionGold: 120,
+    hourlyMaintenance: 150,
+    gold: 10_000,
+    parkLevel: 10,
+    firstVisitorsGoal: { current: 40, target: 20, rewarded: true },
+    pathTiles: [],
+    entrance: null,
+    suggestedEntrance: null,
+    viewingPlatform: null,
+  };
+  const iceCream: NonNullable<ParkOperationsResponse['iceCream']> = {
+    buildingId: stall.id,
+    connected: true,
+    path: [{ x: 0, y: 2 }],
+    stop: { x: 0, y: 2 },
+    bay: 'side',
+    currentGuests: 2,
+    served: 7,
+    missed: 3,
+    litter: 5,
+    supplyGold: 14,
+    mainRoadStopSeconds: 0,
+    cleaner: { gold: 1200, hours: 12, activeUntil: null, removed: 0, revision: 107 },
+  };
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ ...iceCream, cleaner: { ...iceCream.cleaner, revision: 108 } });
+  const view = (current: ParkOperationsResponse, buildings: BuildingResponse[]) => (
+    <QueryClientProvider client={client}>
+      <ParkPanel
+        dinosaurs={[]}
+        buildings={buildings}
+        operations={current}
+        onShowResources={() => {}}
+      />
+    </QueryClientProvider>
+  );
+  useUIStore.getState().openSidePanel('building_list');
+  const { rerender } = render(view({ ...operations, parkLevel: 9 }, []));
+  expect(screen.queryByRole('button', { name: '아이스크림 가게 건설 위치 선택' })).toBeNull();
+  rerender(view(operations, []));
+  fireEvent.click(screen.getByRole('button', { name: '아이스크림 가게 건설 위치 선택' }));
+  expect(useGameStore.getState().placementData).toEqual({
+    type: 'building',
+    typeId: ICE_CREAM_STALL_ID,
+  });
+  act(() => useUIStore.getState().openModal('building_detail', { buildingId: stall.id }));
+  rerender(view({ ...operations, iceCream }, [stall]));
+  expect(screen.getByText('옆길')).toBeVisible();
+  expect(screen.getByText('이용 누계 7명 · 이용을 놓친 손님 3명')).toBeVisible();
+  const summary = screen.getByText('청소 · 쓰레기 5개');
+  await act(async () => fireEvent.click(summary));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '미화원 배정 · 1,200골드' }));
+    await vi.waitFor(() => {
+      expect(post).toHaveBeenCalledWith('/parks/me/ice-cream/cleaner', {
+        buildingId: stall.id,
+        revision: 107,
+      });
+    });
+  });
+  client.clear();
+});
+
+it('submits a real dinosaur interaction from the care panel and shows its result', async () => {
+  const client = new QueryClient();
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ happinessGain: 5, intimacyGain: 10 });
+  useUIStore.getState().openModal('dinosaur_detail', { dinosaurId: dinosaur.id });
+  render(
+    <QueryClientProvider client={client}>
+      <ParkPanel dinosaurs={[dinosaur]} buildings={[]} onShowResources={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '교감하기' }));
+  expect(await screen.findByText('행복도 +5 · 친밀도 +10')).toBeVisible();
+  expect(post).toHaveBeenCalledWith(`/dinosaurs/${dinosaur.id}/interact`);
+  client.clear();
+});
+
+it('identifies a temporary relief dinosaur without offering ordinary placement or care actions', () => {
+  vi.spyOn(tokenManager, 'isAuthenticated').mockReturnValue(false);
+  const client = new QueryClient();
+  useUIStore.getState().openModal('dinosaur_detail', { dinosaurId: dinosaur.id });
+  render(
+    <QueryClientProvider client={client}>
+      <ParkPanel
+        dinosaurs={[{ ...dinosaur, isRelief: true }]}
+        buildings={[]}
+        onShowResources={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText('구호 전시 중')).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /배치 대기로|위치 옮기기|먹이 주기|교감하기/ }),
+  ).toBeNull();
+  client.clear();
+});
+
+it('offers one free first feeding to the starter identified by the operation status', async () => {
+  vi.spyOn(tokenManager, 'isAuthenticated').mockReturnValue(false);
+  const client = new QueryClient();
+  const starter = { ...dinosaur, id: 'starter-para', speciesId: 'parasaurolophus' };
+  const operations: ParkOperationsResponse = {
+    isOpen: false,
+    canOpen: false,
+    openingRequirements: [],
+    starterFeedDinosaurId: starter.id,
+    ticketPrice: 3,
+    visitorsPerMinute: 0,
+    demandPerMinute: 0,
+    capacity: 0,
+    totalVisitors: 0,
+    totalAdmissionGold: 0,
+    hourlyMaintenance: 0,
+    gold: 0,
+    parkLevel: 1,
+    firstVisitorsGoal: { current: 0, target: 10, rewarded: false },
+    pathTiles: [],
+    entrance: null,
+    suggestedEntrance: null,
+    viewingPlatform: null,
+  };
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ ...starter, goldSpent: 0, hunger: 0 });
+  useUIStore.getState().openModal('dinosaur_detail', { dinosaurId: starter.id });
+  render(
+    <QueryClientProvider client={client}>
+      <ParkPanel
+        dinosaurs={[starter]}
+        buildings={[]}
+        operations={operations}
+        onShowResources={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '먹이 주기 · 무료' }));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith(`/dinosaurs/${starter.id}/feed`));
+  });
+  client.clear();
+});
+
+it('accepts a bank-funded care payment for the dinosaur named in the recovery plan', async () => {
+  vi.spyOn(tokenManager, 'isAuthenticated').mockReturnValue(false);
+  const client = new QueryClient();
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ ...dinosaur, goldSpent: 0, hunger: 0 });
+  useUIStore.getState().openModal('dinosaur_detail', { dinosaurId: dinosaur.id });
+  render(
+    <QueryClientProvider client={client}>
+      <ParkPanel
+        dinosaurs={[dinosaur]}
+        buildings={[]}
+        recovery={{
+          status: 'active',
+          canResume: false,
+          loan: {
+            principal: 500,
+            repaymentPercent: 20,
+            actions: [{ kind: 'feed', id: dinosaur.id, gold: 100, coveredGold: 100 }],
+          },
+        }}
+        onShowResources={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText('은행 결제 100골드')).toBeVisible();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '먹이 주기 · 복구 대출' }));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith(`/dinosaurs/${dinosaur.id}/feed`));
+  });
+  client.clear();
 });
 
 it('keeps a dinosaur in place when removal fails and updates the occupied exhibit after retry', async () => {

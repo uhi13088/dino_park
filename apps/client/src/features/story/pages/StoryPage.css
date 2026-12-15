@@ -64,6 +64,76 @@
   padding: 12px 18px;
 }
 
+.game-story__sections {
+  display: flex;
+  min-height: 44px;
+  flex-shrink: 0;
+  justify-content: center;
+  border-bottom: 1px solid #b49d7a;
+  padding-inline: 8px;
+}
+
+.game-story__sections a {
+  display: grid;
+  max-width: 180px;
+  flex: 1;
+  place-items: center;
+  border-bottom: 2px solid transparent;
+  padding-inline: 4px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.game-story__sections a[aria-current='page'] {
+  border-color: #93602a;
+  background: #fff9ed;
+  color: #594024;
+}
+
+.game-story__personal section + section {
+  margin-top: 14px;
+}
+
+.game-story__group-title,
+.game-story__activity h2 {
+  margin-bottom: 6px;
+  font-weight: 750;
+}
+
+.game-story__activity {
+  margin-top: 12px;
+  border: 1px solid #c4ae89;
+  border-radius: 8px;
+  padding: 12px;
+  background: #fff9ed;
+}
+
+.game-story__activity p {
+  margin-block: 5px;
+  font-size: 14px;
+}
+
+.game-story__activity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 7px;
+}
+
+.game-story__activity-actions select {
+  max-width: 100%;
+  min-height: 40px;
+  border: 1px solid #b49d7a;
+  border-radius: 6px;
+  padding-inline: 8px;
+  background: #fff;
+}
+
+.game-story__activity button {
+  min-height: 40px;
+}
+
 .game-story__chapter {
   display: flex;
   width: 100%;

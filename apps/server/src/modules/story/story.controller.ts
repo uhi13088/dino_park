@@ -10,6 +10,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { StoryService } from './story.service';
+import { PersonalStoryService } from './personal-story.service';
 import { IsOptional, IsString } from 'class-validator';
 
 // DTO 정의
@@ -34,12 +35,30 @@ class AdvanceSceneDto {
   choiceId?: string;
 }
 
+class GlacierDispatchDto {
+  @IsString()
+  scoutId!: string;
+}
+
+class GlacierClaimDto {
+  @IsString()
+  assignmentId!: string;
+}
+
+class LegacyExhibitDto {
+  @IsString()
+  exhibitId!: string;
+}
+
 @ApiTags('stories')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('stories')
 export class StoryController {
-  constructor(private readonly storyService: StoryService) {}
+  constructor(
+    private readonly storyService: StoryService,
+    private readonly personalStory: PersonalStoryService,
+  ) {}
 
   // ================================================================
   // 스토리 진행 조회
@@ -55,6 +74,30 @@ export class StoryController {
   @ApiOperation({ summary: '모든 챕터 목록 조회 (해금 여부 포함)' })
   async getAvailableChapters(@CurrentUser('id') userId: string) {
     return this.storyService.getAvailableChapters(userId);
+  }
+
+  @Get('personal')
+  @ApiOperation({ summary: '동료 후일담과 시즌 기록' })
+  getPersonalStories(@CurrentUser('id') userId: string) {
+    return this.personalStory.getState(userId);
+  }
+
+  @Post('personal/glacier/dispatch')
+  @ApiOperation({ summary: '빙하 동굴 개인 조사에 탐험가 파견' })
+  dispatchGlacier(@CurrentUser('id') userId: string, @Body() body: GlacierDispatchDto) {
+    return this.personalStory.dispatchGlacier(userId, body.scoutId);
+  }
+
+  @Post('personal/glacier/claim')
+  @ApiOperation({ summary: '빙하 동굴 조사 보고서 수령' })
+  claimGlacier(@CurrentUser('id') userId: string, @Body() body: GlacierClaimDto) {
+    return this.personalStory.claimGlacier(userId, body.assignmentId);
+  }
+
+  @Post('personal/legacy-exhibit')
+  @ApiOperation({ summary: '유산 계승 전시 지정' })
+  chooseLegacyExhibit(@CurrentUser('id') userId: string, @Body() body: LegacyExhibitDto) {
+    return this.personalStory.chooseLegacyExhibit(userId, body.exhibitId);
   }
 
   @Get('chapters/:chapterId')

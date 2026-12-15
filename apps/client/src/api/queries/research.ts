@@ -5,11 +5,11 @@ import { queryKeys } from './index';
 import { parkGrowthKey } from './parkGrowth';
 import { cancelResourceReads, resourcesQueryKey } from './resources';
 
-export function useResearch() {
+export function useResearch(enabled = true) {
   return useQuery({
     queryKey: queryKeys.research,
     queryFn: ({ signal }) => api.get<ResearchStateResponse>('/research', { signal }),
-    enabled: tokenManager.isAuthenticated(),
+    enabled: enabled && tokenManager.isAuthenticated(),
     staleTime: 2500,
     refetchInterval: ({ state }) => (state.data?.queue.jobs.length ? 2500 : 10_000),
   });

@@ -1,16 +1,21 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useEffect, useId, useState, type ReactNode, type Ref } from 'react';
 import {
+  calculateMiraBuildingGold,
   ENTRANCE_RESEARCH,
   FIRST_EXPEDITION,
   getBuildingById,
+  getParkEntranceUpgrade,
   resolveDinosaurSpecies,
   MAX_VIEWING_PLATFORM_LEVEL,
 } from '@dino-park/game-data';
 import {
   PARK_ADMISSION,
   type DinosaurResponse,
+  type ParkLeaderId,
   type ParkOperationsResponse,
+  type ParkInvestmentAdvice,
   type FirstExpeditionStateResponse,
+  type ParkRecoveryResponse,
 } from '@dino-park/shared';
 import { Button } from '@/components/ui';
 import { ParkIcon } from './ParkHud';
@@ -18,16 +23,39 @@ import PlatformAdmissionPreview from './PlatformAdmissionPreview';
 import './ParkOperations.css';
 
 const platformType = getBuildingById(PARK_ADMISSION.platformTypeId)!;
-const platformCost = platformType.baseCost ?? platformType.unlockCondition.cost.gold;
+const firstGateUpgrade = getParkEntranceUpgrade(2)!;
 const admissionFactorLabels = {
   demand: '관람 수요',
+  harbor: '선착장 처리량',
   entrance: '입구 처리량',
   exhibit: '전시 구역 수용량',
 };
 const admissionRate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
+const recoveryActionLabels = {
+  dinosaur: '공룡 관리',
+  exploration: '탐험 기지',
+  construction: '시설 보기',
+};
+const recoveryPurchaseActions = {
+  building: 'construction',
+  dispatch: 'exploration',
+  feed: 'dinosaur',
+} as const;
 
 interface Props {
+  investment?: ParkInvestmentAdvice;
+  platformBudget?: number;
+  onInvestment?: (action: ParkInvestmentAdvice) => void;
+  platformQuote?: {
+    buildingId: string;
+    available: boolean;
+    targetLevel: number | null;
+    cost: { gold: number };
+  } | null;
+  routine?: ReactNode;
+  guideMissions?: ReactNode;
   operations: ParkOperationsResponse;
+  leaderId?: ParkLeaderId | null;
   dinosaurs: DinosaurResponse[];
   busy: boolean;
   onClose?: () => void;
@@ -35,6 +63,8 @@ interface Props {
   onPlaceDinosaur: (dinosaur: DinosaurResponse) => void;
   onCareDinosaur: (dinosaur: DinosaurResponse) => void;
   onMoveEntrance: () => void;
+  onEditRoads?: () => void;
+  onEditFence?: () => void;
   onRecoverEntrance?: () => void;
   onBuildPlatform: () => void;
   onCompletePlatform: (id: string) => void;
@@ -42,10 +72,14 @@ interface Props {
   firstExpedition?: FirstExpeditionStateResponse;
   onExplore?: () => void;
   onClaimHatch?: (id: string) => void;
+  onFirstParcel?: () => void;
   onShowResources?: () => void;
+  onVault?: () => void;
   onPurchaseResources?: () => void;
   onShowGrowth?: () => void;
   onShowShuttle?: () => void;
+  onShowHarbor?: () => void;
+  onShowIceCream?: () => void;
   onManageDemand?: () => void;
   onManageEntrance?: () => void;
   onManageExhibits?: () => void;
@@ -53,12 +87,25 @@ interface Props {
   platformExhibitName?: string;
   growthTrigger?: Ref<HTMLButtonElement>;
   shuttleTrigger?: Ref<HTMLButtonElement>;
+  harborTrigger?: Ref<HTMLButtonElement>;
   onFirstHybrid?: () => void;
   firstHybridExhibited?: boolean;
+  recovery?: ParkRecoveryResponse;
+  recoveryBusy?: boolean;
+  onStartRecovery?: () => void;
+  onResumeNormal?: () => void;
+  onRecoveryAction?: (action: NonNullable<ParkRecoveryResponse['action']>) => void;
 }
 
 export default function ParkOperationsPanel({
+  investment,
+  onInvestment,
+  platformBudget,
+  platformQuote,
+  routine,
+  guideMissions,
   operations,
+  leaderId,
   dinosaurs,
   busy,
   onClose,
@@ -66,6 +113,8 @@ export default function ParkOperationsPanel({
   onPlaceDinosaur,
   onCareDinosaur,
   onMoveEntrance,
+  onEditRoads,
+  onEditFence,
   onRecoverEntrance,
   onBuildPlatform,
   onCompletePlatform,
@@ -73,10 +122,14 @@ export default function ParkOperationsPanel({
   firstExpedition,
   onExplore,
   onClaimHatch,
+  onFirstParcel,
   onShowResources,
+  onVault,
   onPurchaseResources,
   onShowGrowth,
   onShowShuttle,
+  onShowHarbor,
+  onShowIceCream,
   onManageDemand,
   onManageEntrance,
   onManageExhibits,
@@ -84,22 +137,91 @@ export default function ParkOperationsPanel({
   platformExhibitName,
   growthTrigger,
   shuttleTrigger,
+  harborTrigger,
   onFirstHybrid,
   firstHybridExhibited,
+  recovery,
+  recoveryBusy = busy,
+  onStartRecovery,
+  onResumeNormal,
+  onRecoveryAction,
 }: Props) {
+  const [dismissed, dismiss] = useState('');
   const [now, setNow] = useState(Date.now);
+  const recoveryDetailsId = useId();
+  const recovering = recovery?.status === 'active';
+  const recoveryAvailable = recovery?.status === 'available';
+  const recoveryLoan = recovery?.loan;
+  const recoveryPurchase = recovering ? recoveryLoan?.actions[0] : undefined;
+  const platformLoan = recovering
+    ? recoveryLoan?.actions.find(
+        ({ kind, id }) => kind === 'building' && id === PARK_ADMISSION.platformTypeId,
+      )
+    : undefined;
+  const nextRecoveryAction =
+    (recoveryPurchase && recoveryPurchaseActions[recoveryPurchase.kind]) ??
+    recovery?.action ??
+    (recovering
+      ? dinosaurs.some(({ isRelief }) => !isRelief)
+        ? 'dinosaur'
+        : 'exploration'
+      : null);
+  const recoveryAdvice =
+    recovery?.status === 'unavailable' && nextRecoveryAction && recovery.reason;
+  let recoveryDetail = recovery?.reason;
+  if (recovering) {
+    recoveryDetail = recovery.canResume
+      ? '준비한 일반 전시로 운영을 이어갈 수 있어요.'
+      : (recovery.resumeReason ?? '안전한 일반 전시를 준비하면 정상 운영을 재개할 수 있어요.');
+  } else if (recoveryAvailable) {
+    recoveryDetail = recovery.usesOwnExhibit
+      ? '전시 한 곳을 무료로 열고 필요한 복구비를 은행에서 결제해요.'
+      : '구호 파라로 무료 관람을 열고 필요한 복구비를 은행에서 결제해요.';
+  }
   const platform = operations.viewingPlatform;
   const constructing = platform && platform.status.toUpperCase() !== 'ACTIVE';
   const upgrading = platform?.status.toUpperCase() === 'UPGRADING';
+  const hasEntranceLevels = operations.entrance?.level !== undefined;
+  const canInspectEntrance =
+    hasEntranceLevels && operations.parkLevel >= firstGateUpgrade.parkLevel;
   const admission =
-    firstHybridExhibited && operations.admission?.exhibitCount !== undefined
-      ? operations.admission
-      : undefined;
+    !recovering && (firstHybridExhibited || canInspectEntrance) ? operations.admission : undefined;
   const bottlenecks = admission?.bottlenecks ?? [];
   const bottleneckActionClass = bottlenecks.length === 1 ? 'park-panel-action--primary' : undefined;
   const platformImpact = admission?.platformImpact;
   const fullVault =
-    operations.isOpen && operations.goldVault?.admissionPaused ? operations.goldVault : undefined;
+    !recovering && operations.isOpen && operations.goldVault?.admissionPaused
+      ? operations.goldVault
+      : undefined;
+  const [hiddenInvestment, setHiddenInvestment] = useState(false);
+  const showInvestment = fullVault && operations.parkLevel >= 20 && !!onInvestment;
+  useEffect(() => {
+    if (!fullVault) setHiddenInvestment(false);
+  }, [fullVault]);
+  const deck =
+    platformBudget !== undefined &&
+    !investment?.protected &&
+    onViewPlatformUpgrade &&
+    platformQuote?.available &&
+    platformImpact?.buildingId === platformQuote.buildingId &&
+    platformImpact.toLevel === platformQuote.targetLevel &&
+    platformImpact.before &&
+    platformImpact.after &&
+    platformImpact.before.crowdingPercent > platformImpact.after.crowdingPercent &&
+    Math.min(operations.gold, platformBudget) >= platformQuote.cost.gold
+      ? {
+          title: '관람대 Lv.' + platformImpact.toLevel + ' 강화',
+          reason:
+            '혼잡도 ' +
+            platformImpact.before.crowdingPercent +
+            '% → ' +
+            platformImpact.after.crowdingPercent +
+            '%',
+          cost: platformQuote.cost.gold,
+          remaining: operations.gold - platformQuote.cost.gold,
+        }
+      : undefined;
+  const offer = deck ?? investment;
   const admissionEstimateLabel = fullVault ? '재개 시 예상 입장' : '예상 입장';
   const occupancy = operations.occupancy;
   const parkIsFull = occupancy && occupancy.capacity > 0 && occupancy.current >= occupancy.capacity;
@@ -115,6 +237,7 @@ export default function ParkOperationsPanel({
   const hatching = firstExpedition?.stage === 'hatching';
   const demandLimited = bottlenecks.includes('demand');
   const entranceLimited = bottlenecks.includes('entrance');
+  const harborLimited = bottlenecks.includes('harbor');
   const exhibitLimited = bottlenecks.includes('exhibit');
   const blockedRoute = !!admission && !operations.canOpen && !admission.exhibitedDinosaurIds.length;
   const manageLimits = !!admission && operations.isOpen && !fullVault && operations.canOpen;
@@ -149,9 +272,15 @@ export default function ParkOperationsPanel({
     : 0;
   const waiting = dinosaurs.some((dinosaur) => dinosaur.isInPark)
     ? undefined
-    : dinosaurs.find((dinosaur) => !dinosaur.isInPark);
+    : dinosaurs.find((dinosaur) => !dinosaur.isInPark && !dinosaur.isRelief);
   const needsCare = dinosaurs.find(
-    (dinosaur) => dinosaur.isInPark && (dinosaur.hunger > 20 || dinosaur.happiness < 80),
+    (dinosaur) =>
+      !dinosaur.isRelief && dinosaur.isInPark && (dinosaur.hunger > 20 || dinosaur.happiness < 80),
+  );
+  const platformCost = calculateMiraBuildingGold(
+    platformType.id,
+    leaderId,
+    platformType.baseCost ?? platformType.unlockCondition.cost.gold,
   );
   const goldShortage = Math.max(0, platformCost - operations.gold);
   const goal = operations.firstVisitorsGoal;
@@ -181,6 +310,16 @@ export default function ParkOperationsPanel({
     action = (
       <Button className="park-operations__primary" onClick={onMoveEntrance}>
         입구 옮기기 · 무료
+      </Button>
+    );
+  } else if (operations.roadSuggestion && onEditRoads && !fullVault) {
+    const target = dinosaurs.find((d) => d.id === operations.roadSuggestion?.dinosaurId);
+    const name = target && (target.nickname || resolveDinosaurSpecies(target)?.nameKo);
+    title = name ? name + ' 전시까지 길이 끊겼어요' : '관람길이 끊겼어요';
+    detail = '도로 편집에서 추천 길을 미리 보고 저장하면 손님이 갈 수 있어요.';
+    action = (
+      <Button className="park-operations__primary" disabled={busy} onClick={onEditRoads}>
+        끊긴 곳 보기
       </Button>
     );
   } else if (needsCare && !operations.canOpen) {
@@ -249,12 +388,19 @@ export default function ParkOperationsPanel({
       detail =
         '건강하게 태어난 새 친구예요. 추천된 초원 빈칸에 배치하면 손님이 두 종을 관람할 수 있어요.';
       action = (
-        <Button
-          className="park-operations__primary"
-          onClick={() => onPlaceDinosaur(first.dinosaur!)}
-        >
-          이구아노돈 배치하기
-        </Button>
+        <>
+          <Button
+            className="park-operations__primary"
+            onClick={() => onPlaceDinosaur(first.dinosaur!)}
+          >
+            이구아노돈 배치하기
+          </Button>
+          {onFirstParcel && (
+            <Button className="park-operations__primary" variant="outline" onClick={onFirstParcel}>
+              유진의 첫 부지
+            </Button>
+          )}
+        </>
       );
     }
   } else if (platform && constructing) {
@@ -303,15 +449,20 @@ export default function ParkOperationsPanel({
       );
     }
   } else if (goal.rewarded) {
-    title = '입장료로 첫 관람대를 지어요';
+    const covered = platformLoan?.coveredGold ?? 0;
+    title = recovering ? '첫 관람대를 지어요' : '입장료로 첫 관람대를 지어요';
     detail =
-      goldShortage > 0
-        ? `${platformCost.toLocaleString()}골드 중 ${goldShortage.toLocaleString()}골드를 더 모으면 지을 수 있어요.`
-        : `${platformCost.toLocaleString()}골드 · 건설 ${platformType.constructionTime}초 · 가까운 전시의 관람 환경 개선`;
+      covered > 0
+        ? `은행 결제 ${covered.toLocaleString('ko-KR')}골드 · 건설 ${platformType.constructionTime}초`
+        : goldShortage > 0
+          ? recovering
+            ? '복구 안내에 나온 작업부터 진행해주세요.'
+            : `${platformCost.toLocaleString()}골드 중 ${goldShortage.toLocaleString()}골드를 더 모으면 지을 수 있어요.`
+          : `${platformCost.toLocaleString()}골드 · 건설 ${platformType.constructionTime}초 · 가까운 전시의 관람 환경 개선`;
     action = (
       <Button
         className="park-operations__primary"
-        disabled={goldShortage > 0 || busy}
+        disabled={goldShortage > covered || busy}
         onClick={onBuildPlatform}
       >
         관람대 짓기
@@ -319,12 +470,32 @@ export default function ParkOperationsPanel({
     );
   } else if (operations.isOpen) {
     title = `첫 손님 맞이 · ${goal.current}/${goal.target}명`;
-    detail = `${goal.target}명의 유료 입장을 달성하면 경험치 ${PARK_ADMISSION.firstVisitorsXp}를 받고 관람대가 열려요.`;
+    detail = recovering
+      ? `구호 전시를 ${goal.target}명이 관람하면 첫 관람대가 열려요.`
+      : `${goal.target}명의 유료 입장을 달성하면 경험치 ${PARK_ADMISSION.firstVisitorsXp}를 받고 관람대가 열려요.`;
   } else if (operations.canOpen) {
     title = '재개장 준비가 끝났어요';
     detail = '파크를 개장하면 손님이 입장료를 내고 공룡을 관람해요.';
   }
 
+  if (
+    !title &&
+    admission &&
+    operations.isOpen &&
+    operations.canOpen &&
+    !fullVault &&
+    operations.visitorsPerMinute > 0
+  ) {
+    title = '손님이 관람 중이에요';
+    detail = '';
+  }
+  const optionalHint =
+    operations.isOpen &&
+    operations.canOpen &&
+    !operations.roadSuggestion &&
+    !fullVault &&
+    !recovering &&
+    !!title;
   let admissionReason = '';
   if (admission) {
     if (!operations.isOpen || !operations.canOpen) {
@@ -345,12 +516,12 @@ export default function ParkOperationsPanel({
       <header className="park-operations__heading park-panel-header">
         <div className="park-operations__name">
           <h1>파크 운영</h1>
-          <span className={operations.isOpen ? 'park-operations__open' : ''}>
-            {operations.isOpen ? '개장 중' : '휴장 중'}
+          <span className={operations.isOpen || recovering ? 'park-operations__open' : ''}>
+            {recovering ? '복구 개장 중' : operations.isOpen ? '개장 중' : '휴장 중'}
           </span>
         </div>
         <div className="park-operations__header-controls">
-          {onShowShuttle && (
+          {!recovering && onShowShuttle && (
             <Button
               ref={shuttleTrigger}
               variant="outline"
@@ -361,17 +532,19 @@ export default function ParkOperationsPanel({
               셔틀버스
             </Button>
           )}
-          <Button
-            variant={operations.isOpen ? 'outline' : 'primary'}
-            className={
-              operations.isOpen ? 'park-operations__secondary' : 'park-operations__primary'
-            }
-            disabled={busy || (!operations.isOpen && !operations.canOpen)}
-            aria-describedby={hasOpeningRequirements ? 'park-opening-requirements' : undefined}
-            onClick={() => onOpenChange(!operations.isOpen)}
-          >
-            {operations.isOpen ? '파크 휴장' : '파크 개장'}
-          </Button>
+          {!recovering && !recoveryAvailable && (
+            <Button
+              variant={operations.isOpen ? 'outline' : 'primary'}
+              className={
+                operations.isOpen ? 'park-operations__secondary' : 'park-operations__primary'
+              }
+              disabled={busy || (!operations.isOpen && !operations.canOpen)}
+              aria-describedby={hasOpeningRequirements ? 'park-opening-requirements' : undefined}
+              onClick={() => onOpenChange(!operations.isOpen)}
+            >
+              {operations.isOpen ? '파크 휴장' : '파크 개장'}
+            </Button>
+          )}
           {onClose && (
             <button
               type="button"
@@ -385,10 +558,109 @@ export default function ParkOperationsPanel({
         </div>
       </header>
       <div className="park-panel-body">
+        {showInvestment ? (
+          <div className="park-operations__vault" role="status">
+            <div>
+              <strong>금고가 차서 유료 입장이 멈췄어요.</strong>
+              {offer && !hiddenInvestment && (
+                <>
+                  <p>{offer.reason}</p>
+                  {offer.remaining !== undefined && (
+                    <p>
+                      {offer.cost?.toLocaleString('ko-KR')}골드 사용 후{' '}
+                      <strong>{offer.remaining.toLocaleString('ko-KR')}골드</strong> 남아요.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+            {offer && !hiddenInvestment && (deck || (investment && investment.kind !== 'wait')) && (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  deck ? onViewPlatformUpgrade?.() : investment && onInvestment(investment)
+                }
+              >
+                {offer.title} 보기
+              </Button>
+            )}
+            {offer && !hiddenInvestment && (
+              <button
+                type="button"
+                aria-label="투자 안내 접기"
+                onClick={() => setHiddenInvestment(true)}
+              >
+                ×
+              </button>
+            )}
+            {offer && hiddenInvestment && (
+              <button type="button" onClick={() => setHiddenInvestment(false)}>
+                투자 안내
+              </button>
+            )}
+          </div>
+        ) : (
+          fullVault && (
+            <div className="park-operations__vault" role="status">
+              <div>
+                <p>
+                  <strong>금고가 찼어요</strong> · 한도 {fullVault.capacity.toLocaleString()}골드
+                </p>
+                <p>유료 입장이 멈췄어요. 골드를 쓰거나 금고를 강화하면 다시 손님을 받아요.</p>
+              </div>
+              {onVault && (
+                <Button size="sm" variant="outline" onClick={onVault}>
+                  금고 한도 보기
+                </Button>
+              )}
+              {onPurchaseResources && (
+                <Button variant="outline" size="sm" onClick={onPurchaseResources} disabled={busy}>
+                  기본 자원 구매
+                </Button>
+              )}
+            </div>
+          )
+        )}
+        {!recoveryAvailable &&
+          !(recovering && recovery.canResume) &&
+          !(optionalHint && dismissed === title) &&
+          (title || (hasOpeningRequirements && !admission)) && (
+            <div className="park-operations__goal">
+              <div>
+                {title && (
+                  <>
+                    <h2>{title}</h2>
+                    {optionalHint && (
+                      <button
+                        type="button"
+                        className="park-operations__hide"
+                        onClick={() => dismiss(title)}
+                      >
+                        이번 안내 접기
+                      </button>
+                    )}
+                    {detail && <p>{detail}</p>}
+                  </>
+                )}
+                {hasOpeningRequirements && !admission && (
+                  <p id="park-opening-requirements" className="park-operations__requirements">
+                    {operations.openingRequirements.join(' · ')}
+                  </p>
+                )}
+              </div>
+              {action && <div className="park-operations__action">{action}</div>}
+            </div>
+          )}
+        {!recovering && operations.canOpen && routine}
         <dl className="park-operations__numbers">
           <div>
             <dt>입장료</dt>
-            <dd>{operations.ticketPrice.toLocaleString()}골드</dd>
+            <dd>
+              {recovering
+                ? '무료 관람'
+                : `접속 ${operations.ticketPrice.toLocaleString()} · 비접속 ${PARK_ADMISSION.offlineTicketPrice}골드`}
+            </dd>
           </div>
           <div>
             <dt>유료 입장객</dt>
@@ -399,42 +671,78 @@ export default function ParkOperationsPanel({
             <dd>{operations.totalAdmissionGold.toLocaleString()}골드</dd>
           </div>
         </dl>
-        {fullVault && (
-          <div className="park-operations__vault" role="status">
+        {recovery && (recovering || recoveryAvailable || recoveryAdvice) && (
+          <section
+            className="park-operations__goal park-operations__recovery"
+            aria-label="복구 개장"
+          >
             <div>
-              <p>
-                <strong>금고가 찼어요</strong> · 한도 {fullVault.capacity.toLocaleString()}골드
-              </p>
-              <p>
-                유료 입장이 멈췄어요. 금고에 {operations.ticketPrice}골드 이상 여유가 생기면
-                자동으로 재개돼요.
-              </p>
+              <h2>복구 개장</h2>
+              <p id={recoveryDetailsId}>{recoveryDetail}</p>
+              {recovering && recoveryLoan && (
+                <p>복구 대출 잔액 {recoveryLoan.principal.toLocaleString('ko-KR')}골드</p>
+              )}
+              {!recovery.canResume &&
+                recoveryPurchase?.kind === 'building' &&
+                recoveryPurchase.id !== PARK_ADMISSION.platformTypeId &&
+                recoveryPurchase.coveredGold > 0 && (
+                  <p>
+                    {getBuildingById(recoveryPurchase.id)?.nameKo ?? '복구 시설'} 은행 결제{' '}
+                    {recoveryPurchase.coveredGold.toLocaleString('ko-KR')}골드
+                  </p>
+                )}
             </div>
-            {onPurchaseResources && (
-              <Button variant="outline" size="sm" onClick={onPurchaseResources} disabled={busy}>
-                기본 자원 구매
-              </Button>
-            )}
-          </div>
+            <div className="park-operations__action">
+              {recoveryAvailable && onStartRecovery && (
+                <Button
+                  className="park-operations__primary"
+                  disabled={recoveryBusy}
+                  aria-describedby={recoveryDetailsId}
+                  onClick={onStartRecovery}
+                >
+                  {recovery.usesOwnExhibit ? '복구 개장 시작' : '구호 파라 받기'}
+                </Button>
+              )}
+              {recovering && onResumeNormal && (
+                <Button
+                  className="park-operations__primary"
+                  disabled={recoveryBusy || !recovery.canResume}
+                  aria-describedby={recoveryDetailsId}
+                  onClick={onResumeNormal}
+                >
+                  일반 운영 재개
+                </Button>
+              )}
+              {!recoveryAvailable &&
+                !recovery.canResume &&
+                nextRecoveryAction &&
+                recoveryPurchase?.id !== PARK_ADMISSION.platformTypeId &&
+                onRecoveryAction && (
+                  <Button
+                    variant="outline"
+                    disabled={recoveryBusy}
+                    onClick={() => onRecoveryAction(nextRecoveryAction)}
+                  >
+                    {recoveryActionLabels[nextRecoveryAction]}
+                  </Button>
+                )}
+            </div>
+          </section>
         )}
-        {(title || (hasOpeningRequirements && !admission)) && (
-          <div className="park-operations__goal">
+        {!recovering && recoveryLoan && recoveryLoan.principal > 0 && (
+          <section className="park-operations__goal" aria-label="복구 대출">
             <div>
-              {title && (
-                <>
-                  <h2>{title}</h2>
-                  <p>{detail}</p>
-                </>
-              )}
-              {hasOpeningRequirements && !admission && (
-                <p id="park-opening-requirements" className="park-operations__requirements">
-                  {operations.openingRequirements.join(' · ')}
-                </p>
-              )}
+              <h2>복구 대출 잔액 {recoveryLoan.principal.toLocaleString('ko-KR')}골드</h2>
+              <p>일반 운영 순수익의 {recoveryLoan.repaymentPercent}%로 자동 상환해요.</p>
             </div>
-            {action && <div className="park-operations__action">{action}</div>}
-          </div>
+          </section>
         )}
+        {onEditFence && (
+          <Button variant="outline" size="sm" disabled={busy} onClick={onEditFence}>
+            파크 울타리
+          </Button>
+        )}
+        {guideMissions}
         {admission && (
           <section className="park-operations__admission" aria-labelledby="park-admission-title">
             <div className="park-operations__admission-heading">
@@ -466,34 +774,56 @@ export default function ParkOperationsPanel({
             {occupancy && (
               <p className="park-operations__visit-duration">
                 관람 {visitDuration}
+                {!!operations.offlineVisitorsPerMinute &&
+                  ` · 비접속 예상 ${admissionRate.format(operations.offlineVisitorsPerMinute)}명/분`}
                 {parkIsFull &&
                   operations.isOpen &&
                   !fullVault &&
                   ' · 관람을 마친 손님이 나가면 다음 손님을 받아요.'}
               </p>
             )}
+            {!!admission.redirectedVisitors && (
+              <p className="park-operations__visit-duration">
+                소라가 덜 붐비는 전시로 {admissionRate.format(admission.redirectedVisitors)}명을
+                안내했어요.
+              </p>
+            )}
             <div className="park-operations__admission-detail">
-              <dl className="park-operations__admission-factors">
+              <dl
+                className="park-operations__admission-factors"
+                data-harbor={admission.harborPerMinute !== undefined}
+              >
                 {(
                   [
                     ['demand', operations.demandPerMinute],
+                    ['harbor', admission.harborPerMinute],
                     ['entrance', admission.gatePerMinute],
                     ['exhibit', admission.exhibitPerMinute],
                   ] as const
-                ).map(([factor, rate]) => (
-                  <div key={factor} data-limiting={bottlenecks.includes(factor)}>
-                    <dt>{admissionFactorLabels[factor]}</dt>
-                    <dd>
-                      {admissionRate.format(rate)}명/분
-                      {factor === 'exhibit' && <span>운영 중 {admission.exhibitCount}곳</span>}
-                    </dd>
-                  </div>
-                ))}
+                ).map(([factor, rate]) =>
+                  rate === undefined ? null : (
+                    <div key={factor} data-limiting={bottlenecks.includes(factor)}>
+                      <dt>{admissionFactorLabels[factor]}</dt>
+                      <dd>
+                        {admissionRate.format(rate)}명/분
+                        {factor === 'entrance' && hasEntranceLevels && (
+                          <span>정문 Lv.{operations.entrance?.level}</span>
+                        )}
+                        {factor === 'exhibit' && <span>운영 중 {admission.exhibitCount}곳</span>}
+                      </dd>
+                    </div>
+                  ),
+                )}
               </dl>
-              {blockedRoute && (
+              {blockedRoute && !operations.roadSuggestion && (
                 <div className="park-operations__admission-actions">
                   <div>
-                    {operations.entrance?.onBoundary && (
+                    {operations.entrance?.onBoundary && onEditRoads && (
+                      <Button variant="outline" size="sm" disabled={busy} onClick={onEditRoads}>
+                        도로 편집
+                      </Button>
+                    )}
+                    {operations.entrance?.onBoundary && !onEditRoads && (
                       <Button variant="outline" size="sm" disabled={busy} onClick={onMoveEntrance}>
                         입구 옮기기 · 무료
                       </Button>
@@ -551,9 +881,11 @@ export default function ParkOperationsPanel({
                   {entranceLimited && onManageEntrance && (
                     <div>
                       <p>
-                        {admission.entranceResearchCompleted
-                          ? '입장 수속 연구 효과가 적용 중이에요.'
-                          : `입구 처리량을 ${ENTRANCE_RESEARCH.bonusPercent}% 늘리는 연구예요.`}
+                        {hasEntranceLevels
+                          ? '정문을 강화하면 입구 처리량이 늘어요.'
+                          : admission.entranceResearchCompleted
+                            ? '입장 수속 연구 효과가 적용 중이에요.'
+                            : `입구 처리량을 ${ENTRANCE_RESEARCH.bonusPercent}% 늘리는 연구예요.`}
                       </p>
                       <Button
                         variant="outline"
@@ -562,9 +894,23 @@ export default function ParkOperationsPanel({
                         disabled={busy}
                         onClick={onManageEntrance}
                       >
-                        {admission.entranceResearchCompleted
+                        {hasEntranceLevels || admission.entranceResearchCompleted
                           ? '입구 관리 보기'
                           : '입장 수속 연구 보기'}
+                      </Button>
+                    </div>
+                  )}
+                  {harborLimited && onShowHarbor && (
+                    <div>
+                      <p>선착장을 강화하면 배로 도착할 수 있는 인원이 늘어요.</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className={bottleneckActionClass}
+                        disabled={busy}
+                        onClick={onShowHarbor}
+                      >
+                        선착장 강화 보기
                       </Button>
                     </div>
                   )}
@@ -621,6 +967,22 @@ export default function ParkOperationsPanel({
           </section>
         )}
         <div className="park-operations__shortcuts">
+          {!recovering && onShowIceCream && (
+            <Button variant="outline" size="sm" disabled={busy} onClick={onShowIceCream}>
+              아이스크림 가게
+            </Button>
+          )}
+          {!recovering && onShowHarbor && (
+            <Button
+              ref={harborTrigger}
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onShowHarbor}
+            >
+              선착장
+            </Button>
+          )}
           {admission && !blockedRoute && !(manageLimits && exhibitLimited) && onManageExhibits && (
             <Button variant="outline" size="sm" disabled={busy} onClick={onManageExhibits}>
               전시 구역 관리
@@ -657,7 +1019,9 @@ export default function ParkOperationsPanel({
         <p className="park-operations__capacity">
           {!admission &&
             `${parkLimitLabel} · ${admissionEstimateLabel} ${admissionRate.format(operations.visitorsPerMinute)}명/분 · `}
-          유지비 {operations.hourlyMaintenance.toLocaleString()}골드/시간
+          {recovering
+            ? '복구 기간 유지비 지원'
+            : `유지비 ${operations.hourlyMaintenance.toLocaleString()}골드/시간`}
         </p>
       </div>
     </section>

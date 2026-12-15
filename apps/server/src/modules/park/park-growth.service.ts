@@ -5,6 +5,7 @@ import {
   ENVIRONMENT_ADAPTATION_RESEARCH,
   FIELD_MAPPING_RESEARCH,
   PARK_GROWTH_OPERATIONS_MILESTONES,
+  PARK_MIDGAME_GROWTH,
   PARK_LEVEL_EIGHT_GROWTH,
   PARK_LEVEL_SEVEN_GROWTH,
   PARK_LEVEL_SIX_GROWTH,
@@ -14,6 +15,7 @@ import {
 import {
   FIRST_HYBRID_LAB_ID,
   MAX_PARK_LEVEL,
+  PARK_GROWTH_CARRYOVER_GOAL_ID,
   PARK_LEVEL_EIGHT_REPEAT_RIM_MISSION_ID,
   PARK_LEVEL_SIX_CATALYST_MISSION_ID,
   getParkLevelExperience,
@@ -23,25 +25,25 @@ import {
   type ParkGrowthGoal,
   type ParkGrowthGoalId,
   type ParkGrowthResponse,
-  type ParkGrowthRouteId,
   type ParkGrowthStage,
 } from '@dino-park/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResourcesService } from '../resources/resources.service';
-import { admissionSnapshot } from './park-admission.logic';
+import { qualifyingPersonalExhibitIds } from '../story/story-scene-gates';
+import {
+  admissionSnapshot,
+  firstExhibitionSelection,
+  admissionResearch,
+} from './park-admission.logic';
 import { readParkMidgameGrowth } from './park-midgame-growth';
+import { goalReceiptId, routeReceiptId } from './park-growth-evidence';
 import { ParkOperationsService, getParkOccupancy } from './park-operations.service';
+import { assertNormalParkOperation } from './park-recovery.state';
 
 type Tx = Prisma.TransactionClient;
 
 const { goalIds } = PARK_LEVEL_SIX_GROWTH;
-const goalReceiptId = (stage: ParkGrowthStage, id: string) =>
-  isEarlyStage(stage)
-    ? `park-${stage}-${id}`
-    : `park-growth-${String(stage).padStart(2, '0')}-${id}`;
 const routeIds = ['operations', 'exploration'] as const;
-const routeReceiptId = (stage: ParkGrowthStage, id: ParkGrowthRouteId) =>
-  `park-${stage}-route-${id}`;
 const mediumMissions = ['dna1', 'dna2', 'culture', 'catalyst'] as const;
 
 const stages = {
@@ -66,15 +68,17 @@ function parseStage(value: string | undefined): ParkGrowthStage {
   if (value === undefined || value === '5') return 5;
   if (value === '6') return 6;
   if (value === '7') return 7;
-  const midgame = /^([89]|1[0-4])$/.test(value) && getParkMidgameGrowth(Number(value));
+  const midgame = /^[1-9]\d*$/.test(value) && getParkMidgameGrowth(Number(value));
   if (midgame) return midgame.stage;
-  throw new BadRequestException('파크 성장 단계는 5부터 14까지 선택할 수 있어요.');
+  const lastStage = PARK_MIDGAME_GROWTH[PARK_MIDGAME_GROWTH.length - 1].stage;
+  throw new BadRequestException(`파크 성장 단계는 5부터 ${lastStage}까지 선택할 수 있어요.`);
 }
 
 function isEarlyStage(stage: ParkGrowthStage): stage is ParkEarlyGrowthStage {
   return stage === 5 || stage === 6 || stage === 7;
 }
 
+import { journal, asJournalJson } from './park-outcomes';
 @Injectable()
 export class ParkGrowthService {
   constructor(
@@ -82,6 +86,49 @@ export class ParkGrowthService {
     private readonly operations: ParkOperationsService,
     private readonly resources: ResourcesService,
   ) {}
+
+  async manageExhibit(userId: string, id: string, stage?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const { settledAt } = await this.operations.settleInTransaction(tx, userId, true);
+      const park = await tx.park.findUniqueOrThrow({
+        where: { userId },
+        include: {
+          buildings: true,
+          dinosaurs: true,
+          firstSynthesis: firstExhibitionSelection,
+          technologyResearch: admissionResearch,
+        },
+      });
+      const state = journal(park.growthJournal);
+      if (stage !== undefined && Number(stage) !== park.level)
+        throw new BadRequestException('파크 레벨이 바뀌었어요. 현재 목표를 확인해 주세요.');
+      if (
+        park.level < 20 ||
+        park.level >= 50 ||
+        !qualifyingPersonalExhibitIds(
+          park,
+          admissionSnapshot(park, settledAt.getTime()),
+          settledAt.getTime(),
+        ).has(id)
+      )
+        throw new BadRequestException('관람길에 연결된 전시를 골라주세요.');
+      if (state.stable?.id !== id || state.stable.level !== park.level) {
+        state.stable = {
+          id,
+          level: park.level,
+          ms: 0,
+          guests: 0,
+          since: settledAt.getTime(),
+          reason: '다음 정상 영업부터 집계',
+        };
+        await tx.park.update({
+          where: { id: park.id },
+          data: { growthJournal: asJournalJson(state) },
+        });
+      }
+      return { id, level: park.level };
+    });
+  }
 
   private async readEarly(tx: Tx, userId: string, now: Date, stage: ParkEarlyGrowthStage) {
     const { growth, research: researchPlan, researchName } = stages[stage];
@@ -95,11 +142,15 @@ export class ParkGrowthService {
         exp: true,
         gridSizeX: true,
         gridSizeY: true,
+        roadLayout: true,
+        safariLayout: true,
+        fenceLayout: true,
         isOpen: true,
         admissionCareCompleted: true,
+        recoveryOpening: true,
         visitorDepartures: true,
         totalVisitors: true,
-        firstSynthesis: { select: { claimedAt: true, exhibitedAt: true } },
+        firstSynthesis: firstExhibitionSelection,
         growthClaims: { select: { goalId: true, xp: true } },
         technologyResearch: {
           where: {
@@ -338,6 +389,45 @@ export class ParkGrowthService {
     });
   }
 
+  async claimPair(userId: string, ids: unknown, value: string): Promise<ParkGrowthResponse> {
+    const stage = parseStage(value);
+    if (
+      isEarlyStage(stage) ||
+      !Array.isArray(ids) ||
+      ids.length !== 2 ||
+      ids[0] === ids[1] ||
+      !ids.every((id) => typeof id === 'string')
+    ) {
+      throw new BadRequestException('서로 다른 두 분야를 골라주세요.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await this.operations.settleInTransaction(tx, userId, true);
+      const now = new Date();
+      let current = await this.read(tx, userId, now, stage);
+      if (ids.every((id) => current.state.goals.some((g) => g.id === id && g.status === 'claimed')))
+        return current.state;
+      // Re-read after the first award. The second uses the remaining XP and the same fresh-action rule.
+      for (const [index, id] of ids.entries()) {
+        const { park, state } = current;
+        const choices = 'choices' in state && state.choices;
+        const goal = state.goals.find((g) => g.id === id);
+        if (
+          !choices ||
+          choices.required !== 2 ||
+          choices.claimed !== index ||
+          park.level !== stage ||
+          choices.freshAction === 'needed' ||
+          goal?.status !== 'claimable'
+        ) {
+          throw new BadRequestException('두 분야의 목표와 이번 레벨의 새 성과를 확인해주세요.');
+        }
+        await this.writeClaim(tx, park, goalReceiptId(stage, goal.id), goal.xp);
+        current = await this.read(tx, userId, now, stage);
+      }
+      return current.state;
+    });
+  }
+
   claim(
     userId: string,
     goalId: string,
@@ -350,6 +440,22 @@ export class ParkGrowthService {
       await this.operations.settleInTransaction(tx, userId, true);
       const now = new Date();
       const { park, state } = await this.read(tx, userId, now, stage);
+      const needsNewAction =
+        'choices' in state &&
+        state.choices?.freshAction === 'needed' &&
+        state.choices.claimed >= state.choices.required - 1;
+      const missingAction =
+        '이번 레벨의 새 성과가 필요해요. 성장 목표에서 하이브리드 개발, 전시 관리, 현장 조사 조건을 확인하세요.';
+      if (goalId === PARK_GROWTH_CARRYOVER_GOAL_ID && 'choices' in state && state.choices) {
+        const id = goalReceiptId(stage, goalId);
+        if (park.growthClaims.some(({ goalId: claimedId }) => id === claimedId)) return state;
+        if (needsNewAction && state.choices.claimed === state.choices.required)
+          throw new BadRequestException(missingAction);
+        if (!state.choices.carryoverXp)
+          throw new BadRequestException('받을 수 있는 이전 성장 경험치가 없어요.');
+        await this.writeClaim(tx, park, id, state.choices.carryoverXp);
+        return (await this.read(tx, userId, now, stage)).state;
+      }
       const goal = state.goals.find(({ id }) => id === goalId);
       if (!goal) {
         if (
@@ -360,10 +466,18 @@ export class ParkGrowthService {
         throw new NotFoundException('성장 목표를 찾을 수 없어요.');
       }
       if (goal.status === 'claimed') return state;
+      if (goal.status === 'skipped')
+        throw new BadRequestException('이 단계의 선택 보상을 모두 받았어요.');
       if (goal.status === 'locked')
         throw new BadRequestException(
           `첫 스테고케라톱스를 수령하고 파크 Lv.${stage}에 도달해주세요.`,
         );
+      if (
+        needsNewAction &&
+        'alternatives' in goal &&
+        goal.alternatives.some((a) => a.status === 'complete')
+      )
+        throw new BadRequestException(missingAction);
       if (goal.status !== 'claimable')
         throw new BadRequestException('성장 목표를 먼저 달성해주세요.');
 
@@ -435,6 +549,7 @@ export class ParkGrowthService {
       const { park, state } = await this.readEarly(tx, userId, now, stage);
       if (state.research.status === 'running' || state.research.status === 'completed')
         return state;
+      assertNormalParkOperation(park);
       if (state.research.unavailableReason)
         throw new BadRequestException(state.research.unavailableReason);
 

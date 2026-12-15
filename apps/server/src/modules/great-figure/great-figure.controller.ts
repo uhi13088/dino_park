@@ -1,20 +1,16 @@
 import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiBearerAuth,
-  ApiParam,
-  ApiBody,
-  ApiProperty,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiProperty } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { GreatFigureAllocationRequest } from '@dino-park/shared';
+import { IsObject } from 'class-validator';
 import { GreatFigureService } from './great-figure.service';
 
 // DTO 정의
-class AddExpDto {
-  @ApiProperty({ description: '추가할 경험치', example: 100 })
-  amount!: number;
+class AllocateGreatFigurePointsDto implements GreatFigureAllocationRequest {
+  @ApiProperty({ type: Object, example: { management: 40, husbandry: 80 } })
+  @IsObject()
+  allocations!: GreatFigureAllocationRequest['allocations'];
 }
 
 @ApiTags('great-figures')
@@ -31,13 +27,14 @@ export class GreatFigureController {
   @Get()
   @ApiOperation({ summary: '내 위인 목록 조회' })
   async getMyGreatFigures(@CurrentUser('id') userId: string) {
-    return this.greatFigureService.getByUserId(userId);
+    const greatFigures = await this.greatFigureService.getByUserId(userId);
+    return { greatFigures, total: greatFigures.length };
   }
 
   @Get('available')
   @ApiOperation({ summary: '영입 가능한 위인 목록 조회' })
   async getAvailableFigures(@CurrentUser('id') userId: string) {
-    return this.greatFigureService.getAvailableFigures(userId);
+    return { greatFigures: await this.greatFigureService.getAvailableFigures(userId) };
   }
 
   @Get('assigned')
@@ -55,14 +52,13 @@ export class GreatFigureController {
   @Get('points')
   @ApiOperation({ summary: '위인 포인트 조회 (영입 재화)' })
   async getPoints(@CurrentUser('id') userId: string) {
-    // 위인 영입에 사용되는 포인트/재화 정보
-    const stats = await this.greatFigureService.getStats(userId);
-    return {
-      totalFigures: stats.owned,
-      totalAvailable: stats.totalAvailable,
-      availablePoints: 0,
-      pointsToNextRecruitment: 100,
-    };
+    return this.greatFigureService.getPoints(userId);
+  }
+
+  @Post('points/allocate')
+  @ApiOperation({ summary: '기존 공용 GP를 분야별 GP로 한 번 배분' })
+  allocatePoints(@CurrentUser('id') userId: string, @Body() body: AllocateGreatFigurePointsDto) {
+    return this.greatFigureService.allocatePoints(userId, body.allocations);
   }
 
   @Get(':figureId')
@@ -120,23 +116,15 @@ export class GreatFigureController {
   // 성장 API
   // ================================================================
 
-  @Post(':figureId/exp')
-  @ApiOperation({ summary: '위인 경험치 추가' })
-  @ApiParam({ name: 'figureId', description: '위인 ID' })
-  @ApiBody({ type: AddExpDto })
-  async addExp(
-    @Param('figureId') figureId: string,
-    @CurrentUser('id') userId: string,
-    @Body() body: AddExpDto,
-  ) {
-    return this.greatFigureService.addExp(userId, figureId, body.amount);
-  }
-
-  @Post(':figureId/levelup')
+  @Post([':figureId/levelup', ':figureId/level-up'])
   @ApiOperation({ summary: '골드로 위인 레벨업' })
   @ApiParam({ name: 'figureId', description: '위인 ID' })
-  async levelUpWithGold(@Param('figureId') figureId: string, @CurrentUser('id') userId: string) {
-    return this.greatFigureService.levelUpWithGold(userId, figureId);
+  async levelUpWithGold(
+    @Param('figureId') figureId: string,
+    @CurrentUser('id') userId: string,
+    @Body('expectedLevel') expectedLevel?: number,
+  ) {
+    return this.greatFigureService.levelUpWithGold(userId, figureId, expectedLevel);
   }
 
   // ================================================================

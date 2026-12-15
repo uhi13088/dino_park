@@ -1,6 +1,16 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import {
+  IsBoolean,
+  MaxLength,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  Min,
+} from 'class-validator';
 import { EARLY_RESOURCES } from '@dino-park/game-data';
 import {
   MaterialQuality,
@@ -25,15 +35,29 @@ class PurchaseResourceDto implements PurchaseResourceRequest {
   @IsOptional()
   @IsUUID('4')
   requestId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  quotedGold?: number;
 }
 
+class MaterialOrderDto {
+  @IsString() @MaxLength(128) buildingId!: string;
+  @IsString() @MaxLength(128) goal!: string;
+  @IsInt() @Min(0) maxGold!: number;
+  @IsInt() @Min(0) lots!: number;
+  @IsString() @MaxLength(128) previous!: string;
+  @IsString() @MaxLength(128) revision!: string;
+  @IsUUID() requestId!: string;
+  @IsBoolean() cancel!: boolean;
+}
 class StartProductionDto {
   @IsString()
   buildingId!: string;
 
   @IsInt()
   @Min(1)
-  @Max(3)
   lots!: number;
 }
 
@@ -67,7 +91,13 @@ export class ResourcesController {
 
   @Post('purchase')
   purchase(@CurrentUser('id') userId: string, @Body() dto: PurchaseResourceDto) {
-    return this.resources.purchase(userId, dto.material, dto.quantity, dto.requestId);
+    return this.resources.purchase(
+      userId,
+      dto.material,
+      dto.quantity,
+      dto.requestId,
+      dto.quotedGold,
+    );
   }
 
   @Post('upgrade-quality')
@@ -75,6 +105,10 @@ export class ResourcesController {
     return this.resources.upgradeQuality(userId, dto);
   }
 
+  @Post('target-order')
+  target(@CurrentUser('id') userId: string, @Body() input: MaterialOrderDto) {
+    return this.resources.orderForGoal(userId, input);
+  }
   @Post('production')
   start(@CurrentUser('id') userId: string, @Body() dto: StartProductionDto) {
     return this.resources.startProduction(userId, dto.buildingId, dto.lots);

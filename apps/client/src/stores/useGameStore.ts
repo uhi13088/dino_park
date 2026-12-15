@@ -22,6 +22,8 @@ interface PlacementData {
   id?: string; // 보유한 엔티티 ID
   speciesId?: string; // 공룡 배치 시
   typeId?: string; // 건물 배치 시
+  rideDinosaurId?: string;
+  preferredTile?: { x: number; y: number };
 }
 
 interface GameState {

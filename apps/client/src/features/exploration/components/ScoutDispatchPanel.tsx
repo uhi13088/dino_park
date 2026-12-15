@@ -1,3 +1,5 @@
+import { reports, CollectResults, ReportPreference } from './CollectResults';
+import { scoutPreparationGold } from '@dino-park/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -10,10 +12,12 @@ import {
   SCOUT_REGIONS,
 } from '@dino-park/game-data';
 import {
+  leaderDiscountedAmount,
   MATERIAL_QUALITY_LABELS,
   RESEARCH_MATERIAL_LABELS,
   scoutTravelSeconds,
   type ParkScout,
+  type ParkRecoveryLoanPurchase,
   type ScoutExpeditionState,
   type ScoutMission,
   type ScoutReward,
@@ -23,6 +27,7 @@ import {
   useScoutAction,
   useScoutExpedition,
 } from '@/api/queries/scoutExpedition';
+import { useParkRecovery } from '@/api/queries/parkRecovery';
 import { Button } from '@/components/ui';
 import { parseParkGrowthStage } from '@/utils/parkGrowthNavigation';
 import ScoutTerrain, { regionPositions, spotPositions } from './ScoutTerrain';
@@ -81,6 +86,7 @@ function locateAssignment(assignment?: ParkScout['assignment']) {
 function rewardLabel(reward: ScoutReward) {
   if (reward.type === 'egg')
     return `${getDinosaurById(reward.speciesId)?.nameKo ?? reward.speciesId} 알 1개`;
+  if (reward.type === 'report') return reward.title;
   return reward.items
     .map(
       ({ material, quality, amount }) =>
@@ -176,6 +182,33 @@ function ScoutRoster({
                 {missionById.get(report.missionId)?.title ?? '원정'}
               </small>
             )}
+            {state.hybridSurvey?.scoutId === scout.id && (
+              <Link className="scout-roster__mission" to="/research/hybrids">
+                합성 재료 연속 조사 · {state.hybridSurvey.started}/{state.hybridSurvey.total}회 ·
+                관리 및 일괄 수령
+              </Link>
+            )}
+            {scout.reservation && (
+              <small className="scout-roster__mission">
+                다음 파견 예약 · {missionById.get(scout.reservation.missionId)?.title ?? '원정'}
+              </small>
+            )}
+            {scout.readyReports?.map((ready) => {
+              const title = missionById.get(ready.missionId)?.title ?? '원정';
+              return (
+                <div key={ready.id} className="scout-roster__ready-report">
+                  <small>{title}</small>
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    aria-label={`${title} 보고서 수령`}
+                    onClick={() => onAction({ kind: 'claim', id: ready.id })}
+                  >
+                    보고서 수령
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         );
       })}
@@ -216,14 +249,19 @@ function ScoutBoard({
   returnChapter,
   storyReturnPath,
   returnToHybridNotebook,
+  recoveryPurchases,
+  recoveryActive,
   busy,
   onAction,
 }: MapContext & {
   state: ScoutExpeditionState;
   refreshedAt: number;
+  recoveryPurchases?: ParkRecoveryLoanPurchase[];
+  recoveryActive: boolean;
   busy: boolean;
   onAction: (action: ScoutAction) => void;
 }) {
+  const [goal, changeGoal] = useState(0);
   const [selection, setSelection] = useState<Selection>();
   const [showWorld, setShowWorld] = useState(false);
   const mapToggle = useRef<HTMLButtonElement>(null);
@@ -263,19 +301,77 @@ function ScoutBoard({
     missions.find(({ id }) => focus?.missionId === id) ??
     missions.find(({ id }) => isUnlocked(id)) ??
     missions[0];
-  const readyScouts = state.scouts.filter((scout) => !scout.assignment);
+  const notes = state.fieldNotes;
+  const choices = notes?.compare
+    ? [...missionById.values()]
+        .filter(
+          (item) =>
+            isUnlocked(item.id) &&
+            locateMission(item.id) &&
+            (goal === 1
+              ? item.reward.type === 'egg'
+              : goal === 2
+                ? item.reward.type === 'materials'
+                : goal === 3
+                  ? item.seconds <= 3600
+                  : true),
+        )
+        .sort((a, b) => a.seconds - b.seconds || a.gold - b.gold)
+        .slice(0, notes.compare)
+    : [];
+  const readyScouts = state.scouts.filter(
+    (scout) => !scout.assignment && scout.id !== state.hybridSurvey?.scoutId,
+  );
+  const reservableScouts = recoveryActive
+    ? []
+    : state.scouts.filter(
+        ({ id, assignment, reservation }) =>
+          id !== state.hybridSurvey?.scoutId &&
+          assignment &&
+          !reservation &&
+          Date.parse(assignment.readyAt) > now,
+      );
   const requiredResponse = mission?.gate?.responseLevel ?? 1;
-  const eligibleScouts = readyScouts.filter(
+  const eligibleScouts = [...readyScouts, ...reservableScouts].filter(
     ({ responseLevel }) => responseLevel >= requiredResponse,
   );
   const scout: ParkScout | undefined =
     eligibleScouts.find(({ id }) => id === chosenScoutId) ?? eligibleScouts[0];
+  const quotedGold = mission
+    ? scoutPreparationGold(mission.gold, scout?.transferFrom, region.id)
+    : 0;
   const reason =
     mission &&
     (state.missions[mission.id]?.blockedReason ||
       (!state.missions[mission.id] && '목표 정보를 불러오지 못했어요.'));
   const fuelCost = mission ? getScoutFuelCost(spot.id, mission.id) : 0;
-  const canPay = mission && state.gold >= mission.gold && (!fuelCost || state.fuel >= fuelCost);
+  const afterAssignmentId = scout?.assignment?.id;
+  const missionBankPayment = mission
+    ? (recoveryPurchases?.find(
+        ({ kind, id, gold, spotId }) =>
+          kind === 'dispatch' &&
+          id === mission.id &&
+          gold === mission.gold &&
+          (!spotId || spotId === spot.id),
+      )?.coveredGold ?? 0)
+    : 0;
+  const canPayGold =
+    !!mission && state.gold + (afterAssignmentId ? 0 : missionBankPayment) >= quotedGold;
+  const canPay = canPayGold && (!fuelCost || state.fuel >= fuelCost);
+  const leaderTimeReduction = mission
+    ? (state.missions[mission.id]?.leaderDurationReductionPercent ?? 0)
+    : 0;
+  const repeatTerms = mission && state.missions[mission.id]?.repeatTerms;
+  const reward = repeatTerms?.reward ?? mission?.reward;
+  const travelTime = mission
+    ? scoutTravelSeconds(repeatTerms?.seconds ?? mission.seconds, scout?.mobilityLevel ?? 1)
+    : 0;
+  const supportPercent = state.supportBySpot?.[spot.id] ?? 0;
+  const quotedTravelTime = Math.ceil(
+    (leaderDiscountedAmount(travelTime, leaderTimeReduction) *
+      (10000 - Math.round(supportPercent * 100))) /
+      10000,
+  );
   const conditions = gateLabel(mission?.gate);
   const growthStage = parseParkGrowthStage(stage ?? null);
   const researchParams = new URLSearchParams(mission ? { mission: mission.id, spot: spot.id } : {});
@@ -523,11 +619,72 @@ function ScoutBoard({
               </Link>
             )}
             {storyReturnPath && <Link to={storyReturnPath}>스토리</Link>}
+            {new URLSearchParams(window.location.search).get('resume') === 'experiment' && (
+              <Link to="/research/hybrids?resume=experiment">실험으로 돌아가기</Link>
+            )}
             {returnToHybridNotebook && <Link to="/research/hybrids?tab=notes">연구 노트</Link>}
           </nav>
         </section>
         {!showWorld && (
           <section className="scout-brief" aria-labelledby="scout-spot-title">
+            {notes && notes.compare > 0 && (
+              <details>
+                <summary>단서 비교 · 짧은 조사 순</summary>
+                {notes.goals > 0 && (
+                  <select
+                    aria-label="조사 목표"
+                    value={goal}
+                    onChange={(e) => changeGoal(Number(e.target.value))}
+                  >
+                    {['전체', '원종 알', '연구 재료', '기본 1시간 이내']
+                      .slice(0, notes.goals + 1)
+                      .map((title, i) => (
+                        <option key={title} value={i}>
+                          {title}
+                        </option>
+                      ))}
+                  </select>
+                )}
+                {choices.length
+                  ? choices.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSelection(locateMission(item.id))}
+                      >
+                        {item.title} · 기본 {formatTime(item.seconds)} · {item.gold}골드
+                      </button>
+                    ))
+                  : '현재 조건에 맞는 조사가 없어요.'}
+              </details>
+            )}
+            {mission && notes && notes.risk > 0 && (
+              <details>
+                <summary>파견 전 점검</summary>
+                <p>
+                  대응력 Lv.{requiredResponse} 이상 · 배정 가능 {eligibleScouts.length}명
+                </p>
+                {notes.risk >= 2 && (
+                  <p>
+                    출발 후 잔액 {state.gold - quotedGold}골드 · 연료 {state.fuel - fuelCost}
+                  </p>
+                )}
+                {notes.risk >= 3 && (
+                  <p>
+                    {state.cappedMissions?.includes(mission.id)
+                      ? '이번 성장에서 반복 성과 한도에 도달했어요.'
+                      : mission.gate?.once
+                        ? '한 번만 조사할 수 있어요.'
+                        : state.repeatedMaterials?.includes(mission.id)
+                          ? '재조사 보상을 확인하세요.'
+                          : '첫 보고서를 받을 수 있어요.'}
+                  </p>
+                )}
+              </details>
+            )}
+            {mission && state.repeatedMaterials?.includes(mission.id) && (
+              <ReportPreference key={mission.id} mission={mission.id} />
+            )}
             {lastReport && (
               <p className="scout-brief__report" role="status">
                 <strong>귀환 보고서</strong> · {rewardLabel(lastReport.reward)}
@@ -571,17 +728,38 @@ function ScoutBoard({
                     </label>
                   )}
                   <p className="scout-brief__reward">
-                    {mission.reward.type === 'materials' && <span>기본 보상 · </span>}
-                    {rewardLabel(mission.reward)}
+                    {reward?.type === 'materials' && <span>기본 보상 · </span>}
+                    {reward && rewardLabel(reward)}
                   </p>
                   <p className="scout-brief__meta">
-                    {materialNumber.format(mission.gold)}골드
+                    {quotedGold < mission.gold && (
+                      <>
+                        <s>{materialNumber.format(mission.gold)}</s> →{' '}
+                      </>
+                    )}
+                    {materialNumber.format(quotedGold)}골드
+                    {quotedGold < mission.gold && ' · 레오 지역 이동 할인'}
                     {fuelCost > 0 && ` · 연료 ${fuelCost}`}
                     {' · '}
-                    <strong>
-                      {formatTime(scoutTravelSeconds(mission.seconds, scout?.mobilityLevel ?? 1))}
-                    </strong>
+                    <strong>{formatTime(quotedTravelTime)}</strong>
+                    {supportPercent > 0 && ` · 위인 −${supportPercent}%`}
+                    {leaderTimeReduction > 0 && ` · 레오 첫 파견 −${leaderTimeReduction}%`}
                   </p>
+                  {state.growthHint && (
+                    <p className="scout-brief__meta">
+                      이번 성과 · {state.growthHint}
+                      {state.cappedMissions?.includes(mission.id) && ' · 이 목표의 누계 2회 완료'}
+                      {state.repeatTargets?.includes(mission.id) &&
+                        ' · 직전 묶음과 다른 목표를 하나 포함하세요.'}
+                    </p>
+                  )}
+                  {missionBankPayment > 0 && (
+                    <p className="scout-brief__meta">
+                      은행 결제 {materialNumber.format(missionBankPayment)}골드
+                      {mission.gold > missionBankPayment &&
+                        ` · 내 골드 ${materialNumber.format(mission.gold - missionBankPayment)}골드`}
+                    </p>
+                  )}
                   {reason && (
                     <p className="scout-brief__note" id="scout-dispatch-reason">
                       {reason}
@@ -589,7 +767,7 @@ function ScoutBoard({
                   )}
                   {!reason && !canPay && (
                     <p className="scout-brief__note" id="scout-dispatch-reason">
-                      {state.gold < mission.gold ? '골드가 부족해요.' : '연료가 부족해요.'}
+                      {!canPayGold ? '골드가 부족해요.' : '연료가 부족해요.'}
                     </p>
                   )}
                   <div className="scout-brief__actions">
@@ -602,6 +780,7 @@ function ScoutBoard({
                         {eligibleScouts.map((item) => (
                           <option key={item.id} value={item.id}>
                             {item.name}
+                            {item.assignment && ' · 다음 파견'}
                           </option>
                         ))}
                       </select>
@@ -614,19 +793,26 @@ function ScoutBoard({
                         disabled={busy || !!reason || !canPay || !scout}
                         aria-describedby={reason || !canPay ? 'scout-dispatch-reason' : undefined}
                         onClick={() => {
-                          if (scout)
-                            onAction({
-                              kind: 'dispatch',
-                              request: {
-                                scoutId: scout.id,
-                                spotId: spot.id,
-                                missionId: mission.id,
-                              },
-                            });
+                          if (!scout) return;
+                          const request = {
+                            scoutId: scout.id,
+                            spotId: spot.id,
+                            missionId: mission.id,
+                          };
+                          onAction(
+                            afterAssignmentId
+                              ? { kind: 'reserve', request: { ...request, afterAssignmentId } }
+                              : { kind: 'dispatch', request },
+                          );
                         }}
                       >
-                        탐험가 파견
+                        {afterAssignmentId ? '다음 파견 예약' : '탐험가 파견'}
                       </Button>
+                    )}
+                    {!reason && canPay && afterAssignmentId && (
+                      <span className="scout-brief__meta">
+                        준비비를 지금 내면 귀환 직후 출발해요.
+                      </span>
                     )}
                     {!reason && canPay && !scout && (
                       <span className="scout-brief__meta">
@@ -655,6 +841,7 @@ function ScoutBoard({
 
 export default function ScoutDispatchPanel(context: MapContext) {
   const query = useScoutExpedition();
+  const { data: recovery } = useParkRecovery(true, false);
   const action = useScoutAction();
   const [error, setError] = useState<string | null>(null);
   const state = query.data;
@@ -664,6 +851,13 @@ export default function ScoutDispatchPanel(context: MapContext) {
   };
   return (
     <section aria-label="탐험가 파견">
+      {state && (
+        <CollectResults
+          path="/explorations/scouts/collect"
+          ids={reports(state)}
+          label="재료 보고서"
+        />
+      )}
       {(error || query.error) && (
         <div className="first-expedition__error" role="alert">
           <p>{error ?? query.error?.message}</p>
@@ -675,6 +869,8 @@ export default function ScoutDispatchPanel(context: MapContext) {
           key={`${context.requestedMission ?? 'map'}|${context.requestedSpot ?? ''}`}
           state={state}
           refreshedAt={query.dataUpdatedAt}
+          recoveryPurchases={recovery?.status === 'active' ? recovery.loan?.actions : undefined}
+          recoveryActive={recovery?.status === 'active'}
           {...context}
           busy={action.isPending}
           onAction={send}

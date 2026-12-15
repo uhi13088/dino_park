@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the approved Park Lv.8–15 growth goals for the game."""
+"""Export Park Lv.8–50 growth goals for the game."""
 from __future__ import annotations
 
 import argparse
@@ -10,19 +10,24 @@ sys.dont_write_bytecode = True
 import park_progression_model_v06 as model
 
 OUTPUT = model.ROOT / 'packages/game-data/src/research/park-growth.generated.json'
-STAGES = range(8, 15)
+STAGES = model.SELECTIVE_GROWTH_LEVELS
 BUILDING_TYPES = {
     'lab': 'research-dna-lab',
     'feedmill': 'production-feed-factory',
     'warehouse': 'production-warehouse',
     'platform': 'visitor-viewing-platform',
     'security': 'operation-security-center',
+    'gate': 'operation-entrance-gate',
+    'forest': 'habitat-forest',
+    'vault': 'operation-vault',
 }
 
 
 def runtime_condition(source):
     parsed = model.parse_condition(source)
     kind, ref = parsed['kind'], parsed['ref']
+    if kind in model.LONG_TERM_COUNTERS:
+        return {key: value for key, value in parsed.items() if key != 'ref'}
     if kind == 'building_completed':
         return {
             'kind': 'building',
@@ -37,8 +42,14 @@ def runtime_condition(source):
         return {'kind': 'dispatch', 'missionId': ref, 'reward': parsed['mission_kind']}
     if kind == 'owned_individual':
         return {'kind': 'owned', 'speciesId': ref}
+    if kind == 'recipe_received':
+        return {'kind': 'synthesis', 'speciesId': ref}
     if kind == 'paid_admissions':
         return {'kind': 'paid', 'amount': parsed['amount']}
+    if kind in {'connected_exhibits', 'viewing_improvements'}:
+        return {'kind': kind.replace('_', '-'), 'amount': parsed['amount']}
+    if kind == 'expanded_habitat_observation':
+        return {'kind': 'expanded-habitat-observation'}
     raise ValueError(f'Unsupported growth goal: {source}')
 
 
@@ -76,4 +87,4 @@ if __name__ == '__main__':
         OUTPUT.write_text(output, encoding='utf-8')
     elif not OUTPUT.exists() or OUTPUT.read_text(encoding='utf-8') != output:
         raise SystemExit('Runtime park growth differs from the approved plan. Re-run with --write.')
-    print('Verified seven Park Lv.8–15 transitions and their 28 goals.')
+    print(f'Verified {len(STAGES)} Park Lv.8–50 transitions and their {len(STAGES) * len(model.TRACKS)} goals.')

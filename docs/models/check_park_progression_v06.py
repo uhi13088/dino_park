@@ -34,11 +34,18 @@ def validate():
     assert {r['min_seconds'] // 86400 for r in model.research.all_costs() if r['min_seconds'] >= 7*86400} >= {7, 14, 21, 28}
     evidence = {track: set() for track in model.TRACKS}
     single_choice_stages = {
-        'operation': set(range(5, 50)),
-        'field': {25, 30, 35},
-        'facility': {9, 14, 19, 24, 29, 34, 39, 40, 44, 49},
-        'research': {6, 11, 14, 20, 37, 46, 48},
+        'operation': set(range(5, 20)) - {*range(10, 15), 19},
+        'field': set(),
+        'facility': set(),
+        'research': {6, 8},
     }
+    three_choice_stages = {'research': {18}, 'facility': {9}}
+    counter_kind = {
+        'operation': 'exhibit-achievements', 'field': 'survey-reports',
+        'research': 'research-ranks', 'facility': 'facility-ranks',
+    }
+    last_amount = {}
+    last_regions = 0
     branch_count, closed_events = 0, set()
     for level in levels:
         park = level['park_level']
@@ -47,26 +54,48 @@ def validate():
         assert all(type(g['xp']) is int and g['xp'] > 0 for g in local)
         expected = model.experience(park) - (35 if park == 5 else 0)
         assert sum(g['xp'] for g in local) == level['new_xp'] == expected
-        # All four orders close the same transition; no earlier XP is needed to
-        # open another goal's native permission in this same Park band.
-        for order in itertools.permutations(local):
-            actual_level, xp = park, 35 if park == 5 else 0
-            for i, goal in enumerate(order):
-                assert actual_level >= goal['park_level']
-                xp += goal['xp']
-                if xp >= model.experience(park):
-                    xp -= model.experience(park)
-                    actual_level += 1
-                assert actual_level == park + (i == 3), (park, 'premature transition')
-            assert actual_level == park + 1 and xp == 0
+        if park in model.SELECTIVE_GROWTH_LEVELS:
+            for first, second in itertools.permutations(local, 2):
+                first_reward = model.goal_claim_xp(first)
+                assert 0 < first_reward < expected
+                assert model.goal_claim_xp(second) == expected // 2
+                assert 0 <= expected - first_reward - model.goal_claim_xp(second) <= 1
+        else:
+            for order in itertools.permutations(local):
+                actual_level, xp = park, 35 if park == 5 else 0
+                for i, goal in enumerate(order):
+                    assert actual_level >= goal['park_level']
+                    xp += goal['xp']
+                    if xp >= model.experience(park):
+                        xp -= model.experience(park)
+                        actual_level += 1
+                    assert actual_level == park + (i == 3), (park, 'premature transition')
+                assert actual_level == park + 1 and xp == 0
         for goal in local:
             assert goal['claim_policy'] == model.CLAIM_POLICY
             assert goal['claim_policy']['mode'] == 'manual_once'
             assert goal['claim_policy']['idempotency_key'] == ['park_id', 'goal_id']
             conditions = goal['conditions']['any_of']
-            expected_choices = 1 if park in single_choice_stages[goal['track']] else 2
+            expected_choices = (
+                1 if park >= 20 or park in single_choice_stages[goal['track']]
+                else 3 if park in three_choice_stages.get(goal['track'], set()) else 2
+            )
             assert len(conditions) == expected_choices
+            if park >= 20:
+                track = goal['track']
+                condition = conditions[0]
+                assert condition['kind'] == counter_kind[track]
+                if track in last_amount:
+                    assert condition['amount'] == last_amount[track] + 1
+                last_amount[track] = condition['amount']
+                if track == 'field':
+                    assert condition['regions'] >= last_regions
+                    last_regions = condition['regions']
             assert len({json.dumps(c, sort_keys=True) for c in conditions}) == len(conditions)
+            if 15 <= park < 20:
+                assert min(native['min_lab'] for native in goal['native_constraints']) <= 5, (
+                    goal['id'], 'requires an advanced lab for every alternative',
+                )
             for condition in conditions:
                 native = model.native_constraints(condition)
                 assert native['min_park'] <= park, (goal['id'], condition, 'future Park gate')
@@ -80,37 +109,54 @@ def validate():
                     closure = model.research.event_closure(tuple(event))
                     assert all(e[1] <= native['min_lab'] for e in closure if e[0] == 'lab')
                 key = json.dumps(condition, sort_keys=True)
-                assert key not in evidence[goal['track']], (goal['id'], 'duplicate condition in track')
-                evidence[goal['track']].add(key)
+                gate_carryover = park == 17 and condition == {
+                    'kind': 'building_completed', 'ref': 'gate', 'rank': 4,
+                }
+                if park >= 8 and not gate_carryover and condition['kind'] not in {'connected_exhibits', 'viewing_improvements'}:
+                    assert key not in evidence[goal['track']], (goal['id'], 'duplicate condition in track')
+                if park >= 8:
+                    evidence[goal['track']].add(key)
                 branch_count += 1
                 assert model.condition_label(condition) and model.condition_gate_label(condition)
             assert model.goal_label(goal) == goal['label']
-    operation = [g['conditions']['any_of'][0] for g in goals if g['track'] == 'operation']
-    assert [c['amount'] for c in operation] == [100*n*n for n in range(1, 46)]
-    assert all(c['kind'] == 'paid_admissions' and c['ref'] == 'Park.totalVisitors' for c in operation)
+    operation = {g['park_level']: g['conditions']['any_of'] for g in goals if g['track'] == 'operation'}
+    expected_connected = {8: 3, 9: 4, 10: 4, 11: 5, 12: 5, 13: 6, 14: 6,
+                          15: 5, 17: 6, 19: 7}
+    expected_viewing = {10: 1, 11: 1, 12: 1, 13: 2, 14: 2, 16: 1, 19: 2}
+    for park, conditions in operation.items():
+        if park >= 20:
+            continue
+        if park in model.SELECTIVE_GROWTH_LEVELS:
+            expected_operation = {}
+            if park in expected_connected:
+                expected_operation['connected_exhibits'] = expected_connected[park]
+            if park in expected_viewing:
+                expected_operation['viewing_improvements'] = expected_viewing[park]
+            if park == 18:
+                expected_operation['expanded_habitat_observation'] = 1
+            assert {c['kind']: c['amount'] for c in conditions} == expected_operation
+        else:
+            assert len(conditions) == 1
+            c = conditions[0]
+            assert c['kind'] == 'paid_admissions' and c['ref'] == 'Park.totalVisitors'
+            assert c['amount'] == 100*(park - 4)**2
     # Explicit integration milestones cannot regress to eggs-only evidence.
-    kinds = {10: {'owned_individual'}, 15: {'recipe_received', 'owned_individual'},
-             20: {'exhibition_confirmed'}, 25: {'story_completed'}, 30: {'story_completed'},
-             35: {'story_completed'}, 40: {'owned_individual'}}
+    assert last_amount == {'facility': 42, 'research': 33, 'field': 41, 'operation': 37}
+    assert last_regions == 5
+    kinds = {10: {'owned_individual'}, 15: {'recipe_received', 'mission_reward_claimed'}}
     for park, required in kinds.items():
         field = next(g for g in goals if g['park_level'] == park and g['track'] == 'field')
         assert {c['kind'] for c in field['conditions']['any_of']} == required
     at15 = next(g for g in goals if g['park_level'] == 15 and g['track'] == 'field')
-    assert at15['conditions']['any_of'][0]['ref'] == 'parasaurolophus-lux'
+    assert at15['conditions']['any_of'][0]['ref'] == 'mission.mutation-crater.basic-mutation-cell.v1'
     assert model.native_constraints(at15['conditions']['any_of'][0])['min_park'] == 15
-    at40 = next(g for g in goals if g['park_level'] == 40 and g['track'] == 'field')
-    natural = next(c for c in at40['conditions']['any_of'] if c['ref'] == 'livyatan')
-    assert model.native_constraints(natural)['min_lab'] == 25
     livyatan = next(r for r in model.acquisition.acquisition_rows() if r['species_id'] == 'livyatan')
     assert livyatan['first']['kind'] == 'egg_mission' and livyatan['first']['reward_eggs'] == 1
-    indom = next(c for c in at40['conditions']['any_of'] if c['ref'] == 'indominus-rex')
-    assert 'chapter-6' in model.native_constraints(indom)['story_refs']
     for chapter in ['chapter-4', 'chapter-5', 'chapter-6']:
         info = model.story_requirements(chapter)
         assert info['park_is_recommendation'] and not info['all_endings_required']
         closure = model.native_constraints({'kind': 'story_completed', 'ref': chapter, 'amount': 1})
         assert 'indominus-rex' not in closure['species_refs'] and 'livyatan' not in closure['species_refs']
-        assert closure['min_lab'] == 20
     assert model.story_requirements('chapter-6')['completion_mode'] == 'one_selected_branch'
     # A concrete witness selects the last available research alternative. Even all
     # native tech ancestors in that witness do not require every maxed node.
@@ -124,7 +170,8 @@ def validate():
     assert model.OUTPUT.read_text() == renderer.render(), 'Generated growth table is stale; run renderer --write'
     assert source_before == model.source_sha256(), 'Source changed during check; rerun after authors finish'
     return {'status': 'pass', **summary, 'condition_branches_checked': branch_count,
-            'native_dependency_events': len(closed_events), 'xp_claim_orders_checked': 45*24,
+            'native_dependency_events': len(closed_events),
+            'xp_claim_orders_checked': (45-len(model.SELECTIVE_GROWTH_LEVELS))*24 + len(model.SELECTIVE_GROWTH_LEVELS)*12,
             'research_witness_ranks': len(witness), 'research_witness_nodes': len({e[1] for e in witness}),
             'story_milestones': [25, 30, 35], 'source_sha256': source_before,
             'verification_limits': ['no_runtime_mutation', 'no_live_play', 'economy_and_calendar_duration_unverified']}

@@ -44,12 +44,49 @@ it('shows all 69/239 active catalogue entries and enables connected ranks only',
   expect(isConnectedResearch('gene-legend-natural', 3)).toBe(true);
   expect(isConnectedResearch('gene-epic-natural', 2)).toBe(true);
   expect(isConnectedResearch('ops-land', 1)).toBe(true);
-  expect(isConnectedResearch('ops-land', 2)).toBe(false);
-  expect(isConnectedResearch('care-glacier')).toBe(false);
+  expect(isConnectedResearch('ops-land', 2)).toBe(true);
+  expect(isConnectedResearch('care-glacier')).toBe(true);
+  expect(isConnectedResearch('care-glacier', 4)).toBe(false);
   expect(isConnectedResearch('ops-entry', 2)).toBe(true);
   expect(isConnectedResearch('care-adaptation', 3)).toBe(true);
   expect(isConnectedResearch('care-marine', 1)).toBe(true);
-  expect(isConnectedResearch('ops-processing', 1)).toBe(false);
+  expect(isConnectedResearch('ops-processing', 1)).toBe(true);
+  expect(isConnectedResearch('ops-processing', 2)).toBe(true);
+  expect(isConnectedResearch('ops-batch', 3)).toBe(true);
+  expect(isConnectedResearch('gene-combination-foundation', 2)).toBe(true);
+});
+
+it('quotes first marine care at the Lv.3 lab without prior aerial research', () => {
+  const marine = getTechnology('care-marine')!;
+  const [first, advanced] = marine.ranks;
+  expect(marine.prerequisites).toEqual([]);
+  expect(advanced.prerequisites).toEqual([{ technologyId: 'care-aerial', level: 1 }]);
+  expect(first).toMatchObject({
+    labLevel: 3,
+    durationSeconds: 21600,
+    costs: { gold: 12000, wood: 40, stone: 30, metal: 5 },
+  });
+  expect(
+    quoteResearchRank(marine, first, { ...context, parkLevel: 15, labLevel: 3 }),
+  ).not.toHaveProperty('unavailableReason');
+  expect(
+    quoteResearchRank(marine, first, { ...context, parkLevel: 15, labLevel: 2 }),
+  ).toHaveProperty('unavailableReason', 'DNA 연구소 Lv.3을 완공하세요.');
+});
+
+it('quotes Ines material savings only on genetic technology without changing its gold or time', () => {
+  const technology = getTechnology('gene-common-herbivore')!;
+  const [original] = technology.ranks;
+  const rank = { ...original, costs: { gold: 5000, wood: 21, stone: 11, metal: 1 } };
+  const base = quoteResearchRank(technology, rank, context);
+  expect(quoteResearchRank(technology, rank, { ...context, leaderId: 'ines' })).toMatchObject({
+    costs: { gold: 5000, wood: 19, stone: 10, metal: 1 },
+    durationSeconds: base.durationSeconds,
+  });
+  const ordinary = getTechnology('ops-batch')!;
+  expect(quoteResearchRank(ordinary, ordinary.ranks[0], { ...context, leaderId: 'ines' })).toEqual(
+    quoteResearchRank(ordinary, ordinary.ranks[0], context),
+  );
 });
 
 it('leaves the researcher available when retired projects remain in old saves', async () => {
@@ -78,6 +115,7 @@ it('leaves the researcher available when retired projects remain in old saves', 
       currency: { findUniqueOrThrow: async () => ({ gold: 10000 }) },
       building: { findMany: async () => park.buildings },
       parkTechnologyResearch: {
+        findMany: async () => park.technologyResearch,
         create: jest.fn(async ({ data }: { data: (typeof oldProjects)[number] }) => {
           park.technologyResearch.push(data);
         }),
@@ -102,7 +140,7 @@ it('leaves the researcher available when retired projects remain in old saves', 
   }
 });
 
-it('requires a completed Lv.25 lab and completed prerequisite, retaining the 28 day exact floor', () => {
+it('requires a completed Lv.25 lab and completed prerequisite, applying completed time reductions', () => {
   const completed = new Map([
     [expert.prerequisites[0].technologyId, expert.prerequisites[0].level],
     ['gene-study-protocol', 5],
@@ -115,7 +153,7 @@ it('requires a completed Lv.25 lab and completed prerequisite, retaining the 28 
   );
   const available = quoteResearchRank(expert, rank, { ...context, completed });
   expect(available.unavailableReason).toBeUndefined();
-  expect(available.durationSeconds).toBe(28 * 86400);
+  expect(available.durationSeconds).toBe(Math.ceil(rank.durationSeconds * 0.76 * 0.9));
   expect(available.costs).toEqual(rank.costs);
 });
 
@@ -127,7 +165,7 @@ it('reuses the exact early 60-second stage prices even with later research disco
   ]);
   const quote = quoteResearchRank(technology, technology.ranks[0], { ...context, completed });
   expect(quote).toMatchObject({
-    costs: { gold: 400, wood: 5, stone: 5, metal: 0 },
+    costs: { gold: 2000, wood: 5, stone: 5, metal: 0 },
     durationSeconds: 60,
   });
   expect(
@@ -155,8 +193,8 @@ it('uses only completed ranks and maintains the previous lab level until complet
   completed.set('ops-engineering', 3);
   expect(researchFacilityBlock(plan, 8, true, completed)).toBeUndefined();
   expect(plan).toMatchObject({
-    costs: { gold: 2944000, wood: 675, stone: 507, metal: 169 },
-    durationSeconds: 14 * 86400,
+    costs: { gold: 650000, wood: 675, stone: 507, metal: 169 },
+    durationSeconds: 72 * 3600,
   });
   expect(researchFacilityLevel({ level: 25, status: 'UPGRADING' })).toBe(24);
 });

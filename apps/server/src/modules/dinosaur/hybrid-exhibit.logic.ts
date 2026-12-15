@@ -1,5 +1,4 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { getBuildingById } from '@dino-park/game-data';
 import {
   FIRST_HYBRID_HABITAT_ID,
   FIRST_HYBRID_SPECIES_ID,
@@ -16,10 +15,15 @@ import {
   type AdmissionWorld,
   type Tile,
 } from '../park/park-admission.logic';
+import {
+  habitatAt,
+  habitatPlacementWelfare,
+  welfareBlockReason,
+} from './dinosaur-welfare-placement.logic';
+import { habitatFenceCuts } from '../park/park-fence-state';
 
 export function experimentalPlacementIssue(
   world: AdmissionWorld,
-  dinosaurId: string,
   hybrid: ExperimentalHybridIdentity,
   tile: Tile,
   at: number,
@@ -30,36 +34,14 @@ export function experimentalPlacementIssue(
       hybrid.species.habitat.includes(building.typeId.replace(/^habitat-/, '')),
   );
   if (!habitat || !activeAt(habitat, at)) return '공룡에 맞는 완공된 서식지 안에 배치해주세요.';
-  const placed = world.dinosaurs.filter(
-    (dinosaur) => dinosaur.isInPark && dinosaur.id !== dinosaurId,
-  );
-  const occupants = placed.filter((dinosaur) =>
-    contains(habitat, { x: dinosaur.positionX, y: dinosaur.positionY }),
-  );
-  if (occupants.length >= (getBuildingById(habitat.typeId)?.baseStats.capacity ?? 0))
-    return '이 서식지의 관람 공간이 가득 찼어요.';
-
   return null;
 }
 
-export function hybridPlacementIssue(
-  world: AdmissionWorld,
-  dinosaurId: string,
-  tile: Tile,
-  at: number,
-): string | null {
+export function hybridPlacementIssue(world: AdmissionWorld, tile: Tile, at: number): string | null {
   const habitat = world.buildings.find(
     (building) => building.typeId === FIRST_HYBRID_HABITAT_ID && contains(building, tile),
   );
   if (!habitat || !activeAt(habitat, at)) return '완공된 초식 하이브리드 서식지 안에 배치해주세요.';
-  const onDisplay = world.dinosaurs.filter(
-    (dinosaur) =>
-      dinosaur.isInPark &&
-      dinosaur.id !== dinosaurId &&
-      contains(habitat, { x: dinosaur.positionX, y: dinosaur.positionY }),
-  ).length;
-  if (onDisplay >= (getBuildingById(habitat.typeId)?.baseStats.capacity ?? 0))
-    return '이 서식지의 관람 공간이 가득 찼어요.';
   if (!world.isOpen) return '파크를 개장한 뒤 관람객에게 소개해주세요.';
   const snapshot = admissionSnapshot(world, at);
   if (!snapshot.connectedPlatformIds.length || !snapshot.connectedHabitatIds.includes(habitat.id))
@@ -100,6 +82,7 @@ export function previewHybridExhibit(
     return unavailable('두 개체가 모두 전시 중이에요. 현재 배치에서는 입장 예상이 같아요.', before);
 
   const destination = { x: current.positionX, y: current.positionY };
+  const habitat = habitatAt(world.buildings, destination);
   const withdrawn = world.dinosaurs.map((dinosaur) =>
     dinosaur.id === currentId ? { ...dinosaur, isInPark: false } : dinosaur,
   );
@@ -112,12 +95,17 @@ export function previewHybridExhibit(
     )
   )
     return unavailable('다른 공룡이 있는 칸이에요. 현재 전시 위치를 먼저 확인해주세요.');
-  const issue = hybridPlacementIssue(
-    { ...world, dinosaurs: withdrawn },
-    candidateId,
-    destination,
-    at,
-  );
+  const issue =
+    hybridPlacementIssue({ ...world, dinosaurs: withdrawn }, destination, at) ??
+    welfareBlockReason(
+      habitatPlacementWelfare(
+        habitat,
+        withdrawn,
+        candidate,
+        at,
+        habitat ? habitatFenceCuts(world.fenceLayout, habitat.id) : [],
+      ),
+    );
   if (issue) return unavailable(issue);
 
   const dinosaurs = withdrawn.map((dinosaur) =>

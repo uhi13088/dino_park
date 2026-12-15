@@ -1,0 +1,3 @@
+ALTER TABLE "buildings" ADD COLUMN IF NOT EXISTS "habitatTiles" JSONB;
+ALTER TABLE "parks" ADD COLUMN IF NOT EXISTS "habitatExpansion" JSONB;
+ALTER TABLE "parks" ADD COLUMN IF NOT EXISTS "exhibitViewing" JSONB;

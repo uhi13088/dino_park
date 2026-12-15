@@ -76,7 +76,8 @@ describe('dinosaur codex', () => {
       recipe: { goldCost: 4000, ingredients: design.cost.ingredients },
       collection: { collected: true, ownedCount: 0, firstCollectedAt: firstDate.toISOString() },
     });
-    expect(result.summary.totalSpecies).toBe(84);
+    expect(result.entries).toHaveLength(84);
+    expect(result.summary).toMatchObject({ totalSpecies: 83, collectedSpecies: 2 });
   });
   it('counts unique collected species independently of current owned dinosaurs', async () => {
     const { service, tx, firstDate } = setup();
@@ -101,7 +102,7 @@ describe('dinosaur codex', () => {
       select: { id: true },
     });
     expect(tx.dinosaur.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { parkId: 'park-1' } }),
+      expect.objectContaining({ where: { parkId: 'park-1', isRelief: false } }),
     );
     expect(tx.dinosaurCollection.findMany).toHaveBeenCalledWith({ where: { parkId: 'park-1' } });
   });

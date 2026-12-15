@@ -1,9 +1,13 @@
 import { ResourcesService } from './resources.service';
-import { MaterialQuality, ResearchMaterial } from '@dino-park/shared';
+import { MaterialQuality, ResearchMaterial, type ResourcesResponse } from '@dino-park/shared';
 import {
+  FEED_FACTORY_FIRST_HARVEST_FLAG,
+  FEED_FACTORY_TYPE_ID,
   FUEL_DEPOT_TYPE_ID,
+  METAL_WORKSHOP_TYPE_ID,
   RESEARCH_STORAGE_ID,
   getResearchFacilityUpgrade,
+  passiveProductionMaterial,
 } from '@dino-park/game-data';
 import { BuildingService } from '../building/building.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -42,6 +46,12 @@ interface Job {
   readyAt: Date;
   claimedAt: Date | null;
 }
+
+interface PassiveProduction {
+  buildingId: string;
+  checkpointAt: Date;
+  progress: number;
+}
 const patch = (target: object, data: Record<string, unknown>) => {
   const row = target as Record<string, unknown>;
   for (const [key, value] of Object.entries(data)) {
@@ -56,20 +66,33 @@ const patch = (target: object, data: Record<string, unknown>) => {
 
 function fixture() {
   let state = {
-    park: { ...world(), id: 'park', userId: 'user', level: 3, exp: 0 },
+    park: {
+      ...world(),
+      id: 'park',
+      userId: 'user',
+      level: 3,
+      exp: 0,
+      leaderId: null as string | null,
+      technologyResearch: [] as { technologyId: string; level: number; completesAt: Date }[],
+    },
     currency: { gold: 10000, explorationEnergy: 30, energyLastRechargedAt: new Date(AT) },
     inventory: [] as Stock[],
     jobs: [] as Job[],
+    passiveProduction: [] as PassiveProduction[],
     transactions: [] as Record<string, unknown>[],
     heroClaimedAt: null as Date | null,
     nextId: 1,
   };
   state.park.buildings.push(building('lumber', 'production-lumberyard', 12, 8));
   const tx = {
+    parkTechnologyResearch: { findMany: async () => state.park.technologyResearch },
     park: {
       findUnique: jest.fn(async () => state.park),
       findUniqueOrThrow: jest.fn(async () => ({
         ...state.park,
+        technologyResearch: state.park.technologyResearch
+          .filter((row) => row.completesAt.getTime() <= Date.now())
+          .sort((left, right) => right.level - left.level),
         resourceInventory: state.inventory,
         productionJobs: state.jobs.filter((job) => !job.claimedAt),
       })),
@@ -170,6 +193,30 @@ function fixture() {
         },
       ),
     },
+    passiveProduction: {
+      findUnique: jest.fn(
+        async ({ where }: { where: { buildingId: string } }) =>
+          state.passiveProduction.find((item) => item.buildingId === where.buildingId) ?? null,
+      ),
+      upsert: jest.fn(
+        async ({
+          where,
+          create,
+          update,
+        }: {
+          where: { buildingId: string };
+          create: PassiveProduction;
+          update: Partial<Omit<PassiveProduction, 'buildingId'>>;
+        }) => {
+          const entry = state.passiveProduction.find(
+            (item) => item.buildingId === where.buildingId,
+          );
+          if (entry) return Object.assign(entry, update);
+          state.passiveProduction.push(create);
+          return create;
+        },
+      ),
+    },
     building: {
       findMany: jest.fn(async () => state.park.buildings),
       create: jest.fn(async ({ data }) => {
@@ -200,6 +247,7 @@ function fixture() {
     firstSynthesisJob: {
       findUnique: jest.fn(async () => ({ claimedAt: state.heroClaimedAt })),
     },
+    storyFlag: { createMany: jest.fn() },
     transaction: {
       findUnique: jest.fn(
         async ({ where }: { where: Where }) =>
@@ -232,11 +280,30 @@ function fixture() {
   jest.spyOn(operations, 'settleInTransaction').mockImplementation(async () => {
     for (const facility of state.park.buildings) {
       if (facility.completesAt && facility.completesAt.getTime() <= Date.now()) {
+        if (
+          passiveProductionMaterial(facility.typeId) &&
+          !state.passiveProduction.some(({ buildingId }) => buildingId === facility.id)
+        ) {
+          state.passiveProduction.push({
+            buildingId: facility.id,
+            checkpointAt: facility.completesAt,
+            progress: 0,
+          });
+        }
         facility.status = 'ACTIVE';
         facility.completesAt = null;
       }
     }
-    return { visitors: 0, gross: 0, maintenance: 0, elapsedHours: 0, settledAt: new Date() };
+    return {
+      visitors: 0,
+      gross: 0,
+      rideGold: 0,
+      resortGold: 0,
+      maintenance: 0,
+      offlineHours: 0,
+      settledAt: new Date(),
+      recoveryOpening: null,
+    };
   });
   const service = new ResourcesService(prismaService, operations);
   const buildings = new BuildingService(prismaService, operations, service);
@@ -249,6 +316,71 @@ function fixture() {
       amount,
     });
   return { service, buildings, tx, state: () => state, stock };
+}
+
+const MINUTE = 60_000;
+const STEELWORKS_ID = 'steelworks';
+
+describe('feed factory auto-production', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: AT });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('builds at the trial price, caps free output at four and only counts a successful harvest', async () => {
+    const f = fixture();
+    f.state().park.level = 5;
+    const factory = await f.buildings.construct('user', FEED_FACTORY_TYPE_ID, 14, 3);
+    expect(f.state().currency.gold).toBe(6000);
+    const readyAt = factory.completesAt!.getTime() + 60 * MINUTE;
+    const getFactory = (state: ResourcesResponse) =>
+      state.facilities.find(({ typeId }) => typeId === FEED_FACTORY_TYPE_ID)!;
+
+    jest.setSystemTime(readyAt - 1);
+    expect(getFactory(await f.service.getResources('user'))).toMatchObject({
+      passive: { stored: 0, capacity: 4, nextReadyAt: new Date(readyAt).toISOString() },
+      job: null,
+    });
+    await expect(f.service.startProduction('user', factory.id, 1)).rejects.toThrow('자동으로');
+
+    jest.setSystemTime(readyAt + 180 * MINUTE);
+    const state = await f.service.getResources('user');
+    expect(getFactory(state).passive).toMatchObject({ stored: 4, nextReadyAt: null });
+    expect(state.feed?.amount).toBe(0);
+    expect(f.tx.storyFlag.createMany).not.toHaveBeenCalled();
+    const { id } = getFactory(state).job!;
+    const result = await f.service.claimProduction('user', id);
+    expect(result).toMatchObject({ harvestedQuantity: 4, feed: { amount: 4 } });
+    expect(f.state().currency.gold).toBe(6000);
+    expect(f.state().inventory[0]).toMatchObject({ material: 'feed', quality: 0, amount: 4 });
+    expect(f.tx.storyFlag.createMany).toHaveBeenCalledWith({
+      data: [{ userId: 'user', flagId: FEED_FACTORY_FIRST_HARVEST_FLAG, value: true }],
+      skipDuplicates: true,
+    });
+    expect(await f.service.claimProduction('user', id)).toMatchObject({ harvestedQuantity: 0 });
+    expect(f.tx.storyFlag.createMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+function getSteelworks(state: ResourcesResponse) {
+  return state.facilities.find(({ typeId }) => typeId === METAL_WORKSHOP_TYPE_ID)!;
+}
+
+function steelworksFixture() {
+  const f = fixture();
+  f.state().park.level = 5;
+  f.state().heroClaimedAt = new Date(AT);
+  f.state().currency.gold = 0;
+  f.state().park.buildings.push(building(STEELWORKS_ID, METAL_WORKSHOP_TYPE_ID, 14, 3));
+  f.state().passiveProduction.push({
+    buildingId: STEELWORKS_ID,
+    checkpointAt: new Date(AT),
+    progress: 0,
+  });
+  return f;
 }
 
 describe('ordinary resources and production transactions', () => {
@@ -347,19 +479,22 @@ describe('ordinary resources and production transactions', () => {
     expect(f.state().inventory[0].amount).toBe(20);
     expect(f.state().jobs.filter((job) => !job.claimedAt)).toHaveLength(1);
   });
-  it('preserves the whole completed selected quantity when storage becomes full', async () => {
+  it('harvests available room and preserves the rest of an order', async () => {
     const f = fixture();
     await f.service.startProduction('user', 'lumber', 3);
     const id = f.state().jobs[0].id;
     f.stock('wood', 50);
     jest.setSystemTime(AT + 900000);
+    await expect(f.service.claimProduction('user', id)).resolves.toMatchObject({
+      harvestedQuantity: 50,
+    });
     await expect(f.service.claimProduction('user', id)).rejects.toThrow('재고 공간');
     expect(f.state().jobs[0].claimedAt).toBeNull();
-    expect(f.state().jobs[0].quantity).toBe(60);
+    expect(f.state().jobs[0].quantity).toBe(10);
     expect(f.state().currency.gold).toBe(9400);
     f.state().inventory[0].amount = 30;
     const received = await f.service.claimProduction('user', id);
-    expect(received.inventory[0].amount).toBe(90);
+    expect(received.inventory[0].amount).toBe(40);
     expect(f.state().currency.gold).toBe(9400);
   });
   it('builds the depot at Lv.2, queues fuel on a full tank and preserves the full batch until room is available', async () => {
@@ -511,6 +646,237 @@ describe('ordinary resources and production transactions', () => {
     expect(f.state().currency.gold).toBe(9200);
   });
 
+  describe('passive steelworks', () => {
+    it('begins producing at construction completion and only offers completed cycles, without fees', async () => {
+      const f = fixture();
+      f.state().park.level = 5;
+      f.stock('wood', 20);
+      f.stock('stone', 20);
+      expect(getSteelworks(await f.service.getResources('user'))).toMatchObject({
+        cost: 4000,
+        constructionMaterials: { wood: 20, stone: 20 },
+        unavailableReason: expect.stringContaining('스테고케라톱스'),
+      });
+      await expect(f.buildings.construct('user', METAL_WORKSHOP_TYPE_ID, 14, 3)).rejects.toThrow(
+        '스테고케라톱스',
+      );
+      f.state().heroClaimedAt = new Date(AT);
+      const steelworks = await f.buildings.construct('user', METAL_WORKSHOP_TYPE_ID, 14, 3);
+      const completedAt = AT + 3 * MINUTE;
+      expect(steelworks.completesAt?.getTime()).toBe(completedAt);
+      expect(f.state().inventory.map(({ amount }) => amount)).toEqual([0, 0]);
+      expect(f.state().currency.gold).toBe(6000);
+      f.state().currency.gold = 0;
+      const before = f.state().transactions.length;
+
+      jest.setSystemTime(completedAt + 10 * MINUTE - 1);
+      expect(getSteelworks(await f.service.getResources('user'))).toMatchObject({
+        passive: {
+          stored: 0,
+          capacity: 30,
+          nextReadyAt: new Date(completedAt + 10 * MINUTE).toISOString(),
+        },
+        job: null,
+      });
+
+      jest.setSystemTime(completedAt + 10 * MINUTE);
+      const ready = await f.service.getResources('user');
+      expect(getSteelworks(ready)).toMatchObject({
+        passive: {
+          stored: 10,
+          capacity: 30,
+          nextReadyAt: new Date(completedAt + 20 * MINUTE).toISOString(),
+        },
+        job: {
+          id: expect.stringContaining(steelworks.id),
+          quantity: 10,
+          ready: true,
+          claimBlocked: false,
+        },
+      });
+      expect(ready.inventory.find(({ material }) => material === 'metal')?.amount).toBe(0);
+      expect(f.state().currency.gold).toBe(0);
+      expect(f.state().transactions).toHaveLength(before);
+    });
+
+    it('holds only 30 metal for days and resumes from a full-bin harvest without storing elapsed overflow', async () => {
+      const f = steelworksFixture();
+      jest.setSystemTime(AT + 20 * MINUTE);
+      expect(getSteelworks(await f.service.getResources('user'))).toMatchObject({
+        passive: {
+          stored: 20,
+          capacity: 30,
+          nextReadyAt: new Date(AT + 30 * MINUTE).toISOString(),
+        },
+      });
+      jest.setSystemTime(AT + 30 * MINUTE);
+      expect(getSteelworks(await f.service.getResources('user')).passive).toEqual({
+        stored: 30,
+        capacity: 30,
+        nextReadyAt: null,
+      });
+
+      const harvestedAt = AT + 3 * 24 * 60 * MINUTE;
+      jest.setSystemTime(harvestedAt);
+      const full = getSteelworks(await f.service.getResources('user')).job!;
+      expect(full.quantity).toBe(30);
+      const claims = await Promise.all([
+        f.service.claimProduction('user', full.id),
+        f.service.claimProduction('user', full.id),
+      ]);
+      expect(claims.map(({ harvestedQuantity }) => harvestedQuantity)).toEqual([30, 0]);
+      for (const state of claims) {
+        expect(state.inventory.find(({ material }) => material === 'metal')?.amount).toBe(30);
+        expect(getSteelworks(state)).toMatchObject({
+          passive: { stored: 0, nextReadyAt: new Date(harvestedAt + 10 * MINUTE).toISOString() },
+          job: null,
+        });
+      }
+      expect(f.state().transactions).toMatchObject([
+        { type: 'EARN', currencyType: 'metal', amount: 30, balanceAfter: 30 },
+      ]);
+
+      jest.setSystemTime(harvestedAt + 10 * MINUTE - 1);
+      expect(getSteelworks(await f.service.getResources('user')).job).toBeNull();
+      jest.setSystemTime(harvestedAt + 10 * MINUTE);
+      const replay = await f.service.claimProduction('user', full.id);
+      expect(replay.harvestedQuantity).toBe(0);
+      expect(getSteelworks(replay).job?.id).not.toBe(full.id);
+      expect(getSteelworks(replay).job?.quantity).toBe(10);
+      expect(f.state().currency.gold).toBe(0);
+    });
+
+    it('keeps elapsed progress toward the next cycle when harvesting below the facility limit', async () => {
+      const f = steelworksFixture();
+      jest.setSystemTime(AT + 17 * MINUTE);
+      const { id } = getSteelworks(await f.service.getResources('user')).job!;
+      const harvested = await f.service.claimProduction('user', id);
+      expect(harvested.inventory.find(({ material }) => material === 'metal')?.amount).toBe(10);
+      expect(getSteelworks(harvested)).toMatchObject({
+        passive: { stored: 0, nextReadyAt: new Date(AT + 20 * MINUTE).toISOString() },
+        job: null,
+      });
+
+      jest.setSystemTime(AT + 20 * MINUTE - 1);
+      expect(getSteelworks(await f.service.getResources('user')).job).toBeNull();
+      jest.setSystemTime(AT + 20 * MINUTE);
+      expect(getSteelworks(await f.service.getResources('user')).job?.quantity).toBe(10);
+    });
+
+    it('applies completed production research from its exact time without replaying time spent at capacity', async () => {
+      const f = steelworksFixture();
+      f.state().park.technologyResearch.push(
+        { technologyId: 'ops-processing', level: 1, completesAt: new Date(AT + 5 * MINUTE) },
+        { technologyId: 'ops-batch', level: 1, completesAt: new Date(AT + 40 * MINUTE) },
+      );
+      const firstBatchAt = AT + 9 * MINUTE + 48_000;
+      jest.setSystemTime(firstBatchAt - 1);
+      expect(getSteelworks(await f.service.getResources('user')).passive).toMatchObject({
+        stored: 0,
+        nextReadyAt: new Date(firstBatchAt).toISOString(),
+      });
+      jest.setSystemTime(firstBatchAt);
+      expect(getSteelworks(await f.service.getResources('user')).job?.quantity).toBe(10);
+
+      const fourthBatchAt = AT + 49 * MINUTE + 36_000;
+      jest.setSystemTime(fourthBatchAt - 1);
+      expect(getSteelworks(await f.service.getResources('user')).passive).toMatchObject({
+        stored: 30,
+        capacity: 40,
+        nextReadyAt: new Date(fourthBatchAt).toISOString(),
+      });
+      jest.setSystemTime(fourthBatchAt);
+      expect(getSteelworks(await f.service.getResources('user')).passive).toMatchObject({
+        stored: 40,
+        capacity: 40,
+        nextReadyAt: null,
+      });
+    });
+
+    it('keeps only the uncollected steel at the steelworks and rejects a stale marker', async () => {
+      const f = steelworksFixture();
+      f.stock('metal', 75);
+      jest.setSystemTime(AT + 30 * MINUTE);
+      const full = getSteelworks(await f.service.getResources('user')).job!;
+      expect(full).toMatchObject({
+        quantity: 30,
+        claimBlocked: false,
+      });
+      const partial = await f.service.claimProduction('user', full.id);
+      expect(partial.harvestedQuantity).toBe(25);
+      expect(getSteelworks(partial).passive?.stored).toBe(5);
+      expect(f.state().inventory[0].amount).toBe(100);
+      await expect(f.service.claimProduction('user', full.id)).resolves.toMatchObject({
+        harvestedQuantity: 0,
+      });
+      f.state().inventory[0].amount = 95;
+      const harvested = await f.service.claimProduction('user', getSteelworks(partial).job!.id);
+      expect(harvested.inventory.find(({ material }) => material === 'metal')?.amount).toBe(100);
+      expect(getSteelworks(harvested).passive?.stored).toBe(0);
+    });
+
+    it('allows a legacy manually submitted metal order to be collected only once', async () => {
+      const f = steelworksFixture();
+      const jobId = 'legacy-steelworks-order';
+      const readyAt = AT + 20 * MINUTE;
+      f.state().jobs.push({
+        id: jobId,
+        parkId: 'park',
+        buildingId: STEELWORKS_ID,
+        activeSlot: STEELWORKS_ID,
+        material: 'metal',
+        lots: 2,
+        quantity: 20,
+        costGold: 800,
+        startedAt: new Date(AT),
+        readyAt: new Date(readyAt),
+        claimedAt: null,
+      });
+
+      jest.setSystemTime(readyAt - 1);
+      expect(getSteelworks(await f.service.getResources('user')).job).toMatchObject({
+        id: jobId,
+        quantity: 20,
+        ready: false,
+      });
+      await expect(f.service.claimProduction('user', jobId)).rejects.toThrow('아직 생산 중');
+      jest.setSystemTime(readyAt);
+      await f.service.claimProduction('user', jobId);
+      await f.service.claimProduction('user', jobId);
+      expect(f.state().inventory[0]).toMatchObject({ material: 'metal', amount: 20, quality: 0 });
+      expect(f.state().transactions).toMatchObject([
+        { type: 'EARN', currencyType: 'metal', amount: 20, balanceAfter: 20 },
+      ]);
+      jest.setSystemTime(readyAt + 10 * MINUTE);
+      expect(getSteelworks(await f.service.getResources('user')).job).toMatchObject({
+        id: expect.stringContaining(STEELWORKS_ID),
+        quantity: 10,
+        ready: true,
+      });
+    });
+  });
+
+  it('keeps small purchases at the basic price and prices split or retried stock purchases consistently', async () => {
+    const bulk = fixture();
+    const split = fixture();
+    for (const f of [bulk, split]) {
+      f.state().park.level = 6;
+      f.stock('wood', 15);
+    }
+    await bulk.service.purchase('user', 'wood', 25, 'one-order');
+    await split.service.purchase('user', 'wood', 5, 'first-order', 100);
+    expect(split.state().currency.gold).toBe(9_900);
+    await expect(split.service.purchase('user', 'wood', 20, 'second-order', 700)).rejects.toThrow(
+      '구매 가격이 바뀌었어요',
+    );
+    await split.service.purchase('user', 'wood', 20, 'second-order', 800);
+    await split.service.purchase('user', 'wood', 20, 'second-order', 800);
+    expect(split.state().currency.gold).toBe(9_100);
+    expect(split.state().currency.gold).toBe(bulk.state().currency.gold);
+    expect(split.state().inventory).toMatchObject([{ material: 'wood', amount: 40 }]);
+    expect(split.state().transactions).toHaveLength(2);
+  });
+
   it('upgrades Lv.2 to 5 in order, preserves the last completed level pending, and never retries into a new level', async () => {
     const f = fixture();
     f.state().park.level = 5;
@@ -619,4 +985,62 @@ describe('ordinary resources and production transactions', () => {
       ]),
     });
   });
+});
+
+it('enforces Nadia and completed research lot limits while preserving unit cost and time', async () => {
+  jest.useFakeTimers().setSystemTime(AT);
+  try {
+    const f = fixture();
+    const lots = async () =>
+      (await f.service.getResources('user')).facilities.find((row) => row.building?.id === 'lumber')
+        ?.recipe.maxLots;
+    expect(await lots()).toBe(3);
+    await expect(f.service.startProduction('user', 'lumber', 4)).rejects.toThrow('3회분');
+    f.state().park.leaderId = 'nadia';
+    f.state().park.technologyResearch.push({
+      technologyId: 'ops-batch',
+      level: 1,
+      completesAt: new Date(AT + 1000),
+    });
+    expect(await lots()).toBe(4);
+    jest.setSystemTime(AT + 1000);
+    expect(await lots()).toBe(5);
+    await f.service.startProduction('user', 'lumber', 5);
+    expect(f.state().jobs[0]).toMatchObject({
+      lots: 5,
+      quantity: 100,
+      costGold: 1000,
+      readyAt: new Date(AT + 1501_000),
+    });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('rounds the whole production order after completed processing research and retains its original deadline', async () => {
+  jest.useFakeTimers().setSystemTime(AT);
+  try {
+    const f = fixture();
+    f.state().park.buildings.push(building('quarry', 'production-quarry', 14, 8));
+    f.state().park.technologyResearch.push(
+      { technologyId: 'ops-processing', level: 1, completesAt: new Date(AT - 1) },
+      { technologyId: 'ops-processing', level: 2, completesAt: new Date(AT + 1000) },
+    );
+    const quote = await f.service.getResources('user');
+    expect(
+      quote.facilities.find(({ typeId }) => typeId === 'production-quarry')?.recipe,
+    ).toMatchObject({
+      batchSeconds: 360,
+      timeReductionPercent: 4,
+    });
+    jest.setSystemTime(AT + 1000);
+    await f.service.startProduction('user', 'quarry', 2);
+    expect(f.state().jobs[0]).toMatchObject({
+      quantity: 40,
+      costGold: 600,
+      readyAt: new Date(AT + 664_000),
+    });
+  } finally {
+    jest.useRealTimers();
+  }
 });

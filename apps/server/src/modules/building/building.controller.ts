@@ -17,14 +17,12 @@ import { Type } from 'class-transformer';
 import { IsBoolean, IsString, IsInt, IsOptional, Min, ValidateIf } from 'class-validator';
 
 class MovePositionDto {
-  @ApiProperty({ description: 'X 좌표', example: 10, minimum: 0 })
+  @ApiProperty({ description: 'X 좌표', example: 10 })
   @IsInt()
-  @Min(0)
   positionX!: number;
 
-  @ApiProperty({ description: 'Y 좌표', example: 15, minimum: 0 })
+  @ApiProperty({ description: 'Y 좌표', example: 15 })
   @IsInt()
-  @Min(0)
   positionY!: number;
 
   @ApiProperty({ description: '건물 외형 좌우 반전', type: Boolean, required: false })
@@ -39,6 +37,11 @@ class ConstructBuildingDto extends MovePositionDto {
   @ApiProperty({ description: '건물 타입 ID', example: 'food_stand_1' })
   @IsString()
   typeId!: string;
+
+  @Type(() => Object)
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsBoolean()
+  reserve?: boolean;
 }
 
 class ExhibitPlacementPreviewDto extends ConstructBuildingDto {
@@ -58,6 +61,11 @@ class UpgradeBuildingDto {
   @IsInt()
   @Min(2)
   targetLevel?: number;
+
+  @Type(() => Object)
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsBoolean()
+  reserve?: boolean;
 }
 
 @ApiTags('buildings')
@@ -168,6 +176,7 @@ export class BuildingController {
       dto.positionX,
       dto.positionY,
       dto.isMirrored,
+      dto.reserve,
     );
   }
 
@@ -224,7 +233,7 @@ export class BuildingController {
     @CurrentUser('id') userId: string,
     @Body() dto?: UpgradeBuildingDto,
   ) {
-    return this.buildingService.upgrade(id, userId, dto?.targetLevel ?? undefined);
+    return this.buildingService.upgrade(id, userId, dto?.targetLevel, dto?.reserve);
   }
 
   /**

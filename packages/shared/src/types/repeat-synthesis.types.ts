@@ -33,6 +33,7 @@ export interface RepeatSynthesisFocusOption {
 export type RepeatSynthesisIngredient = SynthesisRecipe['ingredients'][number];
 
 export interface RepeatSynthesisStart {
+  recipeId?: string;
   focus: RepeatSynthesisFocus;
   parentIds: string[];
   requestId: string;
@@ -43,7 +44,15 @@ export interface RepeatSynthesisState {
   serverTime: string;
   gold: number;
   recipe: SynthesisRecipe;
-  ingredients: (RepeatSynthesisIngredient & { available: number; failureRefund: number })[];
+  /** Only present on fixed recipes that can earn a first hybrid development. */
+  alreadyDeveloped?: boolean;
+  availableRecipeIds: string[];
+  ingredients: (RepeatSynthesisIngredient & {
+    available: number;
+    allocations: RepeatSynthesisIngredient[];
+    failureRefund: number;
+    failureRefunds: RepeatSynthesisIngredient[];
+  })[];
   parents: FirstSynthesisParent[];
   missing: string[];
   focuses: RepeatSynthesisFocusOption[];

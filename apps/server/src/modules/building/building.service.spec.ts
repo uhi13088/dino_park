@@ -1,15 +1,17 @@
 import { ValidationPipe } from '@nestjs/common';
 import { BuildingStatus, type Building, type Dinosaur } from '@prisma/client';
 import {
+  MARINE_AQUARIUM_TYPE_ID,
   PARK_LEVEL_EIGHT_GROWTH,
   SECURITY_CENTER_TYPE_ID,
   getDinosaurById,
   getExperimentalHybridDesign,
 } from '@dino-park/game-data';
-import { Rarity } from '@dino-park/shared';
+import { PARK_RESORT, Rarity } from '@dino-park/shared';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { AT, building, dinosaur, world } from '../park/park-admission.fixtures';
 import { ParkOperationsService } from '../park/park-operations.service';
+import * as recoveryLoanPlan from '../park/park-recovery-loan-plan';
 import type { ResourcesService } from '../resources/resources.service';
 import { BuildingController } from './building.controller';
 import { BuildingService } from './building.service';
@@ -23,8 +25,12 @@ function setup() {
     buildings: [center],
     dinosaurs: [],
   };
+  const constructionReceipts = new Map<string, number>();
   const tx = {
-    park: { findUniqueOrThrow: jest.fn(async () => exhibitWorld) },
+    park: {
+      findUniqueOrThrow: jest.fn(async () => exhibitWorld),
+      findUnique: jest.fn(async () => null),
+    },
     building: {
       findUnique: jest.fn(async () => center),
       update: jest.fn(async ({ data }) => {
@@ -39,9 +45,27 @@ function setup() {
     currency: {
       updateMany: jest.fn(async () => ({ count: 1 })),
       findUniqueOrThrow: jest.fn(async () => ({ gold: 4000 })),
-      update: jest.fn(),
+      update: jest.fn().mockResolvedValue({
+        greatFigurePoints: 0,
+        researchGreatFigurePoints: 0,
+        constructionGreatFigurePoints: 45,
+      }),
     },
-    storyFlag: { createMany: jest.fn() },
+    greatFigureGpGrant: {
+      findMany: jest.fn(async () =>
+        Array.from(constructionReceipts, ([key, points]) => ({ key, points })),
+      ),
+      createMany: jest.fn(async ({ data }: { data: { key: string; points: number }[] }) => {
+        for (const { key, points } of data) constructionReceipts.set(key, points);
+      }),
+    },
+    storyFlag: { createMany: jest.fn(), findMany: jest.fn(async () => []) },
+    storyProgress: { findMany: jest.fn(async () => []) },
+    greatFigureQualification: { findMany: jest.fn(async () => []) },
+    greatFigureActivity: { createMany: jest.fn(), findMany: jest.fn(async () => []) },
+    hatchingQueue: { findMany: jest.fn(async () => []) },
+    scoutAssignment: { findMany: jest.fn(async () => []) },
+    exploration: { count: jest.fn(async () => 0) },
     transaction: {
       create: jest.fn(),
       findUnique: jest.fn(async () => null as { amount: number } | null),
@@ -55,7 +79,7 @@ function setup() {
     operations as unknown as ParkOperationsService,
     resources as unknown as ResourcesService,
   );
-  return { service, center, tx, resources, exhibitWorld };
+  return { service, center, tx, resources, exhibitWorld, constructionReceipts };
 }
 
 describe('security center expansion', () => {
@@ -79,13 +103,29 @@ describe('security center expansion', () => {
   });
 
   it('preserves a completed center as goal evidence and refunds the actual expansion price', async () => {
-    const { service, center, tx } = setup();
+    const { service, center, tx, constructionReceipts } = setup();
     center.level = 2;
-    tx.transaction.findUnique.mockResolvedValue({ amount: -6000 });
+    tx.transaction.findUnique.mockResolvedValueOnce({ amount: -6000 });
     expect(await service.demolish('center', 'owner')).toEqual({
       demolished: true,
       goldRefund: 13000,
     });
+    expect(tx.greatFigureActivity.createMany).toHaveBeenCalledWith({
+      data: [{ userId: 'owner', key: 'built-facility', subjectId: 'center' }],
+      skipDuplicates: true,
+    });
+    expect([...constructionReceipts]).toEqual([
+      [`construction:${SECURITY_CENTER_TYPE_ID}:1`, 25],
+      [`construction:${SECURITY_CENTER_TYPE_ID}:2`, 20],
+    ]);
+    expect(tx.currency.update).toHaveBeenCalledWith({
+      where: { userId: 'owner' },
+      data: { constructionGreatFigurePoints: { increment: 45 } },
+      select: expect.any(Object),
+    });
+    expect(tx.greatFigureGpGrant.createMany.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.building.delete.mock.invocationCallOrder[0],
+    );
     expect(tx.storyFlag.createMany).toHaveBeenCalledWith({
       data: {
         userId: 'owner',
@@ -100,6 +140,16 @@ describe('security center expansion', () => {
     const { service, center } = setup();
     center.level = 2;
     expect(await service.demolish('center', 'owner')).toMatchObject({ goldRefund: 25000 });
+  });
+
+  it('refunds what the park paid for a newly priced security center', async () => {
+    const { service, tx } = setup();
+    tx.transaction.findUnique.mockResolvedValueOnce({ amount: -8000 });
+    expect(await service.demolish('center', 'owner')).toMatchObject({ goldRefund: 4000 });
+    expect(tx.transaction.findUnique).toHaveBeenCalledWith({
+      where: { id: 'building-cost:center:1', userId: 'owner' },
+      select: { amount: true },
+    });
   });
 
   it('preserves the last completed center while a risk species occupies a habitat without a visitor route', async () => {
@@ -124,6 +174,28 @@ describe('security center expansion', () => {
     await expect(service.demolish('center', 'owner')).resolves.toMatchObject({ demolished: true });
     expect(tx.building.delete).toHaveBeenCalledWith({ where: { id: 'center' } });
   });
+});
+
+it('routes the financed part of a demolition refund to the bank without granting wallet gold', async () => {
+  const { service, center, tx } = setup();
+  center.typeId = 'visitor-viewing-platform';
+  center.status = BuildingStatus.CONSTRUCTING;
+  center.completesAt = new Date(AT + 30_000);
+  center.recoveryLoanGold = 1200;
+  const credit = jest.spyOn(recoveryLoanPlan, 'applyRecoveryLoanCredit').mockResolvedValue();
+  try {
+    expect(await service.demolish('center', 'owner')).toEqual({
+      demolished: true,
+      goldRefund: 150,
+    });
+    expect(credit).toHaveBeenCalledWith(tx, 'park', 600);
+    expect(tx.currency.update).toHaveBeenCalledWith({
+      where: { userId: 'owner' },
+      data: { gold: { increment: 150 } },
+    });
+  } finally {
+    credit.mockRestore();
+  }
 });
 
 describe('building orientation', () => {
@@ -172,9 +244,12 @@ describe('building orientation', () => {
     jest.spyOn(operations, 'settleInTransaction').mockResolvedValue({
       visitors: 0,
       gross: 0,
+      rideGold: 0,
+      resortGold: 0,
       maintenance: 0,
-      elapsedHours: 0,
+      offlineHours: 0,
       settledAt: new Date(AT),
+      recoveryOpening: null,
     });
     const service = new BuildingService(prisma, operations, {} as ResourcesService);
     return { service, bed, tx, operations };
@@ -271,9 +346,161 @@ describe('building orientation', () => {
   });
 });
 
+describe('crescent bay resort construction', () => {
+  function fixture() {
+    const park = {
+      ...world(),
+      id: 'park',
+      userId: 'owner',
+      level: 15,
+      harborService: { targetLevel: 3, completesAt: AT + 1 },
+      leaderId: null,
+      miraConstructionQueue: null,
+    };
+    const tx = {
+      park: { findUnique: jest.fn(async () => park) },
+      building: {
+        create: jest.fn(async ({ data }) => {
+          const placed = {
+            ...building('resort', data.typeId, data.positionX, data.positionY),
+            ...data,
+          };
+          park.buildings.push(placed);
+          return placed;
+        }),
+      },
+      currency: {
+        updateMany: jest.fn(async () => ({ count: 1 })),
+        findUniqueOrThrow: jest.fn(async () => ({ gold: 4000 })),
+      },
+      transaction: { create: jest.fn() },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (run) => run(tx)),
+    } as unknown as PrismaService;
+    const operations = new ParkOperationsService(prisma);
+    jest.spyOn(operations, 'settleInTransaction').mockResolvedValue({
+      visitors: 0,
+      gross: 0,
+      rideGold: 0,
+      resortGold: 0,
+      maintenance: 0,
+      offlineHours: 0,
+      settledAt: new Date(AT),
+      recoveryOpening: null,
+    });
+    const resources = { consumeMaterials: jest.fn() };
+    const service = new BuildingService(
+      prisma,
+      operations,
+      resources as unknown as ResourcesService,
+    );
+    return { service, park, tx, resources };
+  }
+
+  beforeEach(() => jest.useFakeTimers().setSystemTime(AT));
+  afterEach(() => jest.useRealTimers());
+
+  it('waits for the harbor to finish before allowing the resort to start', async () => {
+    const { service, tx, resources } = fixture();
+    await expect(service.construct('owner', PARK_RESORT.buildingTypeId, 2, 2)).rejects.toThrow(
+      '선착장 Lv.3 강화를 완료하면',
+    );
+    expect(tx.building.create).not.toHaveBeenCalled();
+    expect(tx.currency.updateMany).not.toHaveBeenCalled();
+    expect(resources.consumeMaterials).not.toHaveBeenCalled();
+  });
+
+  it('uses the owned 4×4 footprint, charges the quote once, and counts a resort under construction', async () => {
+    const { service, park, tx, resources } = fixture();
+    park.harborService.completesAt = AT;
+    await expect(service.construct('owner', PARK_RESORT.buildingTypeId, 18, 18)).rejects.toThrow(
+      '파크 안에서',
+    );
+    await expect(
+      service.construct('owner', PARK_RESORT.buildingTypeId, 2, 2),
+    ).resolves.toMatchObject({
+      status: BuildingStatus.CONSTRUCTING,
+      constructionTime: 600,
+      completesAt: new Date(AT + 600_000),
+      goldSpent: 6000,
+      isMaxLevel: true,
+    });
+    expect(tx.currency.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'owner', gold: { gte: 6000 } },
+      data: { gold: { decrement: 6000 } },
+    });
+    expect(resources.consumeMaterials).toHaveBeenCalledWith(tx, 'park', { wood: 80, stone: 60 });
+    await expect(service.construct('owner', PARK_RESORT.buildingTypeId, 2, 10)).rejects.toThrow(
+      '한 곳만',
+    );
+    expect(tx.building.create).toHaveBeenCalledTimes(1);
+    expect(tx.currency.updateMany).toHaveBeenCalledTimes(1);
+    expect(resources.consumeMaterials).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a resort in place until its outstanding visits are over', async () => {
+    const { service, center, tx } = setup();
+    center.typeId = PARK_RESORT.buildingTypeId;
+    Object.assign(center.park, { resortService: { checkouts: [AT + 60_000] } });
+    await expect(service.demolish(center.id, 'owner')).rejects.toThrow('투숙객이 체크아웃한 뒤');
+    expect(tx.building.delete).not.toHaveBeenCalled();
+  });
+});
+
 describe('exhibit placement preview', () => {
   beforeEach(() => jest.useFakeTimers().setSystemTime(AT));
   afterEach(() => jest.useRealTimers());
+
+  it('requires Lv.20 and completed marine research in both placement and construction', async () => {
+    const park = { ...world(), id: 'park', level: 19, technologyResearch: [] };
+    const tx = {
+      park: {
+        findUniqueOrThrow: jest.fn(async () => park),
+        findUnique: jest.fn(async () => park),
+      },
+      parkTechnologyResearch: { findFirst: jest.fn().mockResolvedValue(null) },
+      currency: { updateMany: jest.fn() },
+    };
+    const prisma = {
+      ...tx,
+      $transaction: jest.fn(async (run) => run(tx)),
+    } as unknown as PrismaService;
+    const operations = new ParkOperationsService(prisma);
+    jest.spyOn(operations, 'settleInTransaction').mockResolvedValue({
+      visitors: 0,
+      gross: 0,
+      rideGold: 0,
+      resortGold: 0,
+      maintenance: 0,
+      offlineHours: 0,
+      settledAt: new Date(AT),
+      recoveryOpening: null,
+    });
+    const service = new BuildingService(prisma, operations, {} as ResourcesService);
+    const preview = () =>
+      service.getExhibitPlacementPreview('owner', MARINE_AQUARIUM_TYPE_ID, { x: 2, y: 2 });
+    const construct = () => service.construct('owner', MARINE_AQUARIUM_TYPE_ID, 2, 2);
+    await expect(preview()).resolves.toMatchObject({
+      explanation: '파크 Lv.20부터 지을 수 있어요.',
+    });
+    await expect(construct()).rejects.toThrow('파크 Lv.20부터 지을 수 있어요.');
+    park.level = 20;
+    await expect(preview()).resolves.toMatchObject({
+      explanation: '해양 생물 사육 Lv.1 연구를 먼저 완료하세요.',
+    });
+    await expect(construct()).rejects.toThrow('해양 생물 사육 Lv.1 연구를 먼저 완료하세요.');
+    expect(tx.parkTechnologyResearch.findFirst).toHaveBeenCalledWith({
+      where: {
+        parkId: 'park',
+        technologyId: 'care-marine',
+        level: { gte: 1 },
+        completesAt: { lte: new Date(AT) },
+      },
+      select: { level: true },
+    });
+    expect(tx.currency.updateMany).not.toHaveBeenCalled();
+  });
 
   it('compares the same new habitat and dinosaur at two locations without applying either', async () => {
     const park = {
@@ -281,6 +508,7 @@ describe('exhibit placement preview', () => {
       id: 'park',
       level: 6,
     };
+    park.buildings.find(({ id }) => id === 'gate')!.level = 3;
     park.buildings.push(building('hybrid', 'habitat-hybrid-zone', 13, 5));
     park.dinosaurs.push(
       { ...dinosaur('hero', 'stegoceratops'), positionX: 13, positionY: 5 },
@@ -337,10 +565,10 @@ describe('exhibit placement preview', () => {
     const park = { ...world(), id: 'park', level: 15 };
     park.buildings.push(building('platform', 'visitor-viewing-platform', 12, 10));
     const design = getExperimentalHybridDesign(
-      getDinosaurById('argentinosaurus')!,
-      getDinosaurById('tyrannosaurus-rex')!,
+      getDinosaurById('iguanodon')!,
+      getDinosaurById('dilophosaurus')!,
       'balanced',
-      Rarity.LEGENDARY,
+      Rarity.EPIC,
       false,
     )!;
     const species = { ...design.species, id: 'experimental-carnivore' };
@@ -373,6 +601,7 @@ describe('exhibit placement preview', () => {
     ).resolves.toMatchObject({
       current: { exhibitCount: 1, occupancyCapacity: 24 },
       proposed: { exhibitCount: 2, occupancyCapacity: 44 },
+      welfare: { status: 'allowed' },
     });
   });
 });

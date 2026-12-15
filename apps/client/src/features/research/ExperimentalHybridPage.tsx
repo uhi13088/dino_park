@@ -1,5 +1,6 @@
+import { useUpgradeResearchMaterial } from '@/api/queries/resources';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   EXPERIMENTAL_HYBRID_ACCESS,
   experimentalHybridStatOutcomes,
@@ -7,12 +8,15 @@ import {
   getExperimentalHybridDesign,
 } from '@dino-park/game-data';
 import {
+  REPEAT_SYNTHESIS_FOCI,
   CODEX_RARITY_LABELS,
   DINOSAUR_COMPETITIVE_STAT_LABELS,
   EXPERIMENTAL_HYBRID_LISTING_MAX_GOLD,
   EXPERIMENTAL_HYBRID_LISTING_MIN_GOLD,
   formatDuration,
   MATERIAL_QUALITY_LABELS,
+  MaterialQuality,
+  RESEARCH_MATERIAL_UPGRADE,
   Rarity,
   RESEARCH_MATERIAL_LABELS,
   type DinosaurCompetitiveStats,
@@ -37,6 +41,12 @@ import { hybridArtworkUrl } from '@/game/parkArtwork';
 import { useAuthStore, useGameStore, useUIStore } from '@/stores';
 import { createRequestId } from '@/utils/requestId';
 import { formatFacilityCountdown } from '@/utils/facilityCountdown';
+import {
+  growthOriginParams,
+  parkGrowthHref,
+  parseParkGrowthStage,
+} from '@/utils/parkGrowthNavigation';
+import { HybridSurvey, HabitatAdvice, ParentCare, ViewingGoal } from './HybridSurvey';
 import './ExperimentalHybridPage.css';
 
 const labPath = '/research/hybrids';
@@ -163,14 +173,81 @@ function RecipeDisclosure({
   );
 }
 
+import { useResources } from '@/api/queries/resources';
+function Shortfall({ quote, refresh }: { quote: ExperimentalHybridQuote; refresh: () => void }) {
+  const upgrade = useUpgradeResearchMaterial();
+  const stock = useResources().data;
+  const last = useRef<{ key: string; id: string }>();
+  return (
+    <>
+      {quote.ingredients.map((i) => {
+        const quantity = i.amount - i.available;
+        if (quantity <= 0 || i.quality <= MaterialQuality.LOW) return null;
+        const fromQuality =
+          i.quality === MaterialQuality.HIGH ? MaterialQuality.MIDDLE : MaterialQuality.LOW;
+        const price = RESEARCH_MATERIAL_UPGRADE.gold[fromQuality] * quantity;
+        const key = [i.material, fromQuality, quantity].join('-');
+        return (
+          <button
+            key={key}
+            type="button"
+            className="hybrid-lab__secondary"
+            disabled={
+              upgrade.isPending ||
+              !stock ||
+              stock.gold < price ||
+              (stock.researchMaterials?.find(
+                (m) => m.quality === fromQuality && m.material === i.material,
+              )?.amount ?? 0) <
+                quantity * RESEARCH_MATERIAL_UPGRADE.ratio
+            }
+            onClick={() => {
+              if (last.current?.key !== key) last.current = { key, id: createRequestId() };
+              upgrade.mutate(
+                { material: i.material, fromQuality, quantity, requestId: last.current.id },
+                {
+                  onSuccess: () => {
+                    last.current = undefined;
+                    refresh();
+                  },
+                },
+              );
+            }}
+          >
+            {RESEARCH_MATERIAL_LABELS[i.material]} {MATERIAL_QUALITY_LABELS[fromQuality]}{' '}
+            {quantity * RESEARCH_MATERIAL_UPGRADE.ratio}개 → {MATERIAL_QUALITY_LABELS[i.quality]}{' '}
+            {quantity}개 승급 · {price.toLocaleString('ko-KR')}골드
+            {stock && (
+              <>
+                {' '}
+                · 하위 재료{' '}
+                {stock.researchMaterials?.find(
+                  (m) => m.quality === fromQuality && m.material === i.material,
+                )?.amount ?? 0}
+                개 보유 · 합성 포함 {price + quote.gold}골드
+                {stock.gold < price + quote.gold ? ' (합성비 부족)' : ''}
+              </>
+            )}
+          </button>
+        );
+      })}
+      {upgrade.error && <p role="alert">{upgrade.error.message}</p>}
+    </>
+  );
+}
+
 function Quote({
+  active,
   quote,
   error,
   loading,
   busy,
   onStart,
   onRetry,
+  refresh,
 }: {
+  refresh: () => void;
+  active: boolean;
   quote?: ExperimentalHybridQuote;
   error: Error | null;
   loading: boolean;
@@ -184,7 +261,7 @@ function Quote({
     <section className="hybrid-lab__quote" aria-labelledby="experiment-quote">
       <div className="hybrid-lab__quote-heading">
         <h2 id="experiment-quote">합성 견적</h2>
-        {quote?.design && !error && (
+        {quote?.design && !error && !active && (
           <button
             className="hybrid-lab__action"
             type="button"
@@ -225,8 +302,16 @@ function Quote({
                 {quote.registered ? '조합 재현' : '새 조합 실험'} · {number.format(quote.gold)}골드
                 · {formatDuration(quote.durationSeconds * 1000)}
               </p>
+              {quote.alreadyDeveloped !== undefined && (
+                <p className="hybrid-lab__muted">
+                  {quote.alreadyDeveloped
+                    ? '이미 얻은 계통이에요. 새 개발 성과를 내려면 원종이나 성향, 등급을 바꿔 보세요.'
+                    : 'Lv.20~49 · 배양이 끝난 레벨에서 이 계통을 처음 받아야 개발 성과가 돼요. 외형 생성 중에도 다음 레벨로 이월되지 않아요.'}
+                </p>
+              )}
             </>
           )}
+          {quote.habitats && <HabitatAdvice options={quote.habitats} quote={quote} />}
           {quote.ingredients.length > 0 && (
             <dl className="hybrid-lab__ingredients">
               {quote.ingredients.map((item) => (
@@ -239,7 +324,9 @@ function Quote({
                     {item.amount}개 필요 · {item.available}개 보유
                   </dd>
                   <dd className="hybrid-lab__consumption">
-                    실패 시 {item.amount - item.failureRefund}개 소모
+                    {item.available < item.amount
+                      ? `${item.amount - item.available}개 부족`
+                      : `실패 시 ${item.amount - item.failureRefund}개 소모`}
                     {item.allocations.some(({ quality }) => quality !== item.quality) &&
                       ` · ${item.allocations.map(({ quality, amount }) => `${MATERIAL_QUALITY_LABELS[quality]} ${amount}개`).join(' + ')} 사용`}
                   </dd>
@@ -287,10 +374,18 @@ function Quote({
           )}
           {missingMaterials && (
             <div className="hybrid-lab__actions">
-              <Link className="hybrid-lab__secondary" to="/exploration">
+              <Link className="hybrid-lab__secondary" to="/exploration?resume=experiment">
                 재료를 모으러 탐험으로
               </Link>
-              <Link className="hybrid-lab__secondary" to="/park?panel=resources&tab=quality">
+              {!active &&
+                !loading &&
+                quote.ingredients.some((i) => i.quality > 1 && i.available < i.amount) && (
+                  <Shortfall quote={quote} refresh={refresh} />
+                )}
+              <Link
+                className="hybrid-lab__secondary"
+                to="/park?panel=resources&tab=quality&resume=experiment"
+              >
                 재료 등급 올리기
               </Link>
             </div>
@@ -303,13 +398,19 @@ function Quote({
 
 function ExperimentJob({
   job,
+  notesHref,
   serverTime,
   updatedAt,
   busy,
   onClaim,
   onPlace,
+  state,
+  onReview,
 }: {
+  state: ExperimentalHybridState;
+  onReview: () => void;
   job: ExperimentalHybridJobState;
+  notesHref: string;
   serverTime: string;
   updatedAt: number;
   busy: boolean;
@@ -340,6 +441,21 @@ function ExperimentJob({
               {statLabels.map(([key, label]) => `${label} ${stats[key]}`).join(' · ')}
             </p>
           )}
+          {state.parkLevel === 50 && (
+            <div className="hybrid-lab__stats">
+              {state.firstViewing && <p>첫 유료 관람 {state.firstViewing.visitors}/30명</p>}
+              {state.firstViewing && !state.firstViewing.placed && (
+                <HabitatAdvice options={state.firstViewing.habitats} />
+              )}
+              <Link className="hybrid-lab__secondary" to="/park?panel=growth">
+                재건 목표에서 공개 기록 보기
+              </Link>
+            </div>
+          )}
+          {state.firstViewing &&
+            state.parkLevel &&
+            state.parkLevel >= 20 &&
+            state.parkLevel < 50 && <ViewingGoal state={state} />}
           <div className="hybrid-lab__actions">
             <Link
               className="hybrid-lab__secondary"
@@ -347,12 +463,12 @@ function ExperimentJob({
             >
               도감 보기
             </Link>
-            <Link className="hybrid-lab__secondary" to={`${labPath}?tab=notes`}>
+            <Link className="hybrid-lab__secondary" to={notesHref}>
               연구 노트
             </Link>
           </div>
         </div>
-        {dinosaurId && (
+        {dinosaurId && !state.firstViewing?.placed && (
           <button
             className="hybrid-lab__action"
             type="button"
@@ -376,8 +492,16 @@ function ExperimentJob({
           <p className="hybrid-lab__muted">
             {job.refunds.length
               ? `돌려받은 재료 · ${job.refunds.map(({ quality, material, amount }) => `${MATERIAL_QUALITY_LABELS[quality]} ${RESEARCH_MATERIAL_LABELS[material]} ${amount}개`).join(' · ')}`
-              : '실험 기록에서 다음 시도를 시작할 수 있어요.'}
+              : '원종과 보유 재료를 확인한 뒤 다시 시도할 수 있어요.'}
           </p>
+          <button
+            type="button"
+            className="hybrid-lab__secondary"
+            disabled={busy}
+            onClick={onReview}
+          >
+            이 조합의 부족분 확인
+          </button>
         </div>
       </section>
     );
@@ -575,7 +699,12 @@ function Listing({
       <div>
         <LineageInfo lineage={item.lineage} />
         <p className="hybrid-lab__muted">
-          {item.seller} · {number.format(item.price)}골드
+          {item.seller} · {number.format(item.price)}골드 ·{' '}
+          {item.registered
+            ? '등록한 자료'
+            : gold >= item.price
+              ? '구매 후 ' + number.format(gold - item.price) + '골드'
+              : '잔액 부족'}
         </p>
       </div>
       {item.mine ? (
@@ -666,16 +795,52 @@ export default function ExperimentalHybridPage() {
   const authenticated = useAuthStore((state) => state.isAuthenticated);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const origin =
+    params.get('from') === 'growth' ? parseParkGrowthStage(params.get('stage')) : undefined;
+  const returnParams = origin ? growthOriginParams(origin) : new URLSearchParams();
+  function tabHref(id: string) {
+    const search = new URLSearchParams(returnParams);
+    if (id !== 'experiment') search.set('tab', id);
+    return search.size ? `${labPath}?${search}` : labPath;
+  }
   const requestedTab = params.get('tab');
   const tab: Tab =
     requestedTab === 'notes' || requestedTab === 'market' ? requestedTab : 'experiment';
   const query = useExperimentalHybridState();
   const action = useExperimentalHybridAction();
   const state = query.data;
-  const [parentIds, setParentIds] = useState<[string, string]>(['', '']);
-  const [focus, setFocus] = useState<RepeatSynthesisFocus>('balanced');
-  const [tier, setTier] = useState<ExperimentalHybridTier>(Rarity.EPIC);
+  const draftKey = 'hybrid:resume:' + useAuthStore((s) => s.user?.id);
+  const investmentKey = useLocation().state?.investmentKey;
+  const [draft] = useState<ExperimentalHybridSelection | undefined>(() => {
+    if (typeof investmentKey === 'string') {
+      const [kind, one, two, rawFocus, tier] = investmentKey.split(':');
+      const focus = REPEAT_SYNTHESIS_FOCI.find((v) => v === rawFocus);
+      if (
+        kind === 'hybrid' &&
+        one &&
+        two &&
+        focus &&
+        (tier === Rarity.EPIC || tier === Rarity.LEGENDARY)
+      )
+        return { parentIds: [one, two], focus, tier };
+      return;
+    }
+    try {
+      return params.get('resume') === 'experiment'
+        ? JSON.parse(sessionStorage.getItem(draftKey) ?? 'null')
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [parentIds, setParentIds] = useState<[string, string]>(draft?.parentIds ?? ['', '']);
+  const [focus, setFocus] = useState<RepeatSynthesisFocus>(draft?.focus ?? 'balanced');
+  const [tier, setTier] = useState<ExperimentalHybridTier>(draft?.tier ?? Rarity.EPIC);
   const [stabilizer, setStabilizer] = useState(false);
+  useEffect(() => {
+    if (parentIds.every(Boolean))
+      sessionStorage.setItem(draftKey, JSON.stringify({ parentIds, tier, focus }));
+  }, [parentIds, tier, focus, draftKey]);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
   const pending = useRef<{ signature: string; id: string }>();
   const startPlacement = useGameStore((state) => state.startPlacement);
@@ -686,10 +851,36 @@ export default function ExperimentalHybridPage() {
   const active =
     job?.status === 'incubating' || job?.status === 'generating' || job?.status === 'ready';
   const selection: ExperimentalHybridSelection | null =
-    state?.unlocked && tab === 'experiment' && !active && parentIds.every(Boolean)
+    state?.unlocked && tab === 'experiment' && parentIds.every(Boolean)
       ? { parentIds, focus, tier, stabilizer }
       : null;
   const quote = useExperimentalHybridQuote(selection);
+  useEffect(() => {
+    const result = quote.data;
+    if (!result?.design || !result.gold) return;
+    const target = result.selection;
+    sessionStorage.setItem(
+      draftKey.replace('resume', 'budget'),
+      JSON.stringify({
+        title: '최근 합성 · ' + result.design.species.nameKo,
+        gold: result.gold,
+        key: ['hybrid', ...target.parentIds, target.focus, target.tier].join(':'),
+      }),
+    );
+  }, [quote.data, draftKey]);
+  const [preparing, setPreparing] = useState(false);
+  function loadCombination(s: ExperimentalHybridSelection) {
+    setTier(s.tier);
+    setParentIds(s.parentIds);
+    setFocus(s.focus);
+    setStabilizer(!!s.stabilizer);
+    setPreparing(true);
+  }
+  function prepareNext() {
+    if (!state || !job) return;
+    if (!selection) useDocument(job.design);
+    setPreparing(true);
+  }
 
   if (!authenticated) return <Navigate to="/" replace />;
   function run(request: ExperimentalHybridAction, onSuccess?: () => void) {
@@ -714,6 +905,7 @@ export default function ExperimentalHybridPage() {
       pending.current = { signature, id: createRequestId() };
     run({ kind: 'start', request: { ...selection, requestId: pending.current.id } }, () => {
       pending.current = undefined;
+      setPreparing(false);
     });
   }
   function useDocument(lineage: ExperimentalHybridIdentity) {
@@ -731,7 +923,7 @@ export default function ExperimentalHybridPage() {
     if (parents.some((id) => !id))
       setFeedback({ message: '재현에 필요한 원종을 파크에 보유해야 해요.' });
     else setFeedback(undefined);
-    setParams({});
+    setParams(returnParams);
   }
   function place(id: string, speciesId: string) {
     closeModal();
@@ -742,7 +934,11 @@ export default function ExperimentalHybridPage() {
   return (
     <div className="hybrid-lab">
       <header className="hybrid-lab__header">
-        <Link to="/research">← DNA 연구소</Link>
+        {origin ? (
+          <Link to={parkGrowthHref(origin)}>← 성장 목표</Link>
+        ) : (
+          <Link to="/research">← DNA 연구소</Link>
+        )}
         <h1>{tabs[tab]}</h1>
         {state && <span className="hybrid-lab__balance">{number.format(state.gold)}골드</span>}
       </header>
@@ -750,7 +946,7 @@ export default function ExperimentalHybridPage() {
         {Object.entries(tabs).map(([id, label]) => (
           <Link
             key={id}
-            to={id === 'experiment' ? labPath : `${labPath}?tab=${id}`}
+            to={tabHref(id)}
             aria-current={tab === id ? 'page' : undefined}
             onClick={() => setFeedback(undefined)}
           >
@@ -801,7 +997,7 @@ export default function ExperimentalHybridPage() {
               >
                 DNA 연구소 시설
               </Link>
-              <Link className="hybrid-lab__secondary" to="/park?panel=growth">
+              <Link className="hybrid-lab__secondary" to={parkGrowthHref(origin)}>
                 파크 성장 목표
               </Link>
             </div>
@@ -818,6 +1014,9 @@ export default function ExperimentalHybridPage() {
             {job && (
               <ExperimentJob
                 job={job}
+                state={state}
+                onReview={() => useDocument(job.design)}
+                notesHref={tabHref('notes')}
                 serverTime={state.serverTime}
                 updatedAt={query.dataUpdatedAt}
                 busy={action.isPending}
@@ -825,10 +1024,15 @@ export default function ExperimentalHybridPage() {
                 onPlace={place}
               />
             )}
-            {!active && (
+            {active && job.status === 'incubating' && !preparing && (
+              <button type="button" className="hybrid-lab__secondary" onClick={prepareNext}>
+                다음 실험 준비
+              </button>
+            )}
+            {(!active || preparing) && (
               <div className="hybrid-lab__split">
                 <section>
-                  <h2>원종과 성향 선택</h2>
+                  <h2>{active ? '다음 실험의 원종과 성향' : '원종과 성향 선택'}</h2>
                   <fieldset disabled={action.isPending || !hasParents}>
                     <ParentSelect
                       label="첫 번째 원종"
@@ -885,14 +1089,39 @@ export default function ExperimentalHybridPage() {
                   )}
                 </section>
                 <Quote
+                  active={!!active}
                   quote={quote.data}
                   error={quote.error}
                   loading={!!selection && quote.isFetching}
                   busy={action.isPending}
                   onStart={start}
                   onRetry={() => void quote.refetch()}
+                  refresh={() => {
+                    void query.refetch();
+                    void quote.refetch();
+                  }}
                 />
               </div>
+            )}
+            {state.parkLevel !== undefined && (
+              <>
+                {quote.data && (!active || preparing) && (
+                  <ParentCare
+                    state={state}
+                    quote={quote.data}
+                    refresh={() => {
+                      void query.refetch();
+                      void quote.refetch();
+                    }}
+                  />
+                )}
+                <HybridSurvey
+                  state={state}
+                  quote={active && !preparing ? undefined : quote.data}
+                  active={!!active}
+                  onUse={loadCombination}
+                />
+              </>
             )}
           </>
         )}

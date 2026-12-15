@@ -5,7 +5,7 @@ interface CurrencyPanelProps {
 }
 
 export default function CurrencyPanel({ compact = false }: CurrencyPanelProps) {
-  const { gold, diamond, dna, hourlyRevenue } = useEconomyStore();
+  const { gold, diamond, hourlyRevenue } = useEconomyStore();
 
   if (compact) {
     return (
@@ -21,7 +21,6 @@ export default function CurrencyPanel({ compact = false }: CurrencyPanelProps) {
       <div className="grid grid-cols-2 gap-4">
         <CurrencyCard icon="🪙" name="골드" amount={gold} color="bg-yellow-50 text-yellow-600" />
         <CurrencyCard icon="💎" name="다이아" amount={diamond} color="bg-blue-50 text-blue-600" />
-        <CurrencyCard icon="🧬" name="DNA" amount={dna} color="bg-purple-50 text-purple-600" />
       </div>
 
       {/* 시간당 수익 */}

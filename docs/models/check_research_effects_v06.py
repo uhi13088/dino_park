@@ -338,7 +338,7 @@ def validate_arithmetic(catalog):
         counts["final_building_stacks"] += 1
     assert model.construction_seconds("grassland", 2, 5, 1) == 120
     recipes = {r["id"]: r for r in catalog["recipes"]}
-    assert set(recipes) == PUBLIC_RECIPES
+    assert set(recipes) == PUBLIC_RECIPES | {"ankylodocus","carnoraptor"}
     first = recipes["stegoceratops"]
     assert first["parentSpeciesIds"] == ["stegosaurus", "triceratops"]
     assert first["firstSynthesisRule"] == {"successRate": 1, "guaranteedAttempt": 1}
@@ -408,13 +408,9 @@ def validate_cost_linkage():
             actual = cost.actual_cost(node_id, rank, lab, budget, protocol)
             assert 0 < actual["gold"] <= row["gold"] and 0 < actual["seconds"] <= row["seconds"]
             assert actual["seconds"] >= row["min_seconds"]
-            if 15 <= required < 20:
-                assert actual["seconds"] >= 7 * 86400
-            elif 20 <= required < 25:
-                assert actual["seconds"] >= 14 * 86400
-            elif required == 25:
-                minimum = (14 if row["role"] == "legacy" else int(cost.ROLES[row["role"]]["ultra_min_days"]))
-                assert minimum in {14, 21, 28} and actual["seconds"] >= minimum * 86400
+            if required >= 5:
+                assert actual["seconds"] >= row["seconds"]/2
+                assert row["min_seconds"]*2 == row["seconds"]
             snapshots += 1
         assert possible, (node_id, rank, "no permitted completed-discount snapshot")
     assert cost.actual_cost("ops-entry", 1, 1)["seconds"] == 60

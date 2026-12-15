@@ -1,9 +1,42 @@
-import type { ParkGrowthGoalId, ParkMidgameGrowthDefinition } from '@dino-park/shared';
+import {
+  getParkLevelExperience,
+  type ParkGrowthGoalId,
+  type ParkGuideMission,
+  type ParkMidgameGrowthDefinition,
+} from '@dino-park/shared';
 import generatedGrowth from './park-growth.generated.json';
+import guideMissions from './park-guide-missions.json';
 import { getTechnology, TECHNOLOGY_RESEARCH_POLICY } from './progression';
 
-export const PARK_MIDGAME_GROWTH: readonly ParkMidgameGrowthDefinition[] =
-  generatedGrowth as ParkMidgameGrowthDefinition[];
+export const PARK_GUIDE_MISSIONS: readonly ParkGuideMission[] = guideMissions as ParkGuideMission[];
+
+export const PARK_MIDGAME_GROWTH: readonly ParkMidgameGrowthDefinition[] = (
+  generatedGrowth as ParkMidgameGrowthDefinition[]
+).map((definition) => {
+  const requiredChoices = 2;
+  const totalXp = getParkLevelExperience(definition.stage);
+  const choiceXp = Math.floor(totalXp / requiredChoices);
+  return {
+    ...definition,
+    requiredChoices,
+    goals: definition.goals.map((goal) => ({
+      ...goal,
+      rewardXp: choiceXp,
+    })),
+  };
+});
+
+export const PARK_GROWTH_CONNECTED_EXHIBIT_TARGETS = [
+  ...new Set(
+    PARK_MIDGAME_GROWTH.flatMap(({ goals }) =>
+      goals.flatMap(({ alternatives }) =>
+        alternatives.flatMap((condition) =>
+          condition.kind === 'connected-exhibits' ? [condition.amount] : [],
+        ),
+      ),
+    ),
+  ),
+];
 
 export function getParkMidgameGrowth(stage: number): ParkMidgameGrowthDefinition | undefined {
   return PARK_MIDGAME_GROWTH.find((definition) => definition.stage === stage);

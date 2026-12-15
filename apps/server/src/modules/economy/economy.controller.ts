@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import { PARK_ADMISSION } from '@dino-park/shared';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { EconomyService } from './economy.service';
@@ -46,12 +47,13 @@ export class EconomyController {
     schema: {
       example: {
         offlineHours: 4.5,
-        baseRevenue: 1500,
-        offlineRate: 0.5,
-        totalRevenue: 3375,
+        baseRevenue: 0,
+        offlineRate: PARK_ADMISSION.offlineTicketPrice / PARK_ADMISSION.ticketPrice,
+        totalRevenue: 1120,
         collected: true,
-        dinosaurCount: 8,
-        buildingBonus: 20,
+        grossAdmissionGold: 1200,
+        grossRideGold: 0,
+        maintenanceGold: 80,
       },
     },
   })

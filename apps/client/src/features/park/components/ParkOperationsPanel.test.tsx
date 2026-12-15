@@ -5,7 +5,7 @@ import type {
   ParkOperationsResponse,
   FirstExpeditionStateResponse,
 } from '@dino-park/shared';
-import { BuildingStatus } from '@dino-park/shared';
+import { BuildingStatus, PARK_ADMISSION } from '@dino-park/shared';
 import ParkOperationsPanel from './ParkOperationsPanel';
 import ParkExhibitManagement from './ParkExhibitManagement';
 
@@ -79,6 +79,113 @@ const admission: NonNullable<ParkOperationsResponse['admission']> = {
   },
 };
 afterEach(() => vi.useRealTimers());
+
+describe('park recovery opening', () => {
+  it('offers free recovery from a blocked park and prevents duplicate clicks while saving', () => {
+    const onStartRecovery = vi.fn();
+    const recoveryProps = {
+      ...props({ canOpen: false, gold: 0, openingRequirements: ['전시할 공룡이 없어요.'] }),
+      dinosaurs: [],
+      recovery: { status: 'available' as const, canResume: false },
+      onStartRecovery,
+    };
+    const { rerender } = render(<ParkOperationsPanel {...recoveryProps} />);
+    const recovery = within(screen.getByRole('region', { name: '복구 개장' }));
+    expect(recovery.getByText(/구호 파라로 무료 관람.*은행에서 결제/)).toBeVisible();
+    fireEvent.click(recovery.getByRole('button', { name: '구호 파라 받기' }));
+    expect(onStartRecovery).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: '파크 개장' })).not.toBeInTheDocument();
+
+    rerender(<ParkOperationsPanel {...recoveryProps} recoveryBusy />);
+    expect(recovery.getByRole('button', { name: '구호 파라 받기' })).toBeDisabled();
+  });
+
+  it('keeps admission counts visible and only resumes from an eligible normal exhibit', () => {
+    const onResumeNormal = vi.fn();
+    const onRecoveryAction = vi.fn();
+    const recoveryProps = {
+      ...props({ isOpen: true, totalVisitors: 21, totalAdmissionGold: 63 }),
+      recovery: {
+        status: 'active' as const,
+        canResume: false,
+        resumeReason: '일반 전시를 준비해주세요.',
+        action: 'exploration' as const,
+      },
+      onResumeNormal,
+      onRecoveryAction,
+    };
+    const { rerender } = render(<ParkOperationsPanel {...recoveryProps} />);
+    const recovery = within(screen.getByRole('region', { name: '복구 개장' }));
+    expect(screen.getByText('복구 개장 중')).toBeVisible();
+    expect(screen.getByText('무료 관람')).toBeVisible();
+    expect(screen.getByText('21명')).toBeVisible();
+    expect(screen.getByText('63골드')).toBeVisible();
+    expect(recovery.getByRole('button', { name: '일반 운영 재개' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '파크 휴장' })).not.toBeInTheDocument();
+    fireEvent.click(recovery.getByRole('button', { name: '탐험 기지' }));
+    expect(onRecoveryAction).toHaveBeenCalledWith('exploration');
+
+    rerender(
+      <ParkOperationsPanel
+        {...recoveryProps}
+        recovery={{ ...recoveryProps.recovery, canResume: true }}
+      />,
+    );
+    fireEvent.click(recovery.getByRole('button', { name: '일반 운영 재개' }));
+    expect(onResumeNormal).toHaveBeenCalledOnce();
+  });
+
+  it('lets a funded starter with zero gold place the first viewing platform', () => {
+    const recoveryProps = props({
+      isOpen: true,
+      gold: 0,
+      firstVisitorsGoal: { current: 10, target: 10, rewarded: true },
+    });
+    render(
+      <ParkOperationsPanel
+        {...recoveryProps}
+        recovery={{
+          status: 'active',
+          canResume: false,
+          loan: {
+            principal: 0,
+            repaymentPercent: 20,
+            actions: [
+              {
+                kind: 'building',
+                id: PARK_ADMISSION.platformTypeId,
+                gold: 1500,
+                coveredGold: 1500,
+              },
+            ],
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText(/은행 결제 1,500골드/)).toBeVisible();
+    const build = screen.getByRole('button', { name: '관람대 짓기' });
+    expect(build).toBeEnabled();
+    fireEvent.click(build);
+    expect(recoveryProps.onBuildPlatform).toHaveBeenCalledOnce();
+  });
+
+  it('still shows outstanding principal and the repayment rule during normal operation', () => {
+    render(
+      <ParkOperationsPanel
+        {...props({ isOpen: true })}
+        recovery={{
+          status: 'unavailable',
+          canResume: false,
+          loan: { principal: 1600, repaymentPercent: 20, actions: [] },
+        }}
+      />,
+    );
+    const loan = within(screen.getByRole('region', { name: '복구 대출' }));
+    expect(loan.getByText('복구 대출 잔액 1,600골드')).toBeVisible();
+    expect(loan.getByText(/순수익의 20%로 자동 상환/)).toBeVisible();
+    expect(screen.queryByText('무료 관람')).not.toBeInTheDocument();
+  });
+});
 
 describe('first park operation goals', () => {
   it('routes an unplaced starter to placement and prevents opening before readiness', () => {
@@ -441,7 +548,9 @@ describe('operating the park after the first hybrid exhibit', () => {
     );
     expect(screen.getByRole('status')).toHaveTextContent('금고가 찼어요 · 한도 25,000골드');
     expect(screen.getByRole('status')).toHaveTextContent('유료 입장이 멈췄어요.');
-    expect(screen.getByRole('status')).toHaveTextContent('자동으로 재개돼요.');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '골드를 쓰거나 금고를 강화하면 다시 손님을 받아요.',
+    );
     fireEvent.click(
       within(screen.getByRole('status')).getByRole('button', { name: '기본 자원 구매' }),
     );
@@ -470,6 +579,7 @@ describe('operating the park after the first hybrid exhibit', () => {
 
   it('explains an unopened park and leaves the opening requirements accessible', () => {
     const onMoveEntrance = vi.fn();
+    const onEditRoads = vi.fn();
     render(
       <ParkOperationsPanel
         {...props({
@@ -492,6 +602,7 @@ describe('operating the park after the first hybrid exhibit', () => {
         })}
         firstHybridExhibited
         onMoveEntrance={onMoveEntrance}
+        onEditRoads={onEditRoads}
         onManageDemand={vi.fn()}
         onManageEntrance={vi.fn()}
       />,
@@ -506,10 +617,11 @@ describe('operating the park after the first hybrid exhibit', () => {
     expect(screen.queryByRole('button', { name: '전시·돌봄 보기' })).not.toBeInTheDocument();
     fireEvent.click(
       within(screen.getByRole('region', { name: '입장 진단' })).getByRole('button', {
-        name: '입구 옮기기 · 무료',
+        name: '도로 편집',
       }),
     );
-    expect(onMoveEntrance).toHaveBeenCalledOnce();
+    expect(onEditRoads).toHaveBeenCalledOnce();
+    expect(onMoveEntrance).not.toHaveBeenCalled();
   });
 
   it('explains weak demand and sends care to a hungry dinosaur in the exhibit', () => {
@@ -563,10 +675,13 @@ describe('operating the park after the first hybrid exhibit', () => {
     expect(onShowGrowth).toHaveBeenCalledOnce();
   });
 
-  it('shows simultaneous occupancy and the departure rule separately from throughput', () => {
+  it('shows simultaneous occupancy separately from online and offline admission rates', () => {
     const callbacks = props({
       isOpen: true,
+      parkLevel: 10,
+      ticketPrice: 3,
       visitorsPerMinute: 22,
+      offlineVisitorsPerMinute: 8,
       viewingPlatform: activePlatform,
       admission: { ...admission, bottlenecks: ['exhibit'] },
       occupancy: { current: 44, capacity: 44, visitSeconds: 120 },
@@ -575,6 +690,8 @@ describe('operating the park after the first hybrid exhibit', () => {
     const diagnosis = screen.getByRole('region', { name: '입장 진단' });
     expect(diagnosis).toHaveTextContent('파크 안 44 / 44명');
     expect(diagnosis).toHaveTextContent('예상 입장 22명/분');
+    expect(diagnosis).toHaveTextContent('비접속 예상 8명/분');
+    expect(screen.getByText('접속 3 · 비접속 1골드')).toBeInTheDocument();
     expect(diagnosis).toHaveTextContent('관람 2분');
     expect(diagnosis).toHaveTextContent('관람을 마친 손님이 나가면 다음 손님을 받아요.');
 
@@ -615,6 +732,32 @@ describe('operating the park after the first hybrid exhibit', () => {
     expect(onManageEntrance).toHaveBeenCalledOnce();
     expect(screen.getByText(/관람대는 현재 최고 단계인 Lv.5/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '관람대 강화 보기' })).not.toBeInTheDocument();
+  });
+
+  it('shows the main gate before the first hybrid exhibition and opens its detail', () => {
+    const onManageEntrance = vi.fn();
+    render(
+      <ParkOperationsPanel
+        {...props({
+          isOpen: true,
+          parkLevel: 3,
+          visitorsPerMinute: 16,
+          entrance: {
+            ...operations.entrance!,
+            level: 1,
+            visitorsPerMinute: 16,
+            connected: true,
+          },
+          admission: { ...admission, gatePerMinute: 16, bottlenecks: ['entrance'] },
+        })}
+        onManageEntrance={onManageEntrance}
+      />,
+    );
+    const diagnosis = within(screen.getByRole('region', { name: '입장 진단' }));
+    expect(diagnosis.getByText('정문 Lv.1')).toBeInTheDocument();
+    expect(diagnosis.getByText('정문을 강화하면 입구 처리량이 늘어요.')).toBeInTheDocument();
+    fireEvent.click(diagnosis.getByRole('button', { name: '입구 관리 보기' }));
+    expect(onManageEntrance).toHaveBeenCalledOnce();
   });
 });
 
@@ -673,5 +816,86 @@ describe('exhibit management', () => {
     expect(screen.getByRole('button', { name: '숲 서식지 건설 위치 선택' })).toBeDisabled();
     expect(onShowDinosaurs).toHaveBeenCalledOnce();
     expect(onBuild).toHaveBeenCalledWith('habitat-grassland');
+  });
+});
+
+describe('금고 한도에 도달한 파크의 선택 투자', () => {
+  const investment = {
+    kind: 'facility' as const,
+    id: 'research-dna-lab',
+    title: '연구소 Lv.6 강화',
+    reason: '관람 동선 연구에 먼저 필요해요.',
+    cost: 18000,
+    remaining: 25750,
+    protected: false,
+  };
+  const full = () => ({
+    ...props({
+      parkLevel: 42,
+      isOpen: true,
+      gold: 43750,
+      goldVault: { capacity: 43750, admissionPaused: true },
+      admission,
+    }),
+    firstHybridExhibited: true,
+    onInvestment: vi.fn(),
+    platformBudget: 43750,
+    onViewPlatformUpgrade: vi.fn(),
+    investment,
+  });
+  it('shows one optional estimate and navigates only when clicked', () => {
+    const p = full();
+    render(<ParkOperationsPanel {...p} />);
+    expect(screen.getByText('25,750골드')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '투자 안내 접기' }));
+    expect(screen.queryByText('25,750골드')).toBeNull();
+    expect(p.onInvestment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '투자 안내' }));
+    fireEvent.click(screen.getByRole('button', { name: investment.title + ' 보기' }));
+    expect(p.onInvestment).toHaveBeenCalledWith(investment);
+  });
+  it('prefers measurable congestion relief, preserves selected goals and skips zero benefit', () => {
+    const p = full();
+    const platformQuote = {
+      buildingId: 'platform',
+      targetLevel: 3,
+      available: true,
+      cost: { gold: 5400 },
+    };
+    const { rerender } = render(<ParkOperationsPanel {...p} platformQuote={platformQuote} />);
+    fireEvent.click(screen.getByRole('button', { name: '관람대 Lv.3 강화 보기' }));
+    expect(p.onViewPlatformUpgrade).toHaveBeenCalledOnce();
+    rerender(<ParkOperationsPanel {...p} investment={undefined} platformQuote={platformQuote} />);
+    expect(screen.getByText('관람대 Lv.3 강화 보기')).toBeInTheDocument();
+    rerender(
+      <ParkOperationsPanel
+        {...p}
+        investment={undefined}
+        platformQuote={platformQuote}
+        platformBudget={5300}
+      />,
+    );
+    expect(screen.queryByText('관람대 Lv.3 강화 보기')).toBeNull();
+    rerender(
+      <ParkOperationsPanel
+        {...p}
+        investment={{ ...investment, protected: true }}
+        platformQuote={platformQuote}
+      />,
+    );
+    expect(screen.getByText(investment.title + ' 보기')).toBeInTheDocument();
+    const impact = admission.platformImpact!;
+    rerender(
+      <ParkOperationsPanel
+        {...p}
+        operations={{
+          ...p.operations,
+          admission: { ...admission, platformImpact: { ...impact, before: impact.after } },
+        }}
+        platformQuote={platformQuote}
+      />,
+    );
+    expect(screen.getByText(investment.title + ' 보기')).toBeInTheDocument();
+    expect(p.onInvestment).not.toHaveBeenCalled();
   });
 });

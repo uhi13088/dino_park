@@ -9,10 +9,12 @@
 - `docs/current/buildings.md`·`balance.md`: 사파리 우리 편집, 새 육식 우리의 면적, 차량 출입문과 지프길, 우리 구매 비용과 다시 쓸 수 있는 면적을 설명한다.
 - `docs/current/dna-and-collection.md`: 지정 레시피, 부모별 실험 합성 견적, 새 계통과 연구자료의 재현 규칙. 야시장 연구자료 거래는 `production-direction.md`, 외벽 보관동 파견은 `exploration-spots.md`에서 읽는다.
 - `docs/current/dinosaur-acquisition.md`·`dinosaur-acquisition-tables.md`: 공룡83종의 최초/반복 경로와 전체 조회표. 알68종의 반복목표·첫 랩터 예외1·합성15종을 연결한다. 새 종/레시피/권한을 바꾸면 이 표와 개별 도감도 같은 작업에서 갱신한다.
+- `docs/current/habitat-welfare.md`·`docs/models/habitat_welfare_model_v06.py`: 공룡 83종의 최소·적정 공간, 동종 동료와 민감도. 선택한 개체와 실제 시설 상태에 따른 합사 판정과 새 하이브리드 사육 기준안도 연결한다.
 - `docs/current/exploration-spots.md`·`resources-and-production.md`: 지역별 파견과 특수 원정 연료 보급. 장거리 목표 목록과 알 획득표의 연료는 게임의 퀘스트·스팟별 차감 규칙을 읽는다.
-- `docs/current/park-progression.md`·`park-progression-tables.md`: Lv.6→8의 운영·탐험 경로와 Park5~50의 45개 전환별 XP. 전체 표의 Lv.6→7과 Lv.7→8은 현재 플레이 경로로 연결한다.
-- `docs/current/operation-balance.md`: 첫 7일과 파크 Lv.15·25·35·50의 수급 검산과 복구 초안. 비용이나 해금을 바꾼 뒤에는 `python3 docs/models/render_operation_balance_v06.py --write`로 수급표를 갱신한다.
-- `docs/current/story-progression.md`: 프롤로그~3장18장면의 최신 대본과 플레이 연결, 이후17장면의 시설·연구·탐험·본편 완료 조건. 해당 장면은 이 정본을 직접 수록하고 구버전 요약을 중복된 실행 기준으로 쓰지 않는다.
+- `docs/current/park-progression.md`·`park-progression-tables.md`: Lv.6→8의 운영·탐험 경로, Lv.8→20의 시설·연구·현장·운영 중 두 분야 선택, Park5~50의 45개 전환별 XP.
+- `docs/current/operation-balance.md`: Lv.6~15 하루 수입·자원 확보 예시와 개장 복구 규칙. 배편을 반영하기 전의 모델 자료는 원천에 보관한다. 현재 수급을 바꿀 때는 같은 접속·돌봄·금고 조건에서 게임의 정산 수치를 다시 확인한다.
+- `docs/current/game-design.md`·`docs/current/balance.md`: 정문 Lv.1~5의 강화와 운영비. 강화표를 재생성할 때 게임에 설정된 정문 비용, 시간, 처리량과 원천을 대조한다.
+- `docs/current/story-progression.md`: 프롤로그~3장 18장면의 최신 대본과 플레이 연결, 해양관 첫 유료 관람을 포함한 후속 17장면의 실제 선행 조건. 각 장면의 진행 조건은 이 정본에서 확인한다.
 - `docs/guidebook/content.py`: 원천을 읽어 장·항목·페이지를 구성하는 표시 코드.
 - `docs/guidebook/editorial/`: 스토리·인물·위인·후속 참고의 출처 있는 편집 요약. 구버전 참고와 실제 코드 관찰을 구분한다.
 - `docs/guidebook/output/`: 최종 PDF·Word. 직접 고친 내용을 유지하려면 기획 원천 또는 편집 요약에도 반영한다.
@@ -47,7 +49,7 @@ bash docs/guidebook/update_guidebook.sh --check
 - 검증에는 첫 합성·재료 수량·연구원 고용·건물 강화·공룡 이름·탐험가 파견·경기 등 실제 플레이 질문에서 출발해 목차·장 안내·색인으로 해당 본문을 찾는 과정이 포함된다.
 - 도감은 공룡83종과 위인50명을 수록한다. 플레이 가이드는 완성 게임의 흐름을 설명하며 실제 적용과 검증은 TASK에서 확인한다.
 - 83종 획득표·개별 도감의 최초/반복 안내·알목표·15레시피는 획득 모델과 공통 표시 함수를 사용한다. 오래된 `unlockCondition.description`을 계획상 획득 경로로 대신 쓰지 않는다. 표의83행·도감166획득문단·부모 경로·실제Word 전사는 `check_guidebook.py`에서 검증한다.
-- 성장표는 원천180목표→페이지 계획→실제Word의 조건/XP를 대조한다. 빠른 찾기에는 전체 공급표, 장 안내에는 5레벨 구간, 이름 색인에는 개별 Park를 둔다. 180목표를 앞목차에 펼치지 않는다.
+- 성장표는 180개 목표 후보의 조건과 실제 수령 XP를 본문 표와 대조한다. Lv.8→20에서는 네 분야의 첫 수령 기준 XP를 표에 표시한다. 두 번째 분야를 수령하면 진급에 필요한 나머지 XP를 받는다. 빠른 찾기에는 전체 공급표, 장 안내에는 5레벨 구간, 이름 색인에는 개별 Park를 둔다.
 - 위인 GP·보유/배정·성장·시너지의 현행 기준은 `docs/current/great-figures.md`다. 폐기된 직접 골드 수익·옛 점유·합성확률 버프를 새 통합 기획에 섞지 않는다.
 - 사용자가 기획 변경을 확정하면 같은 주제의 본문·표·목차·색인에서 이전 설명을 새 설명으로 교체한다. 게임 규칙과 최신 기획이 다르면 실제 플레이 가능 범위를 확인한다.
 - Word에서 합의한 기획 수정은 담당 원천에도 반영해 다음 판에 유지한다. 목차·빠른 찾기·장 안내·색인의 쪽수는 렌더에서 북마크가 실제 위치한 쪽을 읽어 갱신한다. 내부 이동은 위치가 바뀌어도 Word 북마크를 따른다.

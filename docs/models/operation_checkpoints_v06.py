@@ -60,11 +60,11 @@ SCENARIOS = {
     15: {
         "buildings": facilities(5, lab=10, vault=5, warehouse=3, security=5),
         "exhibits": COMMON_EXHIBITS,
-        "tech": {"ops-engineering": 2, "ops-offline": 1, "ops-entry": 2},
-        "building_goal": ("lab", 11),
-        "research_goal": ("gene-analysis", 2),
-        "field_goal": ("egg", "gene-target-brachiosaurus"),
-        "story": "3장과 첫 영웅 수령 후 브라키오사우루스 알 확보·부화 또는 파라 룩스 합성 준비.",
+        "tech": {"ops-engineering": 1, "ops-offline": 1, "ops-entry": 2},
+        "building_goal": ("warehouse", 4),
+        "research_goal": ("gene-analysis", 1),
+        "field_goal": ("material", "mission.mutation-crater.basic-mutation-cell.v1"),
+        "story": "3장과 첫 전시를 마치면 기초 변이세포 조사를 준비한다. 먼저 끝낸 목표를 포함해 두 분야의 보상을 받고, 원하면 파라 룩스에 도전한다.",
         "allow_benefits": 0,
     },
     25: {
@@ -75,9 +75,9 @@ SCENARIOS = {
                  "ops-processing": 2},
         "building_goal": ("marine", 1),
         "research_goal": ("care-marine", 1),
-        "field_goal": ("material", "mission.primal-swamp.watermark-compare.v1"),
+        "field_goal": ("material", "mission.primal-swamp.basic-culture.v1"),
         "story_exhibit_goal": "natural-target-plesiosaurus",
-        "story": "해양 생물 사육 → 해양관 완공·호환종 전시 → 수위 대조 수령 → 4장 완료. 익룡 사육은 완료 가정.",
+        "story": "해양 생물 사육 → 해양관 완공·호환종 전시 → 첫 유료 관람 → 습지 수로 초입 보고서 수령 → 4장 완료.",
         "allow_benefits": 1,
     },
     35: {
@@ -87,8 +87,8 @@ SCENARIOS = {
                  "ops-processing": 3},
         "building_goal": ("security", 11),
         "research_goal": ("exp-deep-expedition", 1),
-        "field_goal": ("material", "mission.mutation-crater.thermal-pattern.v1"),
-        "story": "5장 완료를 가정. 열흔 조사 수령 후 6장의 선택 분기 한 개를 마무리.",
+        "field_goal": ("material", "mission.mutation-crater.basic-mutation-cell.v1"),
+        "story": "5장을 완료하고 외곽 온천 표본대 보고서로 6장의 선택 분기 한 개를 마무리.",
         "allow_benefits": 2,
     },
     50: {
@@ -107,12 +107,12 @@ SCENARIOS = {
 
 ASSUMPTIONS = [
     "이미 첫 영웅을 수령한 4개 독립 파크의 하루를 계산했다. 해당 파크까지 성장한 기간을 합산하지 않았다.",
-    "12시간 간격으로 30분 접속한다. 각 11시간30분 비접속 구간의 첫8시간에 해당 정보센터·연구의 적립 계수를 적용한다.",
+    "12시간 간격으로 30분 접속한 운영 예시다. 방문객당 입장료는 접속 중 3골드, 비접속 중 1골드다. 비접속에는 금고 한도까지 파크 레벨에 따른 입장 속도와 유지비를 적용한다.",
     "호환 공룡을 전시한 서식지마다 관람길이 닿는다고 가정한다. 같은 서식지에 사는 종들은 전시 구역 한 곳을 공유한다. 12시간마다 영양 급식 2의 사료 1개로 행복 최대24와 허기 최대100을 회복한다. 매 회차 행복100·허기0 회복 가능 여부를 확인했으며 비전시 보유종은 골드 유지비를 계산한다.",
-    "분 단위로 정산하며 같은 분의 유지비를 먼저 차감한다. 금고가 작거나 잔액이 많으면 입장을 거절하고 미수입 및 미납 유지비를 쌓지 않는다.",
+    "분 단위로 정산하며 같은 분의 유지비를 먼저 차감한다. 금고가 차면 여유 공간이 생길 때까지 입장과 기본 유지비가 멈춘다.",
     "기준 수입일은 골드 잔액 0에서 시작하고 지출 없이 유지비만 정산한다. 급식 사료는 미리 확보했다고 가정한다. 당일 사료 보충비를 다음 투자 여력에서 별도로 뺀다.",
     "건설자2명과 연구원1명을 사용한다. 유료 고용·광고·가속·위인·테마 전시·별도 보너스 수입은 계산에서 제외한다.",
-    "시설·기술·탐험은 해당 단계의 대표 목표다. 빈 창고에서 시작해 직접 구매와 수동 생산에 필요한 비용을 비교한다.",
+    "시설·기술·탐험은 선택 투자 예시다. 빈 창고에서 시작해 직접 구매와 수동 생산에 필요한 비용을 비교한다.",
 ]
 
 
@@ -120,6 +120,13 @@ def building_cost(identifier, level):
     if identifier in followup.SPECIAL:
         return followup.special_upgrade(identifier, level)
     return building.upgrade(identifier, level)
+
+
+def field_research_requirement(mission):
+    ref = mission.get("research") or mission.get("required_research")
+    if ref == "first_hero":
+        return None
+    return "gene-analysis:1" if ref == "analysis1_lab3_park15" else ref
 
 
 def completed_research(park, snapshot, routes, mission, skills):
@@ -130,13 +137,14 @@ def completed_research(park, snapshot, routes, mission, skills):
     target = ("tech", next_research, next_rank)
     events = {("lab", lab), *research.event_dependencies(target)}
     events |= {("tech", name, rank) for name, rank in skills.items()}
-    field_research = mission.get("research") or mission.get("required_research")
+    field_research = field_research_requirement(mission)
     # The same 28-day research opens the final checkpoint's follow-on mission.
     if field_research != f"{next_research}:{next_rank}":
         events |= refs_to_events([field_research, *mission.get("required_additional_technology", [])])
     if mission.get("area_id") == "mutation-crater":
-        events |= refs_to_events(["gene-analysis:2"])
         assert park >= 15
+    if mission.get("research") == "analysis1_lab3_park15":
+        assert lab >= 3
     for species, habitat in exhibits.items():
         info = routes[species]
         assert any(a["facility"] == habitat and buildings[habitat] >= a["min_level"]
@@ -225,10 +233,8 @@ def income_profile(snapshot, species, routes, tech):
                and 0 < int(half_day_hours * decay * stats["HUNGER_INCREASE_PER_HOUR"]) <= hunger_restore
                for _, decay in quality_inputs)
     base_demand = 8 + 4 * attraction + 4 * (len(exhibits) - 1)
-    offline = min(F(9, 10), building.primary("info", facilities["info"]) / 100
-                  + effect.ratio("ops-offline", tech.get("ops-offline", 0)))
-    cap_minutes = int(building.P["offline_cap_seconds"]) // 60
-    assert ONLINE_MINUTES + cap_minutes <= HALF_DAY_MINUTES
+    offline_factor = building.P["offline_midgame_factor"]
+    offline_upkeep = building.P["offline_rate"] * offline_factor
     rate_parameters = {
         "gate_level": facilities["gate"], "occupied_zones": len(set(exhibits.values())),
         "foodcourt_level": facilities["foodcourt"],
@@ -246,16 +252,17 @@ def income_profile(snapshot, species, routes, tech):
             q = (F(1, 2) + F(happy, 200)) * (F(1, 2) if hunger > stats["DANGER_HUNGER_THRESHOLD"] else 1)
             weighted += pop * q
         rate = effect.visitor_rate(F(base_demand) * weighted / attraction, **rate_parameters)["visitors_per_minute"]
-        factor = (1 if minute < ONLINE_MINUTES else offline
-                  if minute < ONLINE_MINUTES + cap_minutes else 0)
-        return rate * factor, upkeep * factor / 60
+        online = minute < ONLINE_MINUTES
+        factor = 1 if online else offline_upkeep
+        if not online:
+            rate = min(rate, max(8, rate * F(35, 100))) * offline_factor
+        return rate, upkeep * factor / 60, int(building.P["ticket" if online else "offline_ticket"])
 
-    half_day = [interval(m) for m in range(ONLINE_MINUTES + cap_minutes)]
-    half_day += [(F(0), F(0))] * (HALF_DAY_MINUTES - len(half_day))
+    half_day = [interval(m) for m in range(HALF_DAY_MINUTES)]
     return {
         "intervals": half_day * 2, "hourly_upkeep_gold": round(float(upkeep), 2),
-        "offline_rate": float(offline), "active_minutes": 2 * ONLINE_MINUTES,
-        "offline_minutes": 2 * cap_minutes,
+        "offline_upkeep_rate": float(offline_upkeep), "active_minutes": 2 * ONLINE_MINUTES,
+        "offline_minutes": 2 * (HALF_DAY_MINUTES - ONLINE_MINUTES),
         "healthy_visitors_per_minute": round(float(first["visitors_per_minute"]), 2),
         "bottleneck": min(("demand", "gate", "exhibit_per_minute"), key=first.__getitem__),
     }
@@ -264,10 +271,21 @@ def income_profile(snapshot, species, routes, tech):
 def account_day(intervals, capacity, balance):
     opening = balance
     visitors_left = fees_left = F(0)
-    collected = payable = paid = 0
+    potential_left = F(0)
+    potential = potential_gross = gross = collected = payable = paid = online_paid = 0
     first_full_at = None
-    ticket = int(building.P["ticket"])
-    for minute, (visitors, fees) in enumerate(intervals, start=1):
+    for minute, (visitors, fees, ticket) in enumerate(intervals, start=1):
+        if not ticket:
+            continue
+        potential_left += visitors
+        possible_arrivals = int(potential_left)
+        potential_left -= possible_arrivals
+        potential += possible_arrivals
+        potential_gross += possible_arrivals * ticket
+        if balance == capacity:
+            if first_full_at is None:
+                first_full_at = minute
+            continue
         fees_left += fees
         due = int(fees_left)
         fees_left -= due
@@ -281,19 +299,21 @@ def account_day(intervals, capacity, balance):
         visitors_left -= arrival
         admitted = min(arrival, (capacity - balance) // ticket)
         paid += admitted
+        if ticket == building.P["ticket"]:
+            online_paid += admitted
+        gross += admitted * ticket
         balance += admitted * ticket
         if capacity - balance < ticket:
             visitors_left = F(0)
             if first_full_at is None:
                 first_full_at = minute
 
-    potential = int(sum(visitors for visitors, _ in intervals))
-    assert balance == opening + paid * ticket - collected
+    assert balance == opening + gross - collected
     assert 0 <= balance <= capacity
     return {
-        "potential_gross_gold": potential * ticket, "gross_gold": paid * ticket,
+        "potential_gross_gold": potential_gross, "gross_gold": gross,
         "maintenance_gold": collected, "scheduled_maintenance_gold": payable,
-        "net_gold": paid * ticket - collected, "paid_admissions": paid,
+        "net_gold": gross - collected, "paid_admissions": paid, "online_paid_admissions": online_paid,
         "blocked_admissions": potential - paid, "ending_gold": balance,
         "no_room_for_ticket_first_seconds": None if first_full_at is None else first_full_at * 60,
     }
@@ -326,7 +346,7 @@ def field_goal(raw_mission, facilities, species, tech, research_goal):
         departure = min(routes, key=lambda row: row["fuel"])
         scout["departure_region"] = departure["region"]
         scout["fuel"] = departure["fuel"]
-    scout["required_research"] = raw_mission["research"]
+    scout["required_research"] = field_research_requirement(raw_mission)
     scout["after_research_goal"] = scout["required_research"] == f"{node}:{rank}"
     if "species" in raw_mission:
         dino = species[raw_mission["species"]]
@@ -336,7 +356,7 @@ def field_goal(raw_mission, facilities, species, tech, research_goal):
             raw_mission["hatch_seconds"], facilities["hatchery"], tech.get("care-incubation", 0),
         )
     else:
-        scout["name"] = raw_mission["name"]
+        scout["name"] = raw_mission.get("name") or (departure["title"] if routes else scout["id"])
         scout["reward"] = raw_mission["reward"]
     scout["activity_seconds"] = int(followup.PLAY[raw_mission.get("play", "routine")]["arithmetic_seconds"])
     return scout
@@ -363,6 +383,11 @@ def resources(facilities, tech, bcost, rcost, scouts, exhibit_count):
     batch_plan = {}
     for mat, need in {**quantities, "feed": 2 * exhibit_count}.items():
         recipe = production[mat]
+        if mat == "feed":
+            harvested = min(need, 2 * 4)
+            fallback = (need - harvested) * int(building.PROD["feedmill"]["buy"])
+            batch_plan[mat] = {"needed": need, "produced": harvested, "gold": fallback}
+            continue
         lots = math.ceil(need / recipe["quantity"])
         full, tail = divmod(lots, recipe["max_lots"])
         batches_used = [recipe["max_lots"]] * full + ([tail] if tail else [])
@@ -518,23 +543,18 @@ def run():
         funding["net_day_after_feed_with_headroom"] = net_after_feed
         funding["gold_budget_operating_days"] = round(funding["together_produced_gold"] / net_after_feed, 2)
         if park in growth:
-            row, prior = growth[park], growth[park - 1]
-            target = int(row["source"]["operation"].split(":")[1])
-            prev = int(prior["source"]["operation"].split(":")[1])
+            row = growth[park]
             if park == 25:
-                assert row["source"]["field"] == "story:chapter-4"
                 bridge = progression.story_requirements("chapter-4")
                 assert f"{rcost['id']}:{rcost['level']}" in bridge["research_refs"]
                 assert scout["id"] in bridge["mission_refs"]
-            else:
+            elif park == 35:
+                assert scout["id"] in progression.story_requirements("chapter-6")["mission_refs"]
+            elif park == 15:
                 assert f"building:{bcost['id']}:{bcost['level']}" in row["source"]["facility"]
                 assert f"research:{rcost['id']}:{rcost['level']}" in row["source"]["research"]
             growth_goal = {
                 "next_park": row["next_park_level"], "xp": row["new_xp"],
-                "target_paid_admissions": target, "extra_from_prior_target": target - prev,
-                "new_paid_in_one_sample_day": admissions["paid_admissions"],
-                "xp_conditions": {kind: row["source"][kind] for kind in ("facility", "research", "field")},
-                "additional_story_prep": park == 25,
             }
         else:
             growth_goal = {"next_park": None, "xp": 0}

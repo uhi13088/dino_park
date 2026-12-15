@@ -1,8 +1,10 @@
 import * as PIXI from 'pixi.js';
 import {
+  getBoundaryCornerCutShape,
   getSafariDinosaurPositions,
   SAFARI_ZONES,
   type ParkSafariResponse,
+  type SafariBarrierSegment,
   type SafariTile,
   type SafariZoneKind,
 } from '@dino-park/shared';
@@ -14,6 +16,12 @@ import {
 } from '../parkArtwork';
 import { createDinosaurShadow } from './DinosaurShadow';
 import { gridToScreen, type IsometricGrid } from './IsometricGrid';
+import {
+  safariBarrierGeometry,
+  safariCornerTriangle,
+  SECONDARY_FENCE_COLOR,
+  SECONDARY_FENCE_HEIGHT,
+} from './SafariBarrierVisual';
 
 const brushPath = '/assets/environment/forest-understory.webp';
 const brushTextureWidth = 52;
@@ -107,7 +115,6 @@ function fenceSide(
   vehicleGate: boolean,
   pylonTexture?: PIXI.Texture,
 ) {
-  const { base, rail, top, height } = materials[kind];
   const from = gridToScreen(start[0] - dx / 2, start[1] - dy / 2);
   const to = gridToScreen(end[0] - dx / 2, end[1] - dy / 2);
   if (vehicleGate) {
@@ -120,13 +127,17 @@ function fenceSide(
       pylonTexture,
     );
   }
+  return fenceRail(from, to, kind, gridToScreen(dx, dy).y > 0);
+}
+
+function fenceRail(from: SafariTile, to: SafariTile, kind: SafariZoneKind, front: boolean) {
+  const { base, rail, top, height } = materials[kind];
   const fence = new PIXI.Graphics({ eventMode: 'none' });
   fence
     .moveTo(from.x, from.y + 2)
     .lineTo(to.x, to.y + 2)
     .stroke({ color: 0x414a2b, alpha: 0.3, width: 5 });
   if (kind === 'carnivore') {
-    const front = dx > 0 || dy > 0;
     fence
       .poly([from.x, from.y - 3, to.x, to.y - 3, to.x, to.y - height, from.x, from.y - height])
       .fill({ color: 0x424b3e, alpha: front ? 0.2 : 0.38 })
@@ -184,14 +195,65 @@ function fenceSide(
   return fence;
 }
 
+function secondaryFence(segment: SafariBarrierSegment) {
+  const { midpoint, left, right } = safariBarrierGeometry(segment);
+  const origin = gridToScreen(midpoint.x, midpoint.y);
+  const a = { x: left.x - origin.x, y: left.y - origin.y };
+  const b = { x: right.x - origin.x, y: right.y - origin.y };
+  const { base, rail, post, cap } = SECONDARY_FENCE_COLOR;
+  const height = SECONDARY_FENCE_HEIGHT;
+  const gate = segment.kind === 'gate';
+  const fence = new PIXI.Graphics({ eventMode: 'none', label: 'safari-secondary-barrier' });
+  if (segment.kind !== 'gate' || !segment.open) {
+    fence
+      .poly([a.x, a.y, b.x, b.y, b.x, b.y - height, a.x, a.y - height])
+      .fill({ color: base, alpha: 0.56 });
+    for (const lift of [0, height * 0.48, height]) {
+      fence
+        .moveTo(a.x, a.y - lift)
+        .lineTo(b.x, b.y - lift)
+        .stroke({ color: base, width: 3.5 })
+        .moveTo(a.x, a.y - lift - 1)
+        .lineTo(b.x, b.y - lift - 1)
+        .stroke({ color: rail, width: 1.2 });
+    }
+    for (const fraction of [0.2, 0.4, 0.6, 0.8]) {
+      const x = a.x + (b.x - a.x) * fraction;
+      const y = a.y + (b.y - a.y) * fraction;
+      fence
+        .moveTo(x, y)
+        .lineTo(x, y - height)
+        .stroke({ color: rail, width: 1, alpha: 0.7 });
+    }
+  }
+  if (gate)
+    fence
+      .moveTo(a.x, a.y - height - 3)
+      .lineTo(b.x, b.y - height - 3)
+      .stroke({ color: base, width: 4 });
+  for (const foot of [a, b]) {
+    const width = gate ? 7 : 4;
+    const top = height + (gate ? 5 : 2);
+    fence
+      .ellipse(foot.x + 1, foot.y + 2, 5, 2.8)
+      .fill({ color: 0x303622, alpha: 0.34 })
+      .rect(foot.x - width / 2, foot.y - top, width, top + 1)
+      .fill(post)
+      .rect(foot.x - width / 2, foot.y - top, width, 2.7)
+      .fill(cap);
+  }
+  return { fence, midpoint };
+}
+
 function drawJeepTrail(ground: PIXI.Graphics, path: SafariTile[]) {
   for (const [index, tile] of path.entries()) {
     const { x, y } = gridToScreen(tile.x, tile.y);
     ground.poly([x, y - 11, x + 22, y, x, y + 11, x - 22, y]).fill(0xc3a16e);
     const next = path[index + 1];
     if (!next) continue;
-    const offsetX = (next.y - tile.y) * 0.31;
-    const offsetY = (tile.x - next.x) * 0.31;
+    const length = Math.hypot(next.x - tile.x, next.y - tile.y);
+    const offsetX = ((next.y - tile.y) * 0.31) / length;
+    const offsetY = ((tile.x - next.x) * 0.31) / length;
     const coordinates = [
       gridToScreen(tile.x - offsetX, tile.y - offsetY),
       gridToScreen(next.x - offsetX, next.y - offsetY),
@@ -203,8 +265,9 @@ function drawJeepTrail(ground: PIXI.Graphics, path: SafariTile[]) {
   for (const [index, tile] of path.entries()) {
     const next = path[index + 1];
     if (!next) continue;
-    const offsetX = (next.y - tile.y) * 0.18;
-    const offsetY = (tile.x - next.x) * 0.18;
+    const length = Math.hypot(next.x - tile.x, next.y - tile.y);
+    const offsetX = ((next.y - tile.y) * 0.18) / length;
+    const offsetY = ((tile.x - next.x) * 0.18) / length;
     for (const side of [-1, 1]) {
       const start = gridToScreen(tile.x + offsetX * side, tile.y + offsetY * side);
       const end = gridToScreen(next.x + offsetX * side, next.y + offsetY * side);
@@ -242,15 +305,32 @@ export class ParkSafariScenery {
 
     for (const kind of SAFARI_ZONES) {
       const zone = state.layout.zones[kind];
+      const corners = new Map(
+        zone.cornerCuts?.map((cut) => [tileKey(cut.tile), getBoundaryCornerCutShape(cut)]),
+      );
       const footprint = new Set(zone.tiles.map(tileKey));
       const palette = materials[kind].grass;
       for (const tile of zone.tiles) {
         const { x, y } = gridToScreen(tile.x, tile.y);
         const shade = ((tile.x * 17 + tile.y * 13) % 7) % palette.length;
-        this.ground.poly([x, y - 16, x + 32, y, x, y + 16, x - 32, y]).fill(palette[shade]);
+        const cut = corners.get(tileKey(tile));
+        if (cut) {
+          const points = safariCornerTriangle(tile, cut).map(({ x, y }) => gridToScreen(x, y));
+          this.ground.poly(points.flatMap(({ x, y }) => [x, y])).fill(palette[shade]);
+          const start = { x: points[0].x - x, y: points[0].y - y };
+          const end = { x: points[1].x - x, y: points[1].y - y };
+          const front = (start.y + end.y) / 2 > 0;
+          const rail = fenceRail(start, end, kind, front);
+          rail.label = 'safari-primary-corner';
+          addProp(rail, tile);
+        } else this.ground.poly([x, y - 16, x + 32, y, x, y + 16, x - 32, y]).fill(palette[shade]);
         for (const side of sides) {
           const neighbor = { x: tile.x + side.dx, y: tile.y + side.dy };
-          if (footprint.has(tileKey(neighbor))) continue;
+          if (
+            footprint.has(tileKey(neighbor)) ||
+            cut?.sides.some((entry) => tileKey(entry) === tileKey(neighbor))
+          )
+            continue;
           const vehicleGate =
             kind === 'carnivore' &&
             gate !== undefined &&
@@ -302,6 +382,10 @@ export class ParkSafariScenery {
       }
     }
     drawJeepTrail(this.ground, path);
+    for (const segment of state.layout.secondaryBarrier ?? []) {
+      const { fence, midpoint } = secondaryFence(segment);
+      addProp(fence, midpoint);
+    }
 
     for (const tile of state.layout.stops) {
       const sign = new PIXI.Graphics({ eventMode: 'none' });

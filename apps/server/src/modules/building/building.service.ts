@@ -1,3 +1,14 @@
+import { changeSupport, scheduleSupport } from '../great-figure/support-work';
+import { profileAt, shortened, support } from '../great-figure/figure-support';
+import {
+  applyConstructionResearch,
+  canAddViewingPlatform,
+  researchAt,
+  type ResearchHistory,
+} from '@dino-park/game-data';
+import { habitatMatchesSpecies } from '@dino-park/game-data';
+import { markLocalBuild } from '../park/late-guide-progress';
+import { recordParkActions } from '../park/late-guide-progress';
 import {
   Injectable,
   NotFoundException,
@@ -5,26 +16,45 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Building, BuildingStatus, Prisma } from '@prisma/client';
+import { Building, BuildingStatus, type Prisma } from '@prisma/client';
 import {
   BuildingCategory,
   FIRST_HYBRID_HABITAT_ID,
   FIRST_HYBRID_SPECIES_ID,
+  ICE_CREAM_STALL_ID,
   MAX_BUILDING_LEVEL,
   PARK_ADMISSION,
+  PARK_DINOSAUR_RIDES,
+  PARK_RESORT,
+  habitatCanExpand,
 } from '@dino-park/shared';
 import { ParkOperationsService } from '../park/park-operations.service';
+import { assertNormalParkOperation } from '../park/park-recovery.state';
+import { applyRecoveryLoanCredit, payRecoveryPurchase } from '../park/park-recovery-loan-plan';
+import { initializePassiveProduction } from '../resources/passive-production';
 import { retainDemolishedGrowthFacility } from '../park/park-midgame-growth';
+import { harborSnapshot } from '../park/park-harbor.logic';
+import { resortHasGuests } from '../park/park-resort-settlement';
+import { FIGURE_ACTIVITY, recordFigureActivities } from '../great-figure/great-figure-activity';
+import { retainDemolishedConstructionGp } from '../great-figure/great-figure-gp';
+import {
+  completedFigureBuildingLevel,
+  hasFigureRoadOrnament,
+  syncFigureQualifications,
+} from '../great-figure/great-figure-qualification';
 import {
   activeAt,
   admissionResearch,
+  giantPastureIssue,
   admissionSnapshot,
+  buildingExtraTiles,
   contains,
   exhibitSafetyIssue,
   parkExhibitRiskPoints,
   type AdmissionWorld,
   type Tile,
 } from '../park/park-admission.logic';
+import { readHabitatExpansion } from '../park/park-habitat-expansion.state';
 import {
   describeExhibitPlacement,
   projectExhibitCrowd,
@@ -32,27 +62,40 @@ import {
 } from '../park/exhibit-placement.logic';
 import {
   GOLD_VAULT_ID,
+  ORIGINAL_CONSTRUCTION_GOLD,
+  passiveProductionMaterial,
+  RESEARCH_STORAGE_ID,
   PARK_LEVEL_EIGHT_GROWTH,
   PARK_LEVEL_SEVEN_GROWTH,
   SECURITY_CENTER_LEVEL_TWO_UPGRADE,
   SECURITY_CENTER_TYPE_ID,
+  calculateMiraBuildingGold,
   getBuildingById,
   getEarlyProductionRecipe,
   getGenericBuildingUpgradeQuote,
+  getParkEntranceUpgrade,
   getResearchFacilityUpgrade,
+  getTechnology,
   getViewingPlatformUpgrade,
   growthFacilityHasCompletedLevel,
-  readExperimentalHybridIdentity,
+  isMiraBuildingEligible,
   resolveDinosaurSpecies,
 } from '@dino-park/game-data';
+import {
+  habitatPlacementWelfare,
+  welfareBlockReason,
+} from '../dinosaur/dinosaur-welfare-placement.logic';
 import { researchFacilityBlock } from '../research/research-facilities';
 import { completedTechnologyLevels, RESEARCH_MATERIALS } from '../research/technology-progress';
 import { ResourcesService } from '../resources/resources.service';
+import { rideBuildingReceiptId } from '../park/park-rides.logic';
+import { getViewingPlatformProgressBlock, hasClaimedFirstHero } from './building-upgrade.logic';
 import {
-  getViewingPlatformProgressBlock,
-  hasClaimedFirstHero,
-  isBuilderBusy,
-} from './building-upgrade.logic';
+  miraConstructionStartsAt,
+  releaseMiraConstruction,
+  saveMiraConstruction,
+  scheduleMiraConstruction,
+} from './mira-construction-queue';
 
 function getSecurityCenterUpgrade(typeId: string, targetLevel: number) {
   if (
@@ -66,6 +109,17 @@ const securityCenterUpgradeReceiptId = (buildingId: string) =>
   `building-upgrade:security-center:2:${buildingId}`;
 const researchFacilityReceiptId = (buildingId: string, level: number) =>
   `research-facility:${buildingId}:${level}`;
+const miraBuildingReceiptId = (buildingId: string, level: number) =>
+  `mira-building:${buildingId}:${level}`;
+const initialConstructionReceiptId = (buildingId: string) => `building-cost:${buildingId}:1`;
+
+const BUILDING_PARK_DETAILS = {
+  level: true,
+  id: true,
+  userId: true,
+  leaderId: true,
+  miraConstructionQueue: true,
+} as const;
 
 function researchFacilityMaterials(
   quote: NonNullable<ReturnType<typeof getResearchFacilityUpgrade>>,
@@ -90,6 +144,24 @@ function requiresExhibitionRoute(typeId: string) {
   return typeId === FIRST_HYBRID_HABITAT_ID || typeId === 'habitat-carnivore';
 }
 
+function constructionResearchIssue(requirement: { technologyId: string; level: number }) {
+  const name = getTechnology(requirement.technologyId)?.name ?? requirement.technologyId;
+  return `${name} Lv.${requirement.level} 연구를 먼저 완료하세요.`;
+}
+
+function isRestorationBuilding(typeId: string) {
+  return (
+    typeId.startsWith('habitat-') ||
+    [
+      PARK_ADMISSION.entranceTypeId,
+      PARK_ADMISSION.platformTypeId,
+      GOLD_VAULT_ID,
+      RESEARCH_STORAGE_ID,
+      SECURITY_CENTER_TYPE_ID,
+    ].includes(typeId)
+  );
+}
+
 function hasExhibitionRoute(snapshot: ReturnType<typeof admissionSnapshot>, buildingId: string) {
   return (
     snapshot.connectedPlatformIds.length > 0 && snapshot.connectedHabitatIds.includes(buildingId)
@@ -103,19 +175,6 @@ export class BuildingService {
     private readonly operations: ParkOperationsService,
     private readonly resources: ResourcesService,
   ) {}
-
-  private async assertBuilderSlot(
-    tx: Prisma.TransactionClient,
-    parkId: string,
-    buildings: Building[],
-    claimedFirstHero?: boolean,
-  ) {
-    const busy = buildings.filter(isBuilderBusy).length;
-    if (busy === 0) return;
-    const earnedSecondSlot =
-      busy === 1 && (claimedFirstHero ?? (await hasClaimedFirstHero(tx, parkId)));
-    if (!earnedSecondSlot) throw new BadRequestException('진행 중인 공사를 먼저 마쳐주세요.');
-  }
 
   private assertExhibitionRoute(park: AdmissionWorld, buildingId: string, now: number) {
     if (!hasExhibitionRoute(admissionSnapshot(park, now), buildingId))
@@ -133,9 +192,21 @@ export class BuildingService {
     const type = getBuildingById(typeId);
     if (type?.category !== BuildingCategory.DINOSAUR)
       throw new BadRequestException('미리 볼 서식지를 선택해주세요.');
+    const research = type.unlockCondition.research;
     const park = await this.prisma.park.findUniqueOrThrow({
       where: { userId },
-      include: { buildings: true, dinosaurs: true, technologyResearch: admissionResearch },
+      include: {
+        buildings: true,
+        dinosaurs: true,
+        technologyResearch: research
+          ? {
+              ...admissionResearch,
+              where: {
+                OR: [...admissionResearch.where.OR, { technologyId: research.technologyId }],
+              },
+            }
+          : admissionResearch,
+      },
     });
     const at = Date.now();
     const before = admissionSnapshot(park, at);
@@ -145,11 +216,20 @@ export class BuildingService {
         null,
         `파크 Lv.${type.unlockCondition.parkLevel}부터 지을 수 있어요.`,
       );
+    if (
+      research &&
+      (completedTechnologyLevels(park.technologyResearch, new Date(at)).get(
+        research.technologyId,
+      ) ?? 0) < research.level
+    )
+      return describeExhibitPlacement(before, null, constructionResearchIssue(research));
     if (!this.operations.positionFree(park, null, tile.x, tile.y, typeId))
       return describeExhibitPlacement(before, null, '시설·공룡과 겹치지 않는 칸을 골라주세요.');
 
     const building = {
       id: 'exhibit-placement-preview',
+      habitatTiles: null,
+      habitatEnrichment: null,
       parkId: park.id,
       typeId,
       level: 1,
@@ -159,6 +239,7 @@ export class BuildingService {
       isMirrored: false,
       status: BuildingStatus.ACTIVE,
       assignedGreatFigureId: null,
+      recoveryLoanGold: 0,
       completesAt: null,
       createdAt: new Date(at),
       updatedAt: new Date(at),
@@ -171,7 +252,7 @@ export class BuildingService {
         null,
         '입구에서 관람대와 서식지까지 길을 이어주세요.',
       );
-    if (type.unlockCondition.cost.materials && before.canOpen && !empty.canOpen)
+    if ((type.unlockCondition.cost.materials || research) && before.canOpen && !empty.canOpen)
       return describeExhibitPlacement(before, null, '기존 관람길을 막지 않는 위치에 놓아주세요.');
 
     if (!empty.connectedHabitatIds.includes(building.id))
@@ -186,20 +267,20 @@ export class BuildingService {
       );
 
     const dinosaur = park.dinosaurs.find(({ id }) => id === dinosaurId);
+    const pastureIssue =
+      dinosaur && giantPastureIssue(park, resolveDinosaurSpecies(dinosaur), building, at);
+    if (pastureIssue) return describeExhibitPlacement(before, null, pastureIssue);
     const compatible =
-      dinosaur &&
-      resolveDinosaurSpecies(dinosaur)?.habitat.some((tag) => typeId === `habitat-${tag}`);
-    if (
-      !compatible ||
-      (typeId === FIRST_HYBRID_HABITAT_ID &&
-        dinosaur.speciesId !== FIRST_HYBRID_SPECIES_ID &&
-        !readExperimentalHybridIdentity(dinosaur.hybridSpecies))
-    )
+      dinosaur && habitatMatchesSpecies(resolveDinosaurSpecies(dinosaur), building);
+    if (!compatible)
       return describeExhibitPlacement(before, null, '이 서식지에 맞는 보유 공룡을 선택해주세요.');
     if (dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID && !park.isOpen)
       return describeExhibitPlacement(before, null, '파크를 개장한 뒤 이 공룡을 전시할 수 있어요.');
     const safetyIssue = exhibitSafetyIssue({ ...park, buildings }, dinosaur, tile, at);
     if (safetyIssue) return describeExhibitPlacement(before, null, safetyIssue);
+    const welfare = habitatPlacementWelfare(building, park.dinosaurs, dinosaur, at);
+    const welfareIssue = welfareBlockReason(welfare);
+    if (welfareIssue) return { ...describeExhibitPlacement(before, null, welfareIssue), welfare };
 
     const dinosaurs = park.dinosaurs.map((other) =>
       other.id === dinosaurId ? projectedExhibitDinosaur(other, park, tile, at) : other,
@@ -208,6 +289,7 @@ export class BuildingService {
     return {
       ...describeExhibitPlacement(before, after),
       exhibit: projectExhibitCrowd(before, after, building.id, at),
+      welfare,
     };
   }
 
@@ -217,6 +299,7 @@ export class BuildingService {
   async getByUserId(userId: string) {
     const park = await this.prisma.park.findUnique({
       where: { userId },
+      include: { technologyResearch: admissionResearch },
     });
 
     if (!park) {
@@ -228,7 +311,7 @@ export class BuildingService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return buildings.map((building: Building) => this.enrichBuildingData(building));
+    return buildings.map((building: Building) => this.enrichBuildingData(building, park));
   }
 
   /**
@@ -239,7 +322,7 @@ export class BuildingService {
       where: { id },
       include: {
         park: {
-          select: { userId: true },
+          select: BUILDING_PARK_DETAILS,
         },
       },
     });
@@ -252,7 +335,7 @@ export class BuildingService {
       throw new ForbiddenException('이 건물에 접근할 권한이 없습니다.');
     }
 
-    return this.enrichBuildingData(building);
+    return this.enrichBuildingData(building, building.park);
   }
 
   /**
@@ -264,33 +347,76 @@ export class BuildingService {
     positionX: number,
     positionY: number,
     isMirrored?: boolean,
+    reserve?: boolean,
   ) {
     const type = getBuildingById(typeId);
     if (!type) throw new BadRequestException('알 수 없는 시설입니다.');
+    if (typeId === PARK_DINOSAUR_RIDES.buildingTypeId)
+      throw new BadRequestException('탑승 체험 메뉴에서 공룡을 고른 뒤 체험관을 지어주세요.');
     const facility = getResearchFacilityUpgrade(typeId, 1);
     const freeVault = typeId === GOLD_VAULT_ID && facility?.durationSeconds === 0;
     if (typeId === PARK_ADMISSION.entranceTypeId && isMirrored !== undefined)
       throw new BadRequestException('입구 방향은 파크 편집에서 변경해주세요.');
     return this.prisma.$transaction(async (tx) => {
-      await this.operations.settleInTransaction(tx, userId);
+      const { settledAt, recoveryOpening } = await this.operations.settleInTransaction(tx, userId);
+      if (!isRestorationBuilding(typeId)) assertNormalParkOperation({ recoveryOpening });
       const park = await tx.park.findUnique({
         where: { userId },
-        include: { buildings: true, dinosaurs: true },
+        include: { buildings: true, dinosaurs: true, technologyResearch: admissionResearch },
       });
       if (!park) throw new NotFoundException('파크를 찾을 수 없습니다.');
       if (park.level < type.unlockCondition.parkLevel)
         throw new BadRequestException(
           `파크 Lv.${type.unlockCondition.parkLevel}부터 지을 수 있어요.`,
         );
-      if (!freeVault) await this.assertBuilderSlot(tx, park.id, park.buildings);
+      const research = type.unlockCondition.research;
+      if (
+        research &&
+        !(await tx.parkTechnologyResearch.findFirst({
+          where: {
+            parkId: park.id,
+            technologyId: research.technologyId,
+            level: { gte: research.level },
+            completesAt: { lte: settledAt },
+          },
+          select: { level: true },
+        }))
+      )
+        throw new BadRequestException(constructionResearchIssue(research));
+      if (
+        typeId === ICE_CREAM_STALL_ID &&
+        park.buildings.some((building) => building.typeId === typeId)
+      )
+        throw new BadRequestException('아이스크림 가게는 파크에 한 곳만 운영할 수 있어요.');
+      if (
+        typeId === PARK_ADMISSION.entranceTypeId &&
+        park.buildings.some((building) => building.typeId === typeId)
+      )
+        throw new BadRequestException('정문은 한 곳만 지을 수 있어요.');
+      const claimedFirstHero = type.unlockCondition.requiresFirstHero
+        ? await hasClaimedFirstHero(tx, park.id)
+        : undefined;
+      if (claimedFirstHero === false)
+        throw new BadRequestException('첫 스테고케라톱스를 수령한 뒤 지을 수 있어요.');
+      if (typeId === PARK_RESORT.buildingTypeId) {
+        if (harborSnapshot(park.harborService, park.level, settledAt.getTime()).level !== 3)
+          throw new BadRequestException('선착장 Lv.3 강화를 완료하면 지을 수 있어요.');
+        if (park.buildings.some((building) => building.typeId === typeId))
+          throw new BadRequestException('소형 리조트는 파크에 한 곳만 지을 수 있어요.');
+      }
+      const startsAt =
+        freeVault && !reserve
+          ? settledAt
+          : await scheduleMiraConstruction(tx, park, typeId, settledAt, reserve, claimedFirstHero);
+      const levels = researchAt(park.technologyResearch, settledAt.getTime());
       if (facility && park.buildings.some((building) => building.typeId === typeId))
         throw new BadRequestException('이 시설은 파크에 하나만 배치할 수 있어요.');
       if (
         typeId === PARK_ADMISSION.platformTypeId &&
-        park.buildings.some((b) => b.typeId === typeId)
+        !canAddViewingPlatform(levels, park.buildings.filter((b) => b.typeId === typeId).length)
       )
         throw new BadRequestException(
-          '첫 관람대는 이미 준비됐어요. 확장은 다음 단계에서 열립니다.',
+          '관람시설 설계를 연구하면 관람대를 최대 4곳까지 지을 수 있어요.',
         );
       if (
         getEarlyProductionRecipe(typeId) &&
@@ -303,64 +429,82 @@ export class BuildingService {
         throw new BadRequestException(
           '파크 안에서 다른 시설·공룡과 겹치지 않는 칸을 선택해주세요.',
         );
-      const cost = facility?.costs.gold ?? type.baseCost ?? type.unlockCondition.cost.gold;
-      const seconds = facility?.durationSeconds ?? type.constructionTime ?? 60;
-      const completesAt = freeVault ? null : new Date(Date.now() + seconds * 1000);
-      const materials = facility
-        ? researchFacilityMaterials(facility)
-        : type.unlockCondition.cost.materials;
+      const baseGold = facility?.costs.gold ?? type.baseCost ?? type.unlockCondition.cost.gold;
+      const {
+        gold: cost,
+        seconds: baseSeconds,
+        materials,
+      } = applyConstructionResearch(
+        levels,
+        calculateMiraBuildingGold(typeId, park.leaderId, baseGold),
+        facility?.durationSeconds ?? type.constructionTime ?? 60,
+        facility ? researchFacilityMaterials(facility) : type.unlockCondition.cost.materials,
+      );
+      const builder = support(
+        (await tx.userGreatFigure?.findMany?.({ where: { userId } })) ?? [],
+        'build',
+      );
+      const seconds = shortened(baseSeconds, builder, facility?.minimumDurationSeconds);
+      const completesAt = freeVault ? null : new Date(startsAt.getTime() + seconds * 1000);
+      const now = settledAt.getTime();
+      const proposed = {
+        id: 'construction-placement-preview',
+        habitatTiles: null,
+        habitatEnrichment: null,
+        parkId: park.id,
+        typeId,
+        level: 1,
+        positionX,
+        positionY,
+        entranceSide: null,
+        isMirrored: false,
+        status: BuildingStatus.ACTIVE,
+        assignedGreatFigureId: null,
+        recoveryLoanGold: 0,
+        completesAt: null,
+        createdAt: settledAt,
+        updatedAt: settledAt,
+      };
+      const preview = { ...park, buildings: [...park.buildings, proposed] };
       if (typeId === PARK_ADMISSION.platformTypeId) {
-        const now = Date.now();
-        const preview = {
-          id: 'preview',
-          parkId: park.id,
-          typeId,
-          level: 1,
-          positionX,
-          positionY,
-          entranceSide: null,
-          isMirrored: false,
-          status: BuildingStatus.ACTIVE,
-          assignedGreatFigureId: null,
-          completesAt: null,
-          createdAt: new Date(now),
-          updatedAt: new Date(now),
-        };
-        const after = admissionSnapshot({ ...park, buildings: [...park.buildings, preview] }, now);
-        if (!after.canOpen || !after.connectedPlatformIds.includes(preview.id))
+        const after = admissionSnapshot(preview, now);
+        if (!after.canOpen || !after.connectedPlatformIds.includes(proposed.id))
           throw new BadRequestException('입구와 서식지에 방문객 길이 이어지는 곳에 지어주세요.');
       }
-      if (getEarlyProductionRecipe(typeId) || facility || materials) {
-        const now = Date.now();
+      if (getEarlyProductionRecipe(typeId) || facility || materials || research) {
         const before = admissionSnapshot(park, now);
-        const proposed = {
-          id: 'production-preview',
-          parkId: park.id,
-          typeId,
-          level: 1,
-          positionX,
-          positionY,
-          entranceSide: null,
-          isMirrored: false,
-          status: BuildingStatus.ACTIVE,
-          assignedGreatFigureId: null,
-          completesAt: null,
-          createdAt: new Date(now),
-          updatedAt: new Date(now),
-        };
-        const preview = { ...park, buildings: [...park.buildings, proposed] };
         if (requiresExhibitionRoute(typeId)) this.assertExhibitionRoute(preview, proposed.id, now);
         if (before.canOpen && !admissionSnapshot(preview, now).canOpen)
           throw new BadRequestException('방문객 길을 막지 않는 위치에 시설을 놓아주세요.');
       }
-      if (materials && Object.keys(materials).length > 0)
-        await this.resources.consumeMaterials(tx, park.id, materials);
+      const localStock =
+        materials && Object.keys(materials).length > 0
+          ? await this.resources.consumeMaterials(tx, park.id, materials)
+          : 0;
+      let walletSpent = cost;
+      let loanSpent = 0;
       if (!freeVault) {
         const debit = await tx.currency.updateMany({
           where: { userId, gold: { gte: cost } },
           data: { gold: { decrement: cost } },
         });
-        if (!debit.count) throw new BadRequestException('골드가 부족합니다.');
+        if (!debit.count) {
+          if (!recoveryOpening) throw new BadRequestException('골드가 부족합니다.');
+          if (
+            type.category === BuildingCategory.DINOSAUR &&
+            !admissionSnapshot(preview, now).connectedHabitatIds.includes(proposed.id)
+          )
+            throw new BadRequestException(
+              '복구할 서식지는 정문과 관람길이 이어지는 곳에 지어주세요.',
+            );
+          ({ walletSpent, loanSpent } = await payRecoveryPurchase(
+            tx,
+            userId,
+            settledAt,
+            { kind: 'building', id: typeId },
+            cost,
+          ));
+        }
       }
       const building = await tx.building.create({
         data: {
@@ -371,25 +515,43 @@ export class BuildingService {
           isMirrored: isMirrored ?? false,
           status: freeVault ? BuildingStatus.ACTIVE : BuildingStatus.CONSTRUCTING,
           completesAt,
+          ...(loanSpent > 0 && { recoveryLoanGold: loanSpent }),
         },
       });
+      if (completesAt && seconds < baseSeconds)
+        await scheduleSupport(tx, userId, builder, 'build:' + building.id, completesAt);
+      if (park.level >= 20 && localStock >= 20)
+        await markLocalBuild(tx, park.id, building.id, typeId, 1);
+      if (freeVault) {
+        await recordParkActions(tx, park, [
+          { kind: 'facility', building: building.id, type: typeId, rank: 1, upgrade: false },
+        ]);
+      }
       if (!freeVault) {
         const currency = await tx.currency.findUniqueOrThrow({ where: { userId } });
         await tx.transaction.create({
           data: {
-            ...(facility ? { id: researchFacilityReceiptId(building.id, 1) } : {}),
+            ...(facility
+              ? { id: researchFacilityReceiptId(building.id, 1) }
+              : cost !== baseGold
+                ? { id: miraBuildingReceiptId(building.id, 1) }
+                : ORIGINAL_CONSTRUCTION_GOLD[typeId] !== undefined
+                  ? { id: initialConstructionReceiptId(building.id) }
+                  : {}),
             userId,
             type: 'SPEND',
             currencyType: 'gold',
-            amount: -cost,
+            amount: -walletSpent,
             reason: `시설 건설: ${type.nameKo}`,
             balanceAfter: currency.gold,
           },
         });
       }
+      const queue = await saveMiraConstruction(tx, park.id, building.id, settledAt, startsAt);
       return {
-        ...this.enrichBuildingData(building),
-        goldSpent: cost,
+        ...this.enrichBuildingData(building, { ...park, miraConstructionQueue: queue }),
+        goldSpent: walletSpent,
+        ...(loanSpent > 0 && { loanSpent }),
         constructionTime: seconds,
         completesAt,
       };
@@ -404,14 +566,14 @@ export class BuildingService {
       await this.operations.settleInTransaction(tx, userId);
       const building = await tx.building.findUnique({
         where: { id: buildingId },
-        include: { park: { select: { userId: true } } },
+        include: { park: { select: BUILDING_PARK_DETAILS } },
       });
       if (!building) throw new NotFoundException('건물을 찾을 수 없습니다.');
       if (building.park.userId !== userId)
         throw new ForbiddenException('이 건물에 접근할 권한이 없습니다.');
       return {
         completed: building.status === BuildingStatus.ACTIVE,
-        building: this.enrichBuildingData(building),
+        building: this.enrichBuildingData(building, building.park),
         remainingSeconds: building.completesAt
           ? Math.max(0, Math.ceil((building.completesAt.getTime() - Date.now()) / 1000))
           : 0,
@@ -424,15 +586,30 @@ export class BuildingService {
    */
   async instantComplete(buildingId: string, userId: string) {
     return this.prisma.$transaction(async (tx) => {
-      await this.operations.settleInTransaction(tx, userId, false, undefined, { buildingId });
+      const { settledAt } = await this.operations.settleInTransaction(
+        tx,
+        userId,
+        false,
+        undefined,
+        { buildingId },
+      );
       const building = await tx.building.findUnique({
         where: { id: buildingId },
-        include: { park: { select: { userId: true } } },
+        include: { park: { select: BUILDING_PARK_DETAILS } },
       });
       if (!building) throw new NotFoundException('건물을 찾을 수 없습니다.');
       if (building.park.userId !== userId)
         throw new ForbiddenException('이 건물에 접근할 권한이 없습니다.');
-      if (building.status === BuildingStatus.ACTIVE) return this.enrichBuildingData(building);
+      if (building.status === BuildingStatus.ACTIVE)
+        return this.enrichBuildingData(building, building.park);
+      if (
+        miraConstructionStartsAt(
+          building.park.miraConstructionQueue,
+          buildingId,
+          settledAt.getTime(),
+        )
+      )
+        throw new BadRequestException('예약한 공사가 시작되면 즉시 완료할 수 있어요.');
       if (
         building.status === BuildingStatus.UPGRADING &&
         (getResearchFacilityUpgrade(building.typeId, building.level)?.minimumDurationSeconds ?? 0) >
@@ -454,19 +631,40 @@ export class BuildingService {
         where: { id: buildingId },
         data: { status: BuildingStatus.ACTIVE, completesAt: null },
       });
-      return { ...this.enrichBuildingData(updated), diamondSpent: 10 };
+      if (
+        passiveProductionMaterial(building.typeId) &&
+        building.status === BuildingStatus.CONSTRUCTING
+      )
+        await initializePassiveProduction(tx, building.id, settledAt);
+      await releaseMiraConstruction(tx, building.park, building, settledAt);
+      await recordParkActions(tx, building.park, [
+        {
+          kind: 'facility',
+          building: building.id,
+          type: building.typeId,
+          rank: building.level,
+          upgrade: building.status === BuildingStatus.UPGRADING,
+        },
+      ]);
+      return { ...this.enrichBuildingData(updated, building.park), diamondSpent: 10 };
     });
   }
 
   /**
    * 건물 업그레이드
    */
-  async upgrade(buildingId: string, userId: string, targetLevel?: number) {
+  async upgrade(buildingId: string, userId: string, targetLevel?: number, reserve?: boolean) {
     return this.prisma.$transaction(async (tx) => {
-      await this.operations.settleInTransaction(tx, userId, false, undefined, { buildingId });
+      const { settledAt, recoveryOpening } = await this.operations.settleInTransaction(
+        tx,
+        userId,
+        false,
+        undefined,
+        { buildingId },
+      );
       const building = await tx.building.findUnique({
         where: { id: buildingId },
-        include: { park: { include: { buildings: true } } },
+        include: { park: { include: { buildings: true, technologyResearch: admissionResearch } } },
       });
       if (!building) throw new NotFoundException('건물을 찾을 수 없습니다.');
       if (building.park.userId !== userId)
@@ -474,10 +672,11 @@ export class BuildingService {
       const nextLevel = building.level + 1;
       if (targetLevel !== undefined) {
         if (targetLevel <= building.level)
-          return { ...this.enrichBuildingData(building), goldSpent: 0 };
+          return { ...this.enrichBuildingData(building, building.park), goldSpent: 0 };
         if (targetLevel !== nextLevel)
           throw new BadRequestException('현재 시설의 다음 레벨을 확인해주세요.');
       }
+      if (!isRestorationBuilding(building.typeId)) assertNormalParkOperation({ recoveryOpening });
       if (building.status !== BuildingStatus.ACTIVE)
         throw new BadRequestException('완공된 시설을 선택해주세요.');
       const type = getBuildingById(building.typeId);
@@ -487,7 +686,13 @@ export class BuildingService {
       const isPlatform = building.typeId === PARK_ADMISSION.platformTypeId;
       const platformUpgrade = isPlatform ? getViewingPlatformUpgrade(nextLevel) : undefined;
       const securityUpgrade = getSecurityCenterUpgrade(building.typeId, nextLevel);
-      const configuredUpgrade = platformUpgrade ?? securityUpgrade;
+      const entranceUpgrade =
+        building.typeId === PARK_ADMISSION.entranceTypeId
+          ? getParkEntranceUpgrade(nextLevel)
+          : undefined;
+      if (entranceUpgrade && building.park.level < entranceUpgrade.parkLevel)
+        throw new BadRequestException(`파크 Lv.${entranceUpgrade.parkLevel}부터 강화할 수 있어요.`);
+      const configuredUpgrade = platformUpgrade ?? securityUpgrade ?? entranceUpgrade;
       const facility = getResearchFacilityUpgrade(building.typeId, nextLevel);
       const claimedFirstHero =
         platformUpgrade?.materials.metal || facility?.afterFirstHero
@@ -517,23 +722,57 @@ export class BuildingService {
         );
         if (block) throw new BadRequestException(block);
       }
-      await this.assertBuilderSlot(tx, building.parkId, building.park.buildings, claimedFirstHero);
+      const startsAt = await scheduleMiraConstruction(
+        tx,
+        building.park,
+        building.typeId,
+        settledAt,
+        reserve,
+        claimedFirstHero,
+      );
       const genericUpgrade = getGenericBuildingUpgradeQuote(building.typeId, nextLevel);
-      const upgradeCost = facility?.costs.gold ?? configuredUpgrade?.gold ?? genericUpgrade.gold;
-      const upgradeTime =
-        (facility && Math.max(facility.durationSeconds, facility.minimumDurationSeconds)) ??
-        configuredUpgrade?.seconds ??
-        genericUpgrade.seconds;
-      const materials = facility
-        ? researchFacilityMaterials(facility)
-        : configuredUpgrade?.materials;
-      if (materials) await this.resources.consumeMaterials(tx, building.park.id, materials);
+      const baseGold = facility?.costs.gold ?? configuredUpgrade?.gold ?? genericUpgrade.gold;
+      const {
+        gold: upgradeCost,
+        seconds: baseUpgradeTime,
+        materials,
+      } = applyConstructionResearch(
+        researchAt(building.park.technologyResearch, settledAt.getTime()),
+        calculateMiraBuildingGold(building.typeId, building.park.leaderId, baseGold),
+        facility?.durationSeconds ?? configuredUpgrade?.seconds ?? genericUpgrade.seconds,
+        facility ? researchFacilityMaterials(facility) : configuredUpgrade?.materials,
+        facility?.minimumDurationSeconds,
+      );
+      const localStock = materials
+        ? await this.resources.consumeMaterials(tx, building.park.id, materials)
+        : 0;
+      if (building.park.level >= 20 && localStock >= 20)
+        await markLocalBuild(
+          tx,
+          building.park.id,
+          building.id,
+          building.typeId,
+          building.level + 1,
+        );
       const debit = await tx.currency.updateMany({
         where: { userId, gold: { gte: upgradeCost } },
         data: { gold: { decrement: upgradeCost } },
       });
       if (!debit.count) throw new BadRequestException('골드가 부족합니다.');
-      const completesAt = new Date(Date.now() + upgradeTime * 1000);
+      const builder = support(
+        (await tx.userGreatFigure?.findMany?.({ where: { userId } })) ?? [],
+        'build',
+      );
+      const upgradeTime = shortened(baseUpgradeTime, builder, facility?.minimumDurationSeconds);
+      const completesAt = new Date(startsAt.getTime() + upgradeTime * 1000);
+      if (upgradeTime < baseUpgradeTime)
+        await scheduleSupport(
+          tx,
+          userId,
+          builder,
+          'upgrade:' + buildingId + ':' + nextLevel,
+          completesAt,
+        );
       const updated = await tx.building.update({
         where: { id: buildingId },
         data: { status: BuildingStatus.UPGRADING, level: { increment: 1 }, completesAt },
@@ -545,7 +784,9 @@ export class BuildingService {
             ? { id: researchFacilityReceiptId(buildingId, nextLevel) }
             : securityUpgrade
               ? { id: securityCenterUpgradeReceiptId(buildingId) }
-              : {}),
+              : upgradeCost !== baseGold
+                ? { id: miraBuildingReceiptId(buildingId, nextLevel) }
+                : {}),
           userId,
           type: 'SPEND',
           currencyType: 'gold',
@@ -554,8 +795,15 @@ export class BuildingService {
           balanceAfter: currency.gold,
         },
       });
+      const queue = await saveMiraConstruction(
+        tx,
+        building.parkId,
+        buildingId,
+        settledAt,
+        startsAt,
+      );
       return {
-        ...this.enrichBuildingData(updated),
+        ...this.enrichBuildingData(updated, { ...building.park, miraConstructionQueue: queue }),
         goldSpent: upgradeCost,
         upgradeTime,
         completesAt,
@@ -567,78 +815,20 @@ export class BuildingService {
    * 위인 배치
    */
   async assignGreatFigure(buildingId: string, userId: string, greatFigureId: string) {
-    const building = await this.getById(buildingId, userId);
-
-    if (building.status !== BuildingStatus.ACTIVE) {
-      throw new BadRequestException('건설/업그레이드 중인 건물입니다.');
-    }
-
-    // 위인 소유 확인
-    const userGreatFigure = await this.prisma.userGreatFigure.findFirst({
-      where: {
-        id: greatFigureId,
-        userId,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await this.operations.settleInTransaction(tx, userId);
+      await changeSupport(tx, userId, { buildingId, figureId: greatFigureId }, true);
     });
-
-    if (!userGreatFigure) {
-      throw new NotFoundException('보유하지 않은 위인입니다.');
-    }
-
-    // 이미 다른 건물에 배치되어 있는지 확인
-    if (userGreatFigure.assignedBuildingId && userGreatFigure.assignedBuildingId !== buildingId) {
-      throw new BadRequestException('이미 다른 건물에 배치된 위인입니다.');
-    }
-
-    // 기존 배치된 위인 해제 + 새 위인 배치
-    await this.prisma.$transaction([
-      // 기존 위인 해제
-      this.prisma.userGreatFigure.updateMany({
-        where: { assignedBuildingId: buildingId },
-        data: { assignedBuildingId: null },
-      }),
-      // 새 위인 배치
-      this.prisma.userGreatFigure.update({
-        where: { id: greatFigureId },
-        data: { assignedBuildingId: buildingId },
-      }),
-      // 건물에 위인 ID 저장
-      this.prisma.building.update({
-        where: { id: buildingId },
-        data: { assignedGreatFigureId: greatFigureId },
-      }),
-    ]);
-
     return this.getById(buildingId, userId);
   }
-
-  /**
-   * 위인 해제
-   */
   async unassignGreatFigure(buildingId: string, userId: string) {
-    const building = await this.getById(buildingId, userId);
-
-    if (!building.assignedGreatFigureId) {
-      throw new BadRequestException('배치된 위인이 없습니다.');
-    }
-
-    await this.prisma.$transaction([
-      this.prisma.userGreatFigure.updateMany({
-        where: { assignedBuildingId: buildingId },
-        data: { assignedBuildingId: null },
-      }),
-      this.prisma.building.update({
-        where: { id: buildingId },
-        data: { assignedGreatFigureId: null },
-      }),
-    ]);
-
+    await this.prisma.$transaction(async (tx) => {
+      await this.operations.settleInTransaction(tx, userId);
+      await changeSupport(tx, userId, { buildingId }, false);
+    });
     return this.getById(buildingId, userId);
   }
 
-  /**
-   * 건물 이동
-   */
   async move(
     buildingId: string,
     userId: string,
@@ -671,10 +861,10 @@ export class BuildingService {
           where: { id: buildingId },
           data: { isMirrored },
         });
-        return this.enrichBuildingData(updated);
+        return this.enrichBuildingData(updated, park);
       }
       if (
-        building.typeId === FIRST_HYBRID_HABITAT_ID &&
+        (building.typeId === FIRST_HYBRID_HABITAT_ID || buildingExtraTiles(building).length > 0) &&
         park.dinosaurs.some(
           (dinosaur) =>
             dinosaur.isInPark &&
@@ -692,11 +882,22 @@ export class BuildingService {
         );
         this.assertExhibitionRoute({ ...park, buildings: preview }, buildingId, Date.now());
       }
+      if (hasFigureRoadOrnament(park.buildings)) await syncFigureQualifications(tx, userId);
       const updated = await tx.building.update({
         where: { id: buildingId },
         data: { positionX, positionY, ...(isMirrored === undefined ? {} : { isMirrored }) },
       });
-      return this.enrichBuildingData(updated);
+      if (
+        habitatCanExpand(building.typeId) &&
+        (positionX !== building.positionX || positionY !== building.positionY)
+      ) {
+        const state = readHabitatExpansion(park.habitatExpansion);
+        await tx.park.update({
+          where: { id: park.id },
+          data: { habitatExpansion: { ...state, revision: state.revision + 1 } },
+        });
+      }
+      return this.enrichBuildingData(updated, park);
     });
   }
 
@@ -716,7 +917,7 @@ export class BuildingService {
       );
       const building = await tx.building.findUnique({
         where: { id: buildingId },
-        include: { park: { select: { userId: true } } },
+        include: { park: { select: { ...BUILDING_PARK_DETAILS, resortService: true } } },
       });
       if (!building) throw new NotFoundException('건물을 찾을 수 없습니다.');
       if (building.park.userId !== userId)
@@ -728,6 +929,11 @@ export class BuildingService {
       if (building.typeId === GOLD_VAULT_ID)
         throw new BadRequestException('파크 금고는 무료 이동으로 위치를 바꿀 수 있어요.');
       const at = settledAt.getTime();
+      if (
+        building.typeId === PARK_RESORT.buildingTypeId &&
+        resortHasGuests(building.park.resortService, at)
+      )
+        throw new BadRequestException('파크를 휴장하고 투숙객이 체크아웃한 뒤 철거해주세요.');
       if (building.typeId === SECURITY_CENTER_TYPE_ID && activeAt(building, at)) {
         const park = await tx.park.findUniqueOrThrow({
           where: { id: building.parkId },
@@ -747,7 +953,7 @@ export class BuildingService {
         (await tx.productionJob.findUnique({ where: { activeSlot: building.id } }))
       )
         throw new BadRequestException('생산품을 먼저 수령한 뒤 시설을 철거해주세요.');
-      if (building.typeId === FIRST_HYBRID_HABITAT_ID) {
+      if (building.typeId === FIRST_HYBRID_HABITAT_ID || buildingExtraTiles(building).length > 0) {
         const dinosaurs = await tx.dinosaur.findMany({
           where: { parkId: building.parkId, isInPark: true },
         });
@@ -763,11 +969,7 @@ export class BuildingService {
         select: { parkId: true },
       });
       if (synthesis) throw new BadRequestException('합성 결과를 수령한 뒤 연구소를 철거해주세요.');
-      if (building.assignedGreatFigureId)
-        await tx.userGreatFigure.updateMany({
-          where: { assignedBuildingId: buildingId },
-          data: { assignedBuildingId: null },
-        });
+      if (building.assignedGreatFigureId) await changeSupport(tx, userId, { buildingId }, false);
       // Older security centers used the generic price. Use the actual receipt for newer ones.
       const securityUpgradeReceipt =
         building.typeId === SECURITY_CENTER_TYPE_ID &&
@@ -791,6 +993,48 @@ export class BuildingService {
           })
         : [];
       const facilityPaid = new Map(facilityReceipts.map(({ id, amount }) => [id, -amount]));
+      const miraReceipts =
+        building.park.leaderId === 'mira' && isMiraBuildingEligible(building.typeId)
+          ? await tx.transaction.findMany({
+              where: {
+                userId,
+                id: {
+                  in: Array.from({ length: building.level }, (_, index) =>
+                    miraBuildingReceiptId(buildingId, index + 1),
+                  ),
+                },
+              },
+              select: { id: true, amount: true },
+            })
+          : [];
+      const miraPaid = new Map(miraReceipts.map(({ id, amount }) => [id, -amount]));
+      const financedConstruction = building.recoveryLoanGold ?? 0;
+      const originalPrice = ORIGINAL_CONSTRUCTION_GOLD[building.typeId];
+      const initialReceipt =
+        originalPrice === undefined
+          ? null
+          : await tx.transaction.findUnique({
+              where: { id: initialConstructionReceiptId(buildingId), userId },
+              select: { amount: true },
+            });
+      const initialInvestment = initialReceipt
+        ? -initialReceipt.amount + financedConstruction
+        : originalPrice;
+      for (const [receipts, id] of [
+        [facilityPaid, researchFacilityReceiptId(buildingId, 1)],
+        [miraPaid, miraBuildingReceiptId(buildingId, 1)],
+      ] as const) {
+        const walletPaid = receipts.get(id);
+        if (walletPaid !== undefined && financedConstruction)
+          receipts.set(id, walletPaid + financedConstruction);
+      }
+      const rideReceipt =
+        building.typeId === PARK_DINOSAUR_RIDES.buildingTypeId
+          ? await tx.transaction.findUnique({
+              where: { id: rideBuildingReceiptId(buildingId), userId },
+              select: { amount: true },
+            })
+          : null;
       let invested = 0;
       for (let level = 1; level <= building.level; level++) {
         const stepPrice =
@@ -799,9 +1043,15 @@ export class BuildingService {
             : securityUpgradeReceipt && level === SECURITY_CENTER_LEVEL_TWO_UPGRADE.targetLevel
               ? -securityUpgradeReceipt.amount
               : facilityPaid.get(researchFacilityReceiptId(buildingId, level));
-        invested += stepPrice ?? getGenericBuildingUpgradeQuote(building.typeId, level).gold;
+        invested +=
+          miraPaid.get(miraBuildingReceiptId(buildingId, level)) ??
+          (rideReceipt && level === 1 ? -rideReceipt.amount : undefined) ??
+          (level === 1 ? initialInvestment : undefined) ??
+          stepPrice ??
+          getGenericBuildingUpgradeQuote(building.typeId, level).gold;
       }
-      const refund = Math.floor(invested * 0.5);
+      const refund = Math.floor(Math.max(0, invested - financedConstruction) * 0.5);
+      const loanCredit = Math.floor(invested * 0.5) - refund;
       const readyLevelFlag =
         building.typeId === PARK_ADMISSION.platformTypeId &&
         growthFacilityHasCompletedLevel(building, PARK_LEVEL_SEVEN_GROWTH.platformLevel)
@@ -820,7 +1070,16 @@ export class BuildingService {
         });
       }
       await retainDemolishedGrowthFacility(tx, userId, building);
+      await retainDemolishedConstructionGp(tx, userId, building, settledAt);
+      if (completedFigureBuildingLevel(building, settledAt) > 0) {
+        await recordFigureActivities(tx, userId, [
+          { key: FIGURE_ACTIVITY.builtFacility, subjectId: building.id },
+        ]);
+        await syncFigureQualifications(tx, userId);
+      }
       await tx.building.delete({ where: { id: buildingId } });
+      await releaseMiraConstruction(tx, building.park, building, settledAt);
+      if (loanCredit > 0) await applyRecoveryLoanCredit(tx, building.parkId, loanCredit);
       await tx.currency.update({ where: { userId }, data: { gold: { increment: refund } } });
       return { demolished: true, goldRefund: refund };
     });
@@ -842,21 +1101,12 @@ export class BuildingService {
     const buildingData = getBuildingById(building.typeId);
     const baseBonus = buildingData?.baseBonus || 5;
 
-    let bonus = calculateBuildingBonus(baseBonus, building.level);
-
-    // 위인 배치 시 추가 보너스
-    if (building.assignedGreatFigureId) {
-      const greatFigure = await this.prisma.userGreatFigure.findUnique({
-        where: { id: building.assignedGreatFigureId },
-      });
-
-      if (greatFigure) {
-        // 위인 레벨에 따른 추가 보너스
-        bonus += greatFigure.level * 2; // 위인 레벨당 2%
-      }
-    }
-
+    const bonus = calculateBuildingBonus(baseBonus, building.level);
+    const member = building.assignedGreatFigureId
+      ? await this.prisma.userGreatFigure.findFirst({ where: { assignedBuildingId: building.id } })
+      : null;
     return {
+      support: member ? profileAt(member) : null,
       buildingId,
       typeId: building.typeId,
       level: building.level,
@@ -869,7 +1119,14 @@ export class BuildingService {
   /**
    * 건물 데이터 보강 (추가 정보 계산)
    */
-  private enrichBuildingData(building: Building) {
+  private enrichBuildingData(
+    building: Building,
+    park?: {
+      leaderId: string | null;
+      miraConstructionQueue: Prisma.JsonValue;
+      technologyResearch?: ResearchHistory;
+    },
+  ) {
     // game-data에서 건물 정보 가져오기
     const buildingData = getBuildingById(building.typeId);
     const baseBonus = buildingData?.baseBonus || 5;
@@ -890,7 +1147,15 @@ export class BuildingService {
     return {
       ...building,
       currentBonus: Math.floor(currentBonus),
-      nextLevelCost,
+      nextLevelCost:
+        nextLevelCost === null
+          ? null
+          : applyConstructionResearch(
+              researchAt(park?.technologyResearch),
+              calculateMiraBuildingGold(building.typeId, park?.leaderId, nextLevelCost),
+              0,
+            ).gold,
+      startsAt: miraConstructionStartsAt(park?.miraConstructionQueue, building.id),
       maxLevel: maximumLevel,
       isMaxLevel: building.level >= maximumLevel,
     };

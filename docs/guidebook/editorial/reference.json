@@ -21,31 +21,32 @@
     "docs/dino_park_technical_design.md": "5f72fab078b1c0c48a60f162e3d75cd668d67ea32ad6d868173c4ba1c6de2792",
     "docs/dino_park_tycoon_gdd.md": "1158c4f02d29e0573a0d51c6bac2ca644737e712839ae3b6e2c7078b9597dfc7",
     "docs/dino_park_ui_art_guide.md": "343c567c10f4fc6bc5e7a3af7894adb925edb64858731b56a56507cdec11ad98",
-    "docs/current/story-progression.md": "7d40ce5bf2906d95cf490ce73923221eac43b7570320616b7070d7dedb195a9a",
-    "docs/current/game-design.md": "0fec23ad7a4548be152ef4efd925757c7c015834710b80e3dcc8b44539d350d9",
-    "docs/current/resources-and-production.md": "c2b23f043c76c271a72e5b89d7d1339d1251fae6f35e2c6e0de8502657d8609d",
-    "docs/current/balance.md": "f625f4c3026d0fce6570d8eef1d3f03edb01b354338d7102dea3545fc17fedd8",
-    "docs/current/dna-and-collection.md": "52eae44d31af9290ce96d998b276e2c5f5679152dd5e6023afe4737958e69324",
-    "docs/current/buildings.md": "3d3d0d99b0305df54f8b4c83b6e8ef06e8bd1e9ff290b366cf76015893417280",
-    "docs/current/research-trees.md": "c882185dc1555a64a78ec7cff4bc8b96b767915bb161b2b307db5016db8f3218",
-    "docs/current/research-effects.md": "6ccefe4ed9ed382db81032f6d1b58064fce5e526ceebf721525af3e95fc6ba5b",
+    "docs/current/story-progression.md": "c7208cfefd8f9c7a79348604b17c12904506242015c010d91c9391b0d34ceb9a",
+    "docs/current/game-design.md": "3e6c29c8b46cc9e18d30276995098a82f7ad90f26970ab7bf50144d1488a9d77",
+    "docs/current/resources-and-production.md": "0bd3374ede07274c5c79a99d6732f169f9da280f0f45df51b33c1f9c37c8844b",
+    "docs/current/balance.md": "6798fadd5789ff9036355682392c81b2168ba7d85eb905fb2c80cc727bda30e8",
+    "docs/current/dna-and-collection.md": "ee04fe7745f8929d0454f2cc0fa3426dab5fe6d5151138bb2c6744ff3f525f08",
+    "docs/current/buildings.md": "bb4f44df5c22057c9ea2678643af6757d3da071d42a9760e2bd7d755c40bcd85",
+    "docs/current/research-trees.md": "1c016c58cd53acd8d1c99376404192602aec186e214fe7811cfaa2d51c7e3f5f",
+    "docs/current/research-effects.md": "fd8fa0d7d88fd0eb28c6640958a4ec5501412a60cd22fce044e039288b4150eb",
     "docs/current/exploration-play.md": "6aca0449ca83cfa69618ad7807c4ec0e17a2e458029b03ca367506856eb01477",
-    "docs/current/building-upgrade-tables.md": "07e46a98e62485a8ba6af600d2760e2f0c2ca48993a40ad1cdc0d292c3957331",
-    "docs/current/research-cost-tables.md": "89abc0a7fa88ee7ad81b90303f46fc788a39de2fce23da296d3522a2b64ef57c",
-    "docs/current/research-effect-tables.md": "231d3474704009a495c7806f87edf7437521d363c1e88cb0449f21073dee08b5",
-    "docs/current/followup-content-tables.md": "4217a04fd60ec098fc134e4fc50c7fd16d0fedfdf7adadb6f2ab8fa309881154",
-    "docs/current/dinosaur-acquisition-tables.md": "3fcae03a2d715b51852a8916f0080041e8f4753535e4746798a56162fab00ae7",
+    "docs/current/building-upgrade-tables.md": "30ddef8c494d51c450099446545beae1bc2dad47b4428c1021d1cc2809b164c2",
+    "docs/current/research-cost-tables.md": "a1d1be1443e3cf6b3841ef808453828a7b6186ebbf84f8ba408bd094150c806b",
+    "docs/current/research-effect-tables.md": "134fe00213b29921a7913cdb9af75d3a41aac5472b000a69403b7d3095865c6f",
+    "docs/current/followup-content-tables.md": "9e9a945624017b4f80476a50a1e21da712579d48e41cf267d8c1e64fa44da80f",
+    "docs/current/dinosaur-acquisition-tables.md": "124813471417bd4e8061c2de13e567fdbfc21dfbbdaecb0a65d01e652f0b4581",
     "docs/current/dinosaur-acquisition.md": "c7e62f23c01893a3515d9aba62e9756491c224a48a44230b96ac7d9487977efe",
-    "docs/current/great-figures.md": "f887d8de620f559b504c9b9f6c2e90c0f85aa20f824225720440c691624e0690",
-    "docs/current/production-and-services.md": "e9974c9679bb8c485da72c0a06e3ac9d991ac9a5bdd60efe0972f9e2f35284f0",
-    "docs/current/story-and-characters.md": "5495cdce429b534a0dc5c3a9b47cba448650ebd7da0b878cd16887eab79712f9",
-    "docs/current/park-progression.md": "e682d84e9f7941d3b913a486501c1240d461c0b361e7e10d1f13e033379a6f80",
-    "docs/current/park-progression-tables.md": "f8b3959605b4a1d2f8ee9f3285ac9af82f87d6bdd72869df6e7269df7442881d",
+    "docs/current/great-figures.md": "6737fa5376a847908bb87487b3eb6381738cb14fdfbc5917a7d6c2243f16c13c",
+    "docs/current/production-and-services.md": "c48624dc7a039f9bea4a1a34eac7b83da5bc7d937733b54e0fd9f5fe2111fdd1",
+    "docs/current/story-and-characters.md": "012e2951e24fe63add3cfe3bcb5340a851a9187103e084fc35712ac8a9e1d62b",
+    "docs/current/park-progression.md": "f943957c23c80f13a0a425804306267c201cf2d506862120c748d16a18b0b735",
+    "docs/current/park-progression-tables.md": "1ef9895a455e99d8306173df91e8a9813cb11284e1f227a4a1cd3c200de4416c",
     "apps/client/public/assets/placeholders/triceratops.svg": "65ac6be5171bc0a0cdc45c350bdeae0c713c3a3f576229cde375fda7fd021eaf",
     "apps/client/public/assets/placeholders/stegosaurus.svg": "9c092dbdb92929fb146aa2b0917cc6e029ab4cd3347a8bdf964c8713aca32752",
     "apps/client/public/assets/placeholders/stegoceratops.svg": "4ca36f3af95a4961ced65b051ac9014b287dfc2cf88db66458cbfe4c4f14de1c",
     "apps/client/public/assets/placeholders/habitat-hybrid-zone.svg": "316c4f4361e89d1ca59974c94b7611ec54306dd69a8d7fc9df5e608450f9dfe9",
-    "apps/client/public/assets/placeholders/research-dna-lab.svg": "442336101921aeb4ca8a428917e7d6aeb48551cde2bc5bbed961ad698ccf6140"
+    "apps/client/public/assets/placeholders/research-dna-lab.svg": "442336101921aeb4ca8a428917e7d6aeb48551cde2bc5bbed961ad698ccf6140",
+    "docs/current/habitat-welfare.md": "48200a34bdd65a68961bea370a859e74d940d7a28e7296eec5e27a94ed377314"
   },
   "content": {
     "kind": "Read-only guidebook coverage audit and index candidates; not new game planning or rendered artifact QA",
@@ -98,7 +99,7 @@
     "canonical_documents": [
       {
         "path": "docs/current/game-design.md",
-        "sha256": "0fec23ad7a4548be152ef4efd925757c7c015834710b80e3dcc8b44539d350d9",
+        "sha256": "548038195a27a6d7f788d4c88bf76e1a08ce80629a87bf79a16e29385b58ac60",
         "role": "canonical",
         "headings": [
           {
@@ -119,80 +120,100 @@
           {
             "level": 2,
             "title": "2. 핵심 루프",
-            "line": 42
+            "line": 44
           },
           {
             "level": 2,
             "title": "3. 먼저 완성할 플레이 범위",
-            "line": 56
+            "line": 58
           },
           {
             "level": 2,
             "title": "4. 공간과 파크 운영",
-            "line": 66
+            "line": 68
+          },
+          {
+            "level": 3,
+            "title": "정문 강화와 입장 처리량",
+            "line": 82
+          },
+          {
+            "level": 3,
+            "title": "초승달 만 선착장",
+            "line": 88
+          },
+          {
+            "level": 4,
+            "title": "소형 리조트",
+            "line": 102
           },
           {
             "level": 3,
             "title": "전시 확장과 관람대 강화",
-            "line": 79
+            "line": 108
+          },
+          {
+            "level": 4,
+            "title": "도로 편집과 전시 연결",
+            "line": 130
           },
           {
             "level": 3,
             "title": "위험 공룡 전시 준비",
-            "line": 99
+            "line": 138
           },
           {
             "level": 3,
             "title": "입장 진단에서 원인 찾기",
-            "line": 105
+            "line": 144
           },
           {
             "level": 3,
             "title": "금고와 탐험가 파견",
-            "line": 109
+            "line": 148
           },
           {
             "level": 2,
             "title": "5. 첫 10분",
-            "line": 115
+            "line": 154
           },
           {
             "level": 2,
             "title": "6. 첫 합성까지의 진행",
-            "line": 136
+            "line": 175
           },
           {
             "level": 2,
             "title": "7. 연구를 통한 확장과 시설 조작",
-            "line": 161
+            "line": 200
           },
           {
             "level": 2,
             "title": "8. 에셋",
-            "line": 186
+            "line": 227
           },
           {
             "level": 2,
             "title": "9. 현재 구현과 남은 일",
-            "line": 190
+            "line": 231
           },
           {
             "level": 2,
             "title": "10. 구현 순서와 완료 기준",
-            "line": 213
+            "line": 254
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 225
+            "line": 266
           }
         ],
         "book_chapter": "기본 게임과 성장 흐름",
-        "scope": "전시와 배치 효과, 입장 진단, 사파리와 관람 동선, 첫 플레이와 합성"
+        "scope": "플레이 흐름, 초승달 만 배편과 소형 리조트, 관람길과 전시, 배치 효과, 입장 진단과 첫 합성"
       },
       {
         "path": "docs/current/resources-and-production.md",
-        "sha256": "c2b23f043c76c271a72e5b89d7d1339d1251fae6f35e2c6e0de8502657d8609d",
+        "sha256": "d794865c82643fd00850dd1d22aa896ce49f05b1203c97a4184798e8d41193c1",
         "role": "canonical",
         "headings": [
           {
@@ -211,82 +232,97 @@
             "line": 29
           },
           {
+            "level": 3,
+            "title": "기본 물자 가격",
+            "line": 47
+          },
+          {
             "level": 2,
             "title": "3. 골드·다이아·GP",
-            "line": 51
+            "line": 63
           },
           {
             "level": 3,
             "title": "금고와 입장료 실적",
-            "line": 61
+            "line": 73
           },
           {
             "level": 2,
             "title": "4. 품질·공룡 등급·시설 레벨",
-            "line": 77
+            "line": 89
           },
           {
             "level": 2,
             "title": "5. 생산 시설과 생산 규칙",
-            "line": 94
+            "line": 106
+          },
+          {
+            "level": 3,
+            "title": "제철소에서 금속 생산",
+            "line": 125
+          },
+          {
+            "level": 3,
+            "title": "사료 공장과 급식",
+            "line": 137
           },
           {
             "level": 3,
             "title": "특수 원정 연료와 보급",
-            "line": 113
-          },
-          {
-            "level": 2,
-            "title": "6. 건설·업그레이드에서의 소비",
-            "line": 123
-          },
-          {
-            "level": 3,
-            "title": "건설자와 연구원의 병렬 작업",
             "line": 143
           },
           {
             "level": 2,
+            "title": "6. 건설·업그레이드에서의 소비",
+            "line": 153
+          },
+          {
+            "level": 3,
+            "title": "건설자와 연구원의 병렬 작업",
+            "line": 173
+          },
+          {
+            "level": 2,
             "title": "7. 공룡 돌봄과 운영 비용",
-            "line": 165
-          },
-          {
-            "level": 2,
-            "title": "8. 저장과 사용자에게 보여줄 정보",
-            "line": 183
-          },
-          {
-            "level": 2,
-            "title": "9. 공룡 알·원종·이벤트 아이템",
             "line": 195
           },
           {
             "level": 2,
+            "title": "8. 저장과 사용자에게 보여줄 정보",
+            "line": 215
+          },
+          {
+            "level": 2,
+            "title": "9. 공룡 알·원종·이벤트 아이템",
+            "line": 227
+          },
+          {
+            "level": 2,
             "title": "10. 자원 분류와 운영 범위",
-            "line": 205
+            "line": 237
           },
           {
             "level": 2,
             "title": "11. 단계별 소개와 진행 막힘 방지",
-            "line": 221
+            "line": 253
           },
           {
             "level": 2,
             "title": "12. 구현 상태·이관·완료 기준",
-            "line": 235
+            "line": 267
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 249
+            "line": 281
           }
         ],
         "book_chapter": "자원과 생산",
-        "scope": "자원 수급과 사용, 지도에서 생산품 수확과 누른 위치의 수확량 표시, 합성 재료 품질과 실험 견적, 금고와 창고의 보관 한도"
+        "scope": "자원별 획득과 사용처, 재고별 기본 물자 가격과 은행 복구 결제"
       },
       {
         "path": "docs/current/balance.md",
-        "sha256": "f625f4c3026d0fce6570d8eef1d3f03edb01b354338d7102dea3545fc17fedd8",
+        "sha256": "e938897be6a3d6aae762d2f9e00bf4bd3ca689f9783fd3a545af93e4ab07e514",
         "role": "canonical",
         "headings": [
           {
@@ -307,150 +343,155 @@
           {
             "level": 2,
             "title": "3. 최초 건설과 도입",
-            "line": 55
+            "line": 56
           },
           {
             "level": 2,
             "title": "4. 강화 비용과 시간 계산",
-            "line": 88
+            "line": 89
           },
           {
             "level": 2,
             "title": "5. 건물별 성능",
-            "line": 177
+            "line": 194
           },
           {
             "level": 2,
             "title": "6. 생산 단가",
-            "line": 221
+            "line": 240
           },
           {
             "level": 2,
             "title": "7. 입장료와 전체 금고 한도",
-            "line": 236
+            "line": 255
+          },
+          {
+            "level": 3,
+            "title": "정문 유지비와 강화",
+            "line": 277
           },
           {
             "level": 3,
             "title": "7.1 셔틀버스 구매와 운행",
-            "line": 271
+            "line": 310
           },
           {
             "level": 3,
             "title": "7.2 사파리 우리 비용",
-            "line": 289
+            "line": 328
           },
           {
             "level": 2,
             "title": "8. 진행 목표와 보존 계약",
-            "line": 293
+            "line": 334
           },
           {
             "level": 2,
             "title": "9. 검산 범위",
-            "line": 305
+            "line": 346
           },
           {
             "level": 2,
             "title": "10. 초반 목표 앵커",
-            "line": 311
+            "line": 352
           },
           {
             "level": 3,
             "title": "초반 목표 미션",
-            "line": 313
+            "line": 354
           },
           {
             "level": 3,
             "title": "초반 파크 경험치",
-            "line": 329
+            "line": 370
           },
           {
             "level": 2,
             "title": "11. 연구 재료 승급 비용",
-            "line": 344
+            "line": 385
           },
           {
             "level": 2,
             "title": "12. 건설자와 연구원 고용",
-            "line": 348
+            "line": 389
           },
           {
             "level": 2,
             "title": "13. 기술 연구 비용과 시간",
-            "line": 379
+            "line": 420
           },
           {
             "level": 2,
             "title": "14. 신규59기술의 자원·시간 산정",
-            "line": 416
+            "line": 477
           },
           {
             "level": 2,
             "title": "15. 최종 연구시간·할인·도달 가능성",
-            "line": 573
+            "line": 634
           },
           {
             "level": 2,
             "title": "16. 실제 부지 확장과 특수 사육시설",
-            "line": 590
+            "line": 651
           },
           {
             "level": 3,
             "title": "16.1. 별도로 지불하는 토지 확장",
-            "line": 592
+            "line": 653
           },
           {
             "level": 3,
             "title": "16.2. 기존 카탈로그의 특수환경5종",
-            "line": 612
-          },
-          {
-            "level": 3,
-            "title": "16.3. 전시 안전과 보유의 분리",
-            "line": 640
-          },
-          {
-            "level": 3,
-            "title": "16.4. 익룡 돔의 공간 단계",
-            "line": 648
-          },
-          {
-            "level": 2,
-            "title": "17. 탐험가 파견의 준비비와 원종 목표",
-            "line": 673
-          },
-          {
-            "level": 3,
-            "title": "17.1. 기존 연구가 여는41개 재료 미션",
             "line": 675
           },
           {
             "level": 3,
+            "title": "16.3. 전시 안전과 보유의 분리",
+            "line": 705
+          },
+          {
+            "level": 3,
+            "title": "16.4. 익룡 돔의 공간 단계",
+            "line": 713
+          },
+          {
+            "level": 2,
+            "title": "17. 탐험가 파견의 준비비와 원종 목표",
+            "line": 738
+          },
+          {
+            "level": 3,
+            "title": "17.1. 기존 연구가 여는41개 재료 미션",
+            "line": 740
+          },
+          {
+            "level": 3,
             "title": "17.2. 초기 해금 공백을 막는 기초 반복5개",
-            "line": 727
+            "line": 792
           },
           {
             "level": 3,
             "title": "17.3. 자연종 알 회수와 부화",
-            "line": 743
+            "line": 808
           },
           {
             "level": 3,
             "title": "17.4. 수령·실패·시스템 오류",
-            "line": 812
+            "line": 877
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 818
+            "line": 883
           }
         ],
         "book_chapter": "경제와 수치",
-        "scope": "운영·생산·건설·연구 수치, 금고, 셔틀버스와 사파리 우리 비용"
+        "scope": "운영·시설·기술 수치, 무료 기본 도로와 입장 정산"
       },
       {
         "path": "docs/current/dna-and-collection.md",
-        "sha256": "52eae44d31af9290ce96d998b276e2c5f5679152dd5e6023afe4737958e69324",
+        "sha256": "ee04fe7745f8929d0454f2cc0fa3426dab5fe6d5151138bb2c6744ff3f525f08",
         "role": "canonical",
         "headings": [
           {
@@ -526,60 +567,65 @@
           {
             "level": 3,
             "title": "보유·합성·전시의 서로 다른 조건",
-            "line": 218
+            "line": 220
           },
           {
             "level": 3,
             "title": "건물 성장과 연구 조건",
-            "line": 226
+            "line": 228
           },
           {
             "level": 2,
             "title": "8. 탐험 중심의 진행",
-            "line": 249
+            "line": 251
           },
           {
             "level": 2,
             "title": "9. 데이터와 구현 범위",
-            "line": 273
+            "line": 275
           },
           {
             "level": 2,
             "title": "10. 새 개체를 얻고 전시하는 방법",
-            "line": 289
+            "line": 293
+          },
+          {
+            "level": 3,
+            "title": "첫 스테고케라톱스의 전시 보호",
+            "line": 295
           },
           {
             "level": 3,
             "title": "반복 합성과 개체 능력치",
-            "line": 291
-          },
-          {
-            "level": 3,
-            "title": "지정 레시피와 새 하이브리드",
             "line": 305
           },
           {
             "level": 3,
+            "title": "지정 레시피와 새 하이브리드",
+            "line": 321
+          },
+          {
+            "level": 3,
             "title": "새 하이브리드 실험",
-            "line": 309
+            "line": 325
           },
           {
             "level": 3,
             "title": "연구자료 획득과 재현",
-            "line": 330
+            "line": 354
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 336
+            "line": 362
           }
         ],
         "book_chapter": "공룡 획득과 합성",
-        "scope": "지정 합성 15개와 부모 선택 실험, 등급별 재료 품질, 연구자료 등록과 재현"
+        "scope": "합성 재료와 원종, 비용과 확률, 첫 전시 보호, 새 계통 개발과 연구자료 재현 및 영웅 조합의 중급 재료 연속 조사"
       },
       {
         "path": "docs/current/buildings.md",
-        "sha256": "3d3d0d99b0305df54f8b4c83b6e8ef06e8bd1e9ff290b366cf76015893417280",
+        "sha256": "0ce217b9a22bd8c7f1eed1ae45b4ab6c34362b630ede9c19bb512bb3ab3a04bd",
         "role": "canonical",
         "headings": [
           {
@@ -633,112 +679,157 @@
             "line": 132
           },
           {
-            "level": 3,
-            "title": "편의 시설 12종",
+            "level": 4,
+            "title": "전시별 관람 쉼터",
             "line": 145
           },
           {
             "level": 3,
-            "title": "생산과 저장 시설",
-            "line": 164
+            "title": "편의 시설 13종",
+            "line": 159
+          },
+          {
+            "level": 4,
+            "title": "아이스크림 가게와 관람길 청소",
+            "line": 179
           },
           {
             "level": 3,
-            "title": "운영 시설 6종",
-            "line": 180
+            "title": "생산과 저장 시설",
+            "line": 187
+          },
+          {
+            "level": 3,
+            "title": "운영 시설",
+            "line": 204
           },
           {
             "level": 3,
             "title": "장식 6종",
-            "line": 191
+            "line": 215
           },
           {
             "level": 2,
             "title": "5. 첫 전시 시설과 확장 후보",
-            "line": 205
+            "line": 229
           },
           {
             "level": 3,
             "title": "금고·누적 입장료의 구분",
-            "line": 218
+            "line": 242
           },
           {
             "level": 2,
             "title": "6. 초반부터 장기 성장까지의 도입 순서",
-            "line": 224
+            "line": 248
           },
           {
             "level": 2,
             "title": "7. 구현·이관과 보존 계약",
-            "line": 240
+            "line": 264
           },
           {
             "level": 2,
-            "title": "8. 연구 해금 뒤의 실제 확장·사육",
-            "line": 272
+            "title": "8. 부지 확장과 특수 환경 사육",
+            "line": 296
           },
           {
             "level": 3,
             "title": "8.1 토지의 유료 확장과 입구 미리보기",
-            "line": 276
+            "line": 300
           },
           {
             "level": 4,
             "title": "중반 인접 필지 매입",
-            "line": 286
+            "line": 310
           },
           {
             "level": 4,
             "title": "대형 파크의 관람 교통",
-            "line": 294
+            "line": 322
           },
           {
             "level": 4,
             "title": "사파리 지프 투어",
-            "line": 302
+            "line": 330
+          },
+          {
+            "level": 4,
+            "title": "2차 차단선 설치와 점검",
+            "line": 349
+          },
+          {
+            "level": 4,
+            "title": "울타리 모서리 회전",
+            "line": 359
+          },
+          {
+            "level": 4,
+            "title": "가로·세로로 이어지는 관람길",
+            "line": 367
           },
           {
             "level": 4,
             "title": "사파리 시범 관람",
-            "line": 321
+            "line": 375
           },
           {
             "level": 4,
             "title": "스테고사우루스 3D 관람",
-            "line": 327
+            "line": 381
           },
           {
             "level": 3,
             "title": "8.2 기존 특수환경5시설의 역할과 외형",
-            "line": 333
+            "line": 387
           },
           {
             "level": 3,
             "title": "서식지 블록과 익룡 돔 공간",
-            "line": 357
+            "line": 413
+          },
+          {
+            "level": 4,
+            "title": "초원 환경과 사육사",
+            "line": 429
+          },
+          {
+            "level": 4,
+            "title": "사육 공간과 합사",
+            "line": 437
+          },
+          {
+            "level": 4,
+            "title": "스트레스가 쌓이는 조건",
+            "line": 464
+          },
+          {
+            "level": 4,
+            "title": "스트레스 단계와 관람 휴식",
+            "line": 480
           },
           {
             "level": 3,
             "title": "8.3 호환 판정·격리·거대종",
-            "line": 371
+            "line": 517
           },
           {
             "level": 3,
             "title": "8.4 에셋·실행 상태",
-            "line": 475
+            "line": 621
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 481
+            "line": 627
           }
         ],
         "book_chapter": "건물 역할과 사육 호환",
-        "scope": "건물 역할과 강화, 실외 서식지 울타리와 부지, 셔틀버스와 사파리 설계·관람, 종별 전시 조건"
+        "scope": "시설 배치와 서식지 확장, 해양관의 건설과 첫 관람에 필요한 공간"
       },
       {
         "path": "docs/current/research-trees.md",
-        "sha256": "c882185dc1555a64a78ec7cff4bc8b96b767915bb161b2b307db5016db8f3218",
+        "sha256": "8d8d09b19ef56831ab67ef4c08da88fe37230f0e83902eb9a55ab397118aa3f5",
         "role": "canonical",
         "headings": [
           {
@@ -778,51 +869,51 @@
           },
           {
             "level": 3,
-            "title": "탐험: 18개",
-            "line": 112
+            "title": "탐험: 15개",
+            "line": 120
           },
           {
             "level": 3,
             "title": "유전: 18개",
-            "line": 134
+            "line": 142
           },
           {
             "level": 2,
             "title": "4. 권한과 콘텐츠의 실제 적용",
-            "line": 162
+            "line": 170
           },
           {
             "level": 2,
             "title": "5. 기본 연구 효과 수치",
-            "line": 171
+            "line": 179
           },
           {
             "level": 2,
             "title": "6. 기존 효과의 중첩과 새 효과의 경계",
-            "line": 192
+            "line": 200
           },
           {
             "level": 2,
             "title": "7. 시설·재료·연구의 목적",
-            "line": 213
+            "line": 221
           },
           {
             "level": 2,
             "title": "8. 단계별 노출과 남은 수치 설계",
-            "line": 229
+            "line": 237
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 237
+            "line": 245
           }
         ],
         "book_chapter": "연구트리 구조",
-        "scope": "4계열 기술과 탐험 해금, 연구소·시설 고도화·연구원, 초기 정형 확장과 중반 인접 필지 매입의 해금 구분"
+        "scope": "네 계열 기술과 연구소·시설 해금, 해양 생물 사육의 단계별 조건"
       },
       {
         "path": "docs/current/research-effects.md",
-        "sha256": "6ccefe4ed9ed382db81032f6d1b58064fce5e526ceebf721525af3e95fc6ba5b",
+        "sha256": "fd8fa0d7d88fd0eb28c6640958a4ec5501412a60cd22fce044e039288b4150eb",
         "role": "canonical",
         "headings": [
           {
@@ -1250,7 +1341,7 @@
       },
       {
         "path": "docs/current/building-upgrade-tables.md",
-        "sha256": "07e46a98e62485a8ba6af600d2760e2f0c2ca48993a40ad1cdc0d292c3957331",
+        "sha256": "2900a6fd02a0ab3c53a93c775548a9851c7e485f6cfc2bcaadbc295af2a363a2",
         "role": "generated_view",
         "headings": [
           {
@@ -1296,72 +1387,72 @@
           {
             "level": 2,
             "title": "벌목장",
-            "line": 261
+            "line": 263
           },
           {
             "level": 2,
             "title": "채석장",
-            "line": 297
+            "line": 299
           },
           {
             "level": 2,
             "title": "사료 공장",
-            "line": 333
+            "line": 335
           },
           {
             "level": 2,
-            "title": "금속 공방",
-            "line": 369
+            "title": "제철소",
+            "line": 373
           },
           {
             "level": 2,
             "title": "창고",
-            "line": 405
+            "line": 411
           },
           {
             "level": 2,
             "title": "부화장",
-            "line": 441
+            "line": 447
           },
           {
             "level": 2,
             "title": "DNA 연구소",
-            "line": 477
+            "line": 483
           },
           {
             "level": 2,
             "title": "보안센터",
-            "line": 513
+            "line": 519
           },
           {
             "level": 2,
             "title": "관리사무소",
-            "line": 549
+            "line": 555
           },
           {
             "level": 2,
             "title": "푸드코트",
-            "line": 585
+            "line": 591
           },
           {
             "level": 2,
             "title": "화장실",
-            "line": 621
+            "line": 627
           },
           {
             "level": 2,
             "title": "정보센터",
-            "line": 657
+            "line": 663
           },
           {
             "level": 2,
             "title": "파크 금고",
-            "line": 693
+            "line": 699
           },
           {
             "level": 2,
             "title": "검산 결과",
-            "line": 729
+            "line": 735
           }
         ],
         "book_chapter": "기존21종 강화 생성표",
@@ -1369,7 +1460,7 @@
       },
       {
         "path": "docs/current/research-cost-tables.md",
-        "sha256": "89abc0a7fa88ee7ad81b90303f46fc788a39de2fce23da296d3522a2b64ef57c",
+        "sha256": "1e315c2ebbc4b430972300148bc533ff4c07174e0730cd6e496c184604035fde",
         "role": "generated_view",
         "headings": [
           {
@@ -1773,7 +1864,7 @@
       },
       {
         "path": "docs/current/research-effect-tables.md",
-        "sha256": "231d3474704009a495c7806f87edf7437521d363c1e88cb0449f21073dee08b5",
+        "sha256": "ef78cec3afa22f0497308336a696f627be57075ad44eb10b995363da30bb7a7f",
         "role": "generated_view",
         "headings": [
           {
@@ -2097,7 +2188,7 @@
       },
       {
         "path": "docs/current/followup-content-tables.md",
-        "sha256": "4217a04fd60ec098fc134e4fc50c7fd16d0fedfdf7adadb6f2ab8fa309881154",
+        "sha256": "879a285f8fd7b0cbee18bff65d0ec21c950ddc08a842ceabefa20698f8668667",
         "role": "generated_view",
         "headings": [
           {
@@ -2172,11 +2263,11 @@
           }
         ],
         "book_chapter": "확장과 후속콘텐츠 생성표",
-        "scope": "토지5·특수125·재료46·기존알51·83호환·후속9/공개1/변종2 파생표"
+        "scope": "부지와 시설, 탐험 미션, 알·합성·전시 조건"
       },
       {
         "path": "docs/current/story-progression.md",
-        "sha256": "7d40ce5bf2906d95cf490ce73923221eac43b7570320616b7070d7dedb195a9a",
+        "sha256": "c2876164bf28b82ce3d2100b7b61fb8252cdf1be83633db593a185b24bcd8d0e",
         "role": "canonical",
         "headings": [
           {
@@ -2342,37 +2433,42 @@
           {
             "level": 3,
             "title": "5장 폭풍 전야",
-            "line": 552
+            "line": 554
           },
           {
             "level": 3,
             "title": "6장 인도미누스",
-            "line": 563
+            "line": 565
           },
           {
             "level": 3,
             "title": "에필로그와 장기 운영",
-            "line": 577
+            "line": 579
+          },
+          {
+            "level": 3,
+            "title": "위인과 만나는 후일담",
+            "line": 589
           },
           {
             "level": 3,
             "title": "완료 기록과 보상 소유",
-            "line": 587
+            "line": 593
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 596
+            "line": 602
           }
         ],
         "book_chapter": "스토리와 세계관",
-        "scope": "초반 대본, 첫 지정 합성 이후의 장면 조건과 에필로그"
+        "scope": "초반 이야기, 첫 전시 보호, 첫 해양관 유료 관람과 후속 장면의 조건"
       },
       {
         "path": "docs/current/dinosaur-acquisition-tables.md",
         "role": "generated_view",
-        "scope": "83종 최초/반복 획득 경로·비육상17목표·첫 랩터·15레시피의 연결",
-        "sha256": "3fcae03a2d715b51852a8916f0080041e8f4753535e4746798a56162fab00ae7",
+        "scope": "83종의 최초 획득과 재획득, 15종의 레시피 비용과 조건",
+        "sha256": "124813471417bd4e8061c2de13e567fdbfc21dfbbdaecb0a65d01e652f0b4581",
         "headings": [
           {
             "level": 1,
@@ -2457,8 +2553,8 @@
       {
         "path": "docs/current/great-figures.md",
         "role": "canonical",
-        "scope": "현행 통합 기획",
-        "sha256": "f887d8de620f559b504c9b9f6c2e90c0f85aa20f824225720440c691624e0690",
+        "scope": "위인 영입, 업무별 지원과 성장, 관계 효과",
+        "sha256": "cbeb7861019703b07f33ae018cf32c8b0cc96527eb0b03f90af4806e0ed093c9",
         "headings": [
           {
             "level": 1,
@@ -2473,287 +2569,307 @@
           {
             "level": 2,
             "title": "2. 등장·영입·GP 수급",
-            "line": 13
+            "line": 15
+          },
+          {
+            "level": 3,
+            "title": "자격이 열리는 때",
+            "line": 42
+          },
+          {
+            "level": 3,
+            "title": "연구 GP와 건설 GP",
+            "line": 56
+          },
+          {
+            "level": 3,
+            "title": "나머지 여섯 분야의 GP",
+            "line": 65
+          },
+          {
+            "level": 3,
+            "title": "기존 공용 GP 배분",
+            "line": 78
           },
           {
             "level": 2,
             "title": "3. 위인 성장과 비용",
-            "line": 36
+            "line": 83
           },
           {
             "level": 2,
             "title": "4. 보유·배정·중첩과 최종 하한",
-            "line": 64
+            "line": 109
           },
           {
             "level": 2,
             "title": "5. 관계와 컬렉션 시너지",
-            "line": 99
+            "line": 132
           },
           {
             "level": 2,
             "title": "6. 인물별 현행 프로필",
-            "line": 141
+            "line": 174
           },
           {
             "level": 3,
             "title": "GF-001 닥터 진 (Dr. Jin)",
-            "line": 145
+            "line": 178
           },
           {
             "level": 3,
             "title": "GF-002 헬렌 박사 (Dr. Helen Park)",
-            "line": 165
+            "line": 198
           },
           {
             "level": 3,
             "title": "GF-003 토마스 (Thomas Wright)",
-            "line": 185
+            "line": 218
           },
           {
             "level": 3,
             "title": "GF-004 미아 (Mia Chen)",
-            "line": 207
+            "line": 238
           },
           {
             "level": 3,
             "title": "GF-005 이안 교수 (Prof. Ian Malcolm)",
-            "line": 227
+            "line": 258
           },
           {
             "level": 3,
             "title": "GF-006 사라 하딩 (Sarah Harding)",
-            "line": 247
+            "line": 278
           },
           {
             "level": 3,
             "title": "GF-007 루이스 (Lewis Dodgson)",
-            "line": 269
+            "line": 298
           },
           {
             "level": 3,
             "title": "GF-008 앨런 (Alan Grant)",
-            "line": 287
+            "line": 316
           },
           {
             "level": 3,
             "title": "GF-009 엘리 (Ellie Sattler)",
-            "line": 307
+            "line": 336
           },
           {
             "level": 3,
             "title": "GF-010 헨리 (Henry Wu)",
-            "line": 327
+            "line": 356
           },
           {
             "level": 3,
             "title": "GF-011 마르코 (Marco Rossi)",
-            "line": 347
+            "line": 376
           },
           {
             "level": 3,
             "title": "GF-012 레이첼 (Rachel Kim)",
-            "line": 367
+            "line": 396
           },
           {
             "level": 3,
             "title": "GF-013 빅터 (Victor Schmidt)",
-            "line": 387
+            "line": 416
           },
           {
             "level": 3,
             "title": "GF-014 하비에르 (Javier Santos)",
-            "line": 405
+            "line": 434
           },
           {
             "level": 3,
             "title": "GF-015 나오미 (Naomi Tanaka)",
-            "line": 423
+            "line": 452
           },
           {
             "level": 3,
             "title": "GF-016 오마르 (Omar Hassan)",
-            "line": 443
+            "line": 472
           },
           {
             "level": 3,
             "title": "GF-017 테드 (Ted Morrison)",
-            "line": 463
+            "line": 492
           },
           {
             "level": 3,
             "title": "GF-018 알렉스 챈들러 (Alex Chandler)",
-            "line": 481
+            "line": 510
           },
           {
             "level": 3,
             "title": "GF-019 소피아 (Sophia Green)",
-            "line": 503
+            "line": 530
           },
           {
             "level": 3,
             "title": "GF-020 재키 (Jackie Lopez)",
-            "line": 521
+            "line": 548
           },
           {
             "level": 3,
             "title": "GF-021 데이비드 (David Park)",
-            "line": 541
+            "line": 568
           },
           {
             "level": 3,
             "title": "GF-022 에밀리 (Emily Stone)",
-            "line": 559
+            "line": 586
           },
           {
             "level": 3,
             "title": "GF-023 마이클 (Michael Torres)",
-            "line": 579
+            "line": 606
           },
           {
             "level": 3,
             "title": "GF-024 빅토리아 (Victoria Hayes)",
-            "line": 597
+            "line": 624
           },
           {
             "level": 3,
             "title": "GF-025 다니엘 (Daniel Hunter)",
-            "line": 615
+            "line": 642
           },
           {
             "level": 3,
             "title": "GF-026 나탈리 (Natalie Anderson)",
-            "line": 635
+            "line": 662
           },
           {
             "level": 3,
             "title": "GF-027 카를로스 (Carlos Sanchez)",
-            "line": 655
+            "line": 682
           },
           {
             "level": 3,
             "title": "GF-028 리암 (Liam O'Connor)",
-            "line": 675
+            "line": 702
           },
           {
             "level": 3,
             "title": "GF-029 아마라 (Amara Okafor)",
-            "line": 693
+            "line": 720
           },
           {
             "level": 3,
             "title": "GF-030 유리 (Yuri Volkov)",
-            "line": 713
+            "line": 740
           },
           {
             "level": 3,
             "title": "GF-031 올리비아 (Olivia Brown)",
-            "line": 733
+            "line": 760
           },
           {
             "level": 3,
             "title": "GF-032 윌리엄 (William McGregor)",
-            "line": 753
+            "line": 780
           },
           {
             "level": 3,
             "title": "GF-033 에릭 (Eric Owen)",
-            "line": 771
+            "line": 798
           },
           {
             "level": 3,
             "title": "GF-034 메이 (May Lin)",
-            "line": 791
+            "line": 818
           },
           {
             "level": 3,
             "title": "GF-035 제이크 (Jake Miller)",
-            "line": 811
+            "line": 838
           },
           {
             "level": 3,
             "title": "GF-036 그레이스 (Grace Thompson)",
-            "line": 831
+            "line": 858
           },
           {
             "level": 3,
             "title": "GF-037 맥스 (Max Rodriguez)",
-            "line": 849
+            "line": 876
           },
           {
             "level": 3,
             "title": "GF-038 클레어 (Claire Bennett)",
-            "line": 869
+            "line": 896
           },
           {
             "level": 3,
             "title": "GF-039 벤 (Ben Parker)",
-            "line": 889
+            "line": 916
           },
           {
             "level": 3,
             "title": "GF-040 리사 (Lisa Wong)",
-            "line": 909
+            "line": 936
           },
           {
             "level": 3,
             "title": "GF-041 피터 (Peter Schmidt)",
-            "line": 927
+            "line": 954
           },
           {
             "level": 3,
             "title": "GF-042 아나 (Ana Martinez)",
-            "line": 945
+            "line": 972
           },
           {
             "level": 3,
             "title": "GF-043 로버트 (Robert Muldoon)",
-            "line": 963
+            "line": 990
           },
           {
             "level": 3,
             "title": "GF-044 닉 (Nick Barnes)",
-            "line": 983
+            "line": 1010
           },
           {
             "level": 3,
             "title": "GF-045 사라 콜 (Sarah Cole)",
-            "line": 1001
+            "line": 1028
           },
           {
             "level": 3,
             "title": "GF-046 마커스 (Marcus Johnson)",
-            "line": 1021
+            "line": 1048
           },
           {
             "level": 3,
             "title": "GF-047 아서 해먼드 (Arthur Hammond)",
-            "line": 1039
+            "line": 1066
           },
           {
             "level": 3,
             "title": "GF-048 엘리자베스 우 (Elizabeth Wu)",
-            "line": 1061
+            "line": 1086
           },
           {
             "level": 3,
             "title": "GF-049 렉스 (Rex)",
-            "line": 1083
+            "line": 1106
           },
           {
             "level": 3,
             "title": "GF-050 존 해먼드 주니어 (John Hammond Jr.)",
-            "line": 1103
+            "line": 1124
           },
           {
             "level": 2,
             "title": "7. 전 레벨 효과 곡선",
-            "line": 1125
+            "line": 1144
           },
           {
             "level": 2,
-            "title": "8. 구현·검산과 조정 항목",
-            "line": 1142
+            "title": "8. 지원 운영",
+            "line": 1163
           }
         ]
       },
@@ -2761,7 +2877,7 @@
         "path": "docs/current/production-and-services.md",
         "role": "canonical",
         "scope": "승인된 2.5D 공룡과 시설 조형, 초반 공룡 4종과 파라 걷기, 파크 화면과 섬 지도, 2.5D 교통·사파리 동작과 별도 실시간 3D 시범, 시설 제작, 시즌과 교류",
-        "sha256": "e9974c9679bb8c485da72c0a06e3ac9d991ac9a5bdd60efe0972f9e2f35284f0",
+        "sha256": "c48624dc7a039f9bea4a1a34eac7b83da5bc7d937733b54e0fd9f5fe2111fdd1",
         "headings": [
           {
             "level": 1,
@@ -2786,7 +2902,7 @@
           {
             "level": 3,
             "title": "섬 지형 제작과 검토",
-            "line": 71
+            "line": 69
           },
           {
             "level": 2,
@@ -2829,44 +2945,49 @@
             "line": 180
           },
           {
+            "level": 3,
+            "title": "시즌 기록에서 이어가기",
+            "line": 199
+          },
+          {
             "level": 2,
             "title": "5. 시즌 생물과 인물 제작 목표",
-            "line": 198
+            "line": 209
           },
           {
             "level": 2,
             "title": "6. 친구 방문과 교류",
-            "line": 215
+            "line": 226
           },
           {
             "level": 3,
             "title": "공룡 경기와 기록 경쟁",
-            "line": 233
-          },
-          {
-            "level": 2,
-            "title": "7. 상점과 수익 모델",
             "line": 244
           },
           {
             "level": 2,
+            "title": "7. 상점과 수익 모델",
+            "line": 255
+          },
+          {
+            "level": 2,
             "title": "8. 기술 구조와 품질 기준",
-            "line": 263
+            "line": 274
           },
           {
             "level": 2,
             "title": "9. 기획 갱신과 변경 검증",
-            "line": 282
+            "line": 293
           },
           {
             "level": 2,
             "title": "적용 원천과 제작 입력",
-            "line": 300
+            "line": 311
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 304
+            "line": 315
           }
         ]
       },
@@ -2874,7 +2995,7 @@
         "path": "docs/current/story-and-characters.md",
         "role": "canonical",
         "scope": "본편35장면·27선택·3결말·인물22개·사이드6편·시즌4개20장 통합 세계관; 실제 후반 연결은 story-progression11절",
-        "sha256": "5495cdce429b534a0dc5c3a9b47cba448650ebd7da0b878cd16887eab79712f9",
+        "sha256": "012e2951e24fe63add3cfe3bcb5340a851a9187103e084fc35712ac8a9e1d62b",
         "headings": [
           {
             "level": 1,
@@ -3238,73 +3359,78 @@
           },
           {
             "level": 2,
-            "title": "동료의 사이드 스토리",
+            "title": "루이스의 자료 반환",
             "line": 500
           },
           {
             "level": 2,
+            "title": "동료의 사이드 스토리",
+            "line": 504
+          },
+          {
+            "level": 2,
             "title": "S-01 랩터의 기억",
-            "line": 515
+            "line": 519
           },
           {
             "level": 2,
             "title": "S-02 과학자의 후회",
-            "line": 521
+            "line": 525
           },
           {
             "level": 2,
             "title": "S-03 건축가의 꿈",
-            "line": 527
+            "line": 531
           },
           {
             "level": 2,
             "title": "S-04 바다의 노래",
-            "line": 533
+            "line": 537
           },
           {
             "level": 2,
             "title": "S-05 렉스의 비밀",
-            "line": 539
+            "line": 543
           },
           {
             "level": 2,
             "title": "S-06 해먼드의 일기",
-            "line": 545
-          },
-          {
-            "level": 2,
-            "title": "확장 이야기의 흐름",
             "line": 551
           },
           {
             "level": 2,
+            "title": "확장 이야기의 흐름",
+            "line": 557
+          },
+          {
+            "level": 2,
             "title": "시즌1 창립자의 귀환",
-            "line": 582
+            "line": 590
           },
           {
             "level": 2,
             "title": "선택과 관계의 결과",
-            "line": 605
-          },
-          {
-            "level": 2,
-            "title": "연출과 대사 톤",
             "line": 613
           },
           {
             "level": 2,
+            "title": "연출과 대사 톤",
+            "line": 621
+          },
+          {
+            "level": 2,
             "title": "인물과 세계관의 기준",
-            "line": 630
+            "line": 638
           },
           {
             "level": 2,
             "title": "남은 결정과 적용",
-            "line": 650
+            "line": 658
           },
           {
             "level": 2,
             "title": "변경 기록",
-            "line": 660
+            "line": 668
           }
         ]
       },
@@ -3312,8 +3438,8 @@
         "path": "docs/current/park-progression.md",
         "role": "canonical",
         "book_chapter": "파크 성장과 경험치",
-        "scope": "Lv.15까지의 성장, 중반 필지 매입 시점의 밸런스 범위, 실험 합성 진입과 Lv.50까지의 목표 및 본편 연결",
-        "sha256": "e682d84e9f7941d3b913a486501c1240d461c0b361e7e10d1f13e033379a6f80",
+        "scope": "Lv.1~50 미션 보급품, 분야별 누계와 진급 경험치, Lv.20 이후 하이브리드 개발·운영·조사 성과와 개발한 계통의 유료 관람 30명",
+        "sha256": "ee9f738d25044a8f58e136e9c2f28ab04e8b1ac9237f24dc940b03a3a06cc1cb",
         "headings": [
           {
             "level": 1,
@@ -3322,68 +3448,108 @@
           },
           {
             "level": 2,
-            "title": "첫 전시 뒤 파크 Lv.15까지",
+            "title": "첫 개장부터 Lv.50까지 받는 미션 보급품",
             "line": 5
+          },
+          {
+            "level": 2,
+            "title": "첫 전시 뒤 파크 Lv.20까지",
+            "line": 13
           },
           {
             "level": 3,
             "title": "파크 레벨 5에서 6까지",
-            "line": 7
+            "line": 15
           },
           {
             "level": 3,
             "title": "파크 레벨 6에서 7까지",
-            "line": 24
+            "line": 32
           },
           {
             "level": 3,
             "title": "파크 레벨 7에서 8까지",
-            "line": 36
+            "line": 44
           },
           {
             "level": 3,
             "title": "파크 레벨 8에서 15까지",
-            "line": 53
+            "line": 61
           },
           {
             "level": 3,
             "title": "Lv.15에서 열리는 현장과 이야기",
-            "line": 71
+            "line": 81
+          },
+          {
+            "level": 3,
+            "title": "파크 레벨 15에서 20까지",
+            "line": 89
+          },
+          {
+            "level": 2,
+            "title": "파크 레벨 20에서 50까지",
+            "line": 105
+          },
+          {
+            "level": 3,
+            "title": "하이브리드 개발로 진급하기",
+            "line": 113
+          },
+          {
+            "level": 3,
+            "title": "전시 상황에 맞춰 고르기",
+            "line": 125
+          },
+          {
+            "level": 3,
+            "title": "전시 관리와 현장 조사",
+            "line": 135
+          },
+          {
+            "level": 3,
+            "title": "연구와 생산을 다음 투자에 쓰기",
+            "line": 158
+          },
+          {
+            "level": 2,
+            "title": "성장 페이스 목표",
+            "line": 164
           },
           {
             "level": 2,
             "title": "1. 고정값과 도달 계산",
-            "line": 79
+            "line": 181
           },
           {
             "level": 2,
             "title": "2. 소유권·한 번 수령·이력 인정",
-            "line": 85
+            "line": 187
           },
           {
             "level": 2,
             "title": "3. 장기 운영과 보존 범위",
-            "line": 93
+            "line": 195
           },
           {
             "level": 2,
             "title": "4. Park·연구소·기술과 토지",
-            "line": 99
+            "line": 201
           },
           {
             "level": 2,
             "title": "5. 단계와 스토리 연결",
-            "line": 107
+            "line": 211
           },
           {
             "level": 2,
             "title": "6. 45전환의 선택지·정확 보상 원천",
-            "line": 128
+            "line": 232
           },
           {
             "level": 2,
             "title": "7. 정적 검증과 구현 경계",
-            "line": 184
+            "line": 288
           }
         ]
       },
@@ -3391,8 +3557,8 @@
         "path": "docs/current/park-progression-tables.md",
         "role": "generated_view",
         "book_chapter": "파크 성장 목표표",
-        "scope": "성장 정본에서 생성한45전환/180목표·누적공급·기존 권한/비용 연결의 읽기용 표",
-        "sha256": "f8b3959605b4a1d2f8ee9f3285ac9af82f87d6bdd72869df6e7269df7442881d",
+        "scope": "45개 전환별 목표와 XP, Lv.20까지 두 분야 수령",
+        "sha256": "1ef9895a455e99d8306173df91e8a9813cb11284e1f227a4a1cd3c200de4416c",
         "headings": [
           {
             "level": 1,
@@ -3640,6 +3806,49 @@
             "line": 580
           }
         ]
+      },
+      {
+        "path": "docs/current/habitat-welfare.md",
+        "sha256": "48200a34bdd65a68961bea370a859e74d940d7a28e7296eec5e27a94ed377314",
+        "headings": [
+          {
+            "level": 1,
+            "title": "도감 83종 사육 공간과 합사",
+            "line": 1
+          },
+          {
+            "level": 2,
+            "title": "사육표 보는 법",
+            "line": 5
+          },
+          {
+            "level": 2,
+            "title": "합사 판정",
+            "line": 13
+          },
+          {
+            "level": 2,
+            "title": "새 하이브리드의 사육 기준",
+            "line": 29
+          },
+          {
+            "level": 2,
+            "title": "공간 기준과 종별 설정",
+            "line": 37
+          },
+          {
+            "level": 3,
+            "title": "종마다 다른 사육 특성",
+            "line": 41
+          },
+          {
+            "level": 2,
+            "title": "도감 83종 사육표",
+            "line": 134
+          }
+        ],
+        "book_chapter": "공룡 도감",
+        "scope": "도감 83종 사육 기준, 게임 배치 미리보기, 실험 하이브리드 사육과 스트레스·위험 대응 설계 안내"
       }
     ],
     "legacy_reference_documents": [
@@ -15110,7 +15319,7 @@
           "docs/dino_park_season_content.md",
           "packages/game-data/src/seasons/index.ts"
         ],
-        "summary": "현행4시즌 각5장의 줄거리는 스토리 정본, 시즌 운영·패스·이벤트·종/인물 제작목표는 제작/서비스 정본이 소유한다.",
+        "summary": "에필로그 이후 시즌 기록에서 개인 이야기를 진행한다. 기본 위인 50명 도감과 영입에 필요한 개인 이야기는 함께 공개한다. 기간 한정 활동과 보상은 시즌 운영 일정을 따른다.",
         "status": "본편83종/50명과 시즌 제작목표를 구분; 상세 공개/보상은 후속"
       },
       {
@@ -15358,7 +15567,7 @@
       },
       {
         "topic": "전체 성장 검증",
-        "finding": "Park5~50의45전환/180목표와 정확XP·기존 권한 경로·17장면 연결은 정의했다. 경제 수급·무료다이아 접근성·실제 미션 재미와 완주기간·게임 적용은 별도 검증이다.",
+        "finding": "45전환과 180개 목표를 정의했다. 게임에 연결한 Lv.20까지는 두 분야 선택과 첫 해양 전시를 안내한다. 장기 수급과 완주기간은 후속 범위다.",
         "guidebook_treatment": "정적 공급/권한 검산과 실제 시간·플레이/게임 적용을 구분하고 정의한 조건을 미정으로 되돌리지 않는다."
       }
     ],
@@ -19418,5 +19627,5 @@
       "첫 전시 뒤 스테고케라톱스의 반복 재료 원정·합성·대표 전시 비교를 연결했다. 다른 종의 합성과 경기 콘텐츠는 설계 범위다."
     ]
   },
-  "review_note": "2026-11-18: 83종 획득 완결 범위를 원천과 대조. 추가17목표·변종2레시피·첫 랩터 선택 경로를 연결하고 기존 위인/서사·경제 수치 보존. 기획과 실제 게임 적용을 구별.\n2026-11-18: 성장 정본/생성표를 등록해 현행20문서의 역할·헤딩 줄·SHA를 재추출했다. 180목표/45전환·17장면/6장 분기완료 뒤 개인 합성 및 현행83/69/15 수록 계수를 검토하고 낡은 별도 구버전/전체XP미정 설명을 갱신했다. 기존 원문 이력·기술/수치 내용은 유지한다.\n2026-11-19: 첫 이구아노돈 이후의 육상 주행·원종 준비·중급 재료·스테고케라톱스 합성·전시를 코드와 격리 검증 기록에 대조했다. 관련 기획 원문 5개의 제목 줄과 SHA를 갱신하고 실제 사용한 임시 SVG 5종을 확인했다.\n2026-11-19: 반복 재료 수급·성향별 능력치·대표 전시와 기존 정원 계산을 실제 API와 검증 경로에 대조했다. 합성과 입장 수요의 담당 원천을 갱신했다.\n2026-11-19 플레이 가이드 전환. 심층 원정, 신규 변종과 하이브리드 수집, 공룡 경기, 래스터 스프라이트 제작의 담당 문서와 열람 위치를 대조했다.\n2026-11-19 첫 전시 뒤 성장 목표 4개, 보상 897 XP씩, 실제 연구·원정 경로, 에셋 요청·검수 절차를 담당 원천과 대조했다.\n2026-11-23: 파크 Lv.15 이후 실험 합성 견적과 연구자료 재현, 야시장 거래를 실험·거래·탐험 담당 문서에 대조했다. 기본 83종과 지정 15개 레시피를 조회하고 새 계통은 합성 후 도감에서 확인하도록 연결했다.\n2026-11-23: 깊은 바다 및 지정 장거리 원정의 연료, 일반 파견의 골드 준비비, 단일 단계 보급소를 현행 원천과 대조했다.\n2026-11-23: 서식지 블록 설계와 익룡 돔의 다섯 공간 단계가 기존 강화·사육·관람 기준과 연결되는지 확인했다.\n2026-11-24: 셔틀버스 구매·배차와 운행비, 먼 전시 만족도, 후속 사파리 지프 투어를 건물·운영·밸런스 원천에 대조했다. 부지 매입 규칙과 기존 파크 성장 XP를 함께 확인했다.\n2026-11-24: 15초 사파리 시범 관람의 중재와 꼬리 반격, 지프 따라가기와 편집용 리그·게임 에셋 분량을 현행 제작 문서에 대조했다.\n승인된 공룡 조형 시안과 파크의 스테고케라톱스·이구아노돈을 기준으로 명시하고 당시 게임에 적용된 파라 대기·걷기 외형을 확인했다.\n2026-11-25 스테고사우루스 실시간 3D 관람의 조작, 공용 조형 기준과 물가·그림자 제작 범위를 정본에 반영했다.\n2026-11-25 스테고사우루스 실시간 모델의 조형·색과 물가 조명, 가로 화면 확대 동작 및 최종 GLB 수치를 대조했다.\n2026-11-25 스테고사우루스 실시간 시범의 캐릭터 얼굴과 골판, 최종 GLB 수치를 대조했다.\n2026-11-25 승인된 2.5D 조형 시안, 초반 네 종의 대기 이미지와 파라 걷기 여섯 장을 대조했다.\n2026-11-25: 보유 부지의 사파리 우리와 지프 관람을 현재 전시·부지·비용·에셋 원천에 맞췄다. 저마다의 정차 지점에서 수풀과 물가에 따라 보이는 개체를 확인하는 절차를 건물과 부지 장에 연결했다.\n2026-11-25: 새 육식 우리의 면적과 차량 출입문을 통과하는 지프 관람 절차를 반영했다."
+  "review_note": "2026-11-18: 83종 획득 완결 범위를 원천과 대조. 추가17목표·변종2레시피·첫 랩터 선택 경로를 연결하고 기존 위인/서사·경제 수치 보존. 기획과 실제 게임 적용을 구별.\n2026-11-18: 성장 정본/생성표를 등록해 현행20문서의 역할·헤딩 줄·SHA를 재추출했다. 180목표/45전환·17장면/6장 분기완료 뒤 개인 합성 및 현행83/69/15 수록 계수를 검토하고 낡은 별도 구버전/전체XP미정 설명을 갱신했다. 기존 원문 이력·기술/수치 내용은 유지한다.\n2026-11-19: 첫 이구아노돈 이후의 육상 주행·원종 준비·중급 재료·스테고케라톱스 합성·전시를 코드와 격리 검증 기록에 대조했다. 관련 기획 원문 5개의 제목 줄과 SHA를 갱신하고 실제 사용한 임시 SVG 5종을 확인했다.\n2026-11-19: 반복 재료 수급·성향별 능력치·대표 전시와 기존 정원 계산을 실제 API와 검증 경로에 대조했다. 합성과 입장 수요의 담당 원천을 갱신했다.\n2026-11-19 플레이 가이드 전환. 심층 원정, 신규 변종과 하이브리드 수집, 공룡 경기, 래스터 스프라이트 제작의 담당 문서와 열람 위치를 대조했다.\n2026-11-19 첫 전시 뒤 성장 목표 4개, 보상 897 XP씩, 실제 연구·원정 경로, 에셋 요청·검수 절차를 담당 원천과 대조했다.\n2026-11-23: 파크 Lv.15 이후 실험 합성 견적과 연구자료 재현, 야시장 거래를 실험·거래·탐험 담당 문서에 대조했다. 기본 83종과 지정 15개 레시피를 조회하고 새 계통은 합성 후 도감에서 확인하도록 연결했다.\n2026-11-23: 깊은 바다 및 지정 장거리 원정의 연료, 일반 파견의 골드 준비비, 단일 단계 보급소를 현행 원천과 대조했다.\n2026-11-23: 서식지 블록 설계와 익룡 돔의 다섯 공간 단계가 기존 강화·사육·관람 기준과 연결되는지 확인했다.\n2026-11-24: 셔틀버스 구매·배차와 운행비, 먼 전시 만족도, 후속 사파리 지프 투어를 건물·운영·밸런스 원천에 대조했다. 부지 매입 규칙과 기존 파크 성장 XP를 함께 확인했다.\n2026-11-24: 15초 사파리 시범 관람의 중재와 꼬리 반격, 지프 따라가기와 편집용 리그·게임 에셋 분량을 현행 제작 문서에 대조했다.\n승인된 공룡 조형 시안과 파크의 스테고케라톱스·이구아노돈을 기준으로 명시하고 당시 게임에 적용된 파라 대기·걷기 외형을 확인했다.\n2026-11-25 스테고사우루스 실시간 3D 관람의 조작, 공용 조형 기준과 물가·그림자 제작 범위를 정본에 반영했다.\n2026-11-25 스테고사우루스 실시간 모델의 조형·색과 물가 조명, 가로 화면 확대 동작 및 최종 GLB 수치를 대조했다.\n2026-11-25 스테고사우루스 실시간 시범의 캐릭터 얼굴과 골판, 최종 GLB 수치를 대조했다.\n2026-11-25 승인된 2.5D 조형 시안, 초반 네 종의 대기 이미지와 파라 걷기 여섯 장을 대조했다.\n2026-11-25: 보유 부지의 사파리 우리와 지프 관람을 현재 전시·부지·비용·에셋 원천에 맞췄다. 저마다의 정차 지점에서 수풀과 물가에 따라 보이는 개체를 확인하는 절차를 건물과 부지 장에 연결했다.\n2026-11-25: 새 육식 우리의 면적과 차량 출입문을 통과하는 지프 관람 절차를 반영했다.\n2026-11-26: 3×3 일반 육상 서식지의 블록 확장, 활동 공간과 합사·사육 스트레스 설계를 반영했다.\n2026-11-26: 도감 83종의 사육 공간과 동종 동료, 스트레스 민감도, 현재 시설 상태에 따른 합사 판정과 새 하이브리드 사육 기준안을 연결했다.\n2026-11-26: 일반 서식지 지도에서 배치 전에 합사와 예상 스트레스 원인을 확인하는 경로와 실험 합성 결과의 공통 판정을 반영했다.\n2026-11-26. 배치 예측과 구분해 누락된 사육 조건의 시간 가중치, 개체별 관람 휴식과 위험 대응을 건물과 부지 장 및 도감에서 찾도록 연결했다.\n2026-11-26. 일반 전시와 사파리의 계산식, 위험 예고, 사고 판정과 지프길 편집 미리보기를 같은 사육 기준에 연결했다.\n2026-11-26. 사파리 편집의 2차 차단선, 울타리 모서리, 가로·세로 관람길을 건물·비용 원천과 게임 코드에 대조했다.\n2026-11-26. 관람길에서 전시 앞까지 걸어오는 손님과 울타리 옆 자동 관람 동선을 안내한다.\n2026-11-26. 직접 편집한 도로와 전시 연결, 현재 제공되는 성장·시설·연구 범위를 확인했다.\n2026-11-27. 전시할 개체를 잃은 파크의 복구와 첫 지정 영웅의 전시 전 보호·복원 규칙을 반영했다.\n2026-11-29. 정문 요금과 비접속 정산 값의 원천 지문 및 입장료·금고의 참조 위치를 갱신했다.\n2026-11-29. 제철소의 건설, 생산, 금속 수령을 자원과 건물 원천에 대조했다. 변경된 원천의 제목과 위치를 갱신했다.\n2026-11-29. 제철소의 금속 생산비 0골드와 기존 생산 시간을 자원·밸런스 원천에 대조했다.\n2026-11-29: 제철소 무료 자동 생산, 시설 보관 한도와 수확, 관련 운영 연구 효과를 대조했다.\n2026-11-29: 일반 육상 서식지의 확장 단가, 전시별 관람 공간 세 단계와 길 연결 조건을 대조했다.\n2026-11-30. 통합 정문의 검표 창구와 통과문, 단계별 처리량과 강화 조건을 대조했다.\n2026-12-01. 첫 스테고케라톱스의 배치 대기 보호와 탐험 기지의 첫 영웅 복원을 대조했다.\n2026-12-09. Lv.15→20의 두 분야 진급, 운영 성과와 귀환 보고서, 해양 연구와 첫 유료 관람의 조건을 성장·연구·건물·스토리 원천에서 대조했다. 변경된 현행 문서의 제목 위치를 갱신했다.\n2026-12-14. 성장 목표와 합성 안내에서 계통별 첫 개발·연구자료 재현, 지정 레시피와 완료 시점을 대조하고 해당 장의 제목 위치를 갱신했다.\n2026-12-14. 일반 파견 한 건 예약과 합성 재료 조사 최대 일곱 회를 구분했다. 배양 중 다음 실험을 준비하고 진급 후 직접 만든 종을 공개하는 방법을 연결했다.\n2026-12-14. 거대 초식 원종 7종의 기존 초원 배치, 거대종 사육 Lv.1과 최소 레벨을 대조했다. 위인 조건과 GP 지급량은 유지한다."
 }

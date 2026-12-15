@@ -68,13 +68,14 @@ const initial: ResearchStateResponse = {
   ],
 };
 
-function open(state = initial) {
+function open(
+  state = initial,
+  entry = '/research?mission=repeat-rim-survey&spot=foothill-fossil-bed&technology=exp-field-mapping&level=1',
+) {
   mocks.state.mockReturnValue({ data: state, dataUpdatedAt: Date.now() });
   render(
     <MemoryRouter
-      initialEntries={[
-        '/research?mission=repeat-rim-survey&spot=foothill-fossil-bed&technology=exp-field-mapping&level=1',
-      ]}
+      initialEntries={[entry]}
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <ResearchPage />
@@ -122,5 +123,40 @@ describe('scout-gate research', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lv.2 강화' }));
     expect(mocks.upgrade).toHaveBeenCalledWith({ id: 'lab', targetLevel: 2 });
     expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it('quotes the material costs and links to the exact vault level a facility needs', () => {
+    const lab = initial.facilities[0];
+    open(
+      {
+        ...initial,
+        facilities: [
+          {
+            ...lab,
+            next: {
+              ...lab.next!,
+              costs: { gold: 44000, wood: 60, stone: 40, metal: 5 },
+              unavailableReason: '파크 금고 한도를 늘려주세요.',
+            },
+          },
+          {
+            typeId: 'operation-vault',
+            name: '파크 금고',
+            completedLevel: 1,
+            effect: 25000,
+            cap: 25,
+            building: { id: 'vault', level: 1, status: 'ACTIVE', completesAt: null },
+            next: null,
+          },
+        ],
+      },
+      '/research?facility=research-dna-lab',
+    );
+    expect(screen.getByText('44,000골드 · 목재 60개 · 석재 40개 · 금속 5개')).toBeVisible();
+    expect(screen.getByText('파크 금고 Lv.3 필요 · 보관 한도 62,500골드')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Lv.2 강화' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '금고 한도 늘리기' }));
+    expect(screen.getByRole('heading', { name: '파크 금고' })).toBeVisible();
+    expect(screen.getByText('필요 Lv.3')).toBeVisible();
   });
 });

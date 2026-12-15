@@ -1,6 +1,12 @@
 import * as PIXI from 'pixi.js';
-import { FIRST_HYBRID_HABITAT_ID } from '@dino-park/shared';
+import {
+  FIRST_HYBRID_HABITAT_ID,
+  habitatFootprintOffsets,
+  type BoundaryCornerCut,
+  type BoundaryTile,
+} from '@dino-park/shared';
 import { gridToScreen } from './IsometricGrid';
+import { rectangleFenceOutline } from './SafariBarrierVisual';
 
 type Point = { x: number; y: number };
 type HabitatMaterials = {
@@ -31,6 +37,23 @@ const hybrid: HabitatMaterials = {
   railLight: 0xdca370,
   railShade: 0x885339,
   foundation: 0xbea485,
+};
+
+const secure: HabitatMaterials = {
+  ground: 0x879c55,
+  grassLight: 0x9caf62,
+  grassShade: 0x768b49,
+  rail: 0x647e75,
+  railLight: 0xc6aa72,
+  railShade: 0x35483e,
+  foundation: 0xaaa58d,
+};
+
+const habitatGround: Partial<Record<string, number>> = {
+  'habitat-forest': 0x729354,
+  'habitat-desert': 0xcfaa67,
+  'habitat-volcanic': 0x917e66,
+  'habitat-glacier': 0xb5c9bb,
 };
 
 export const isHabitatWithScenery = (typeId: string) =>
@@ -86,8 +109,19 @@ function drawPost(layer: PIXI.Graphics, point: Point, materials: HabitatMaterial
     .fill(materials.railLight);
 }
 
-export function createHabitatScenery(typeId: string, width: number, height: number) {
-  const materials = typeId === FIRST_HYBRID_HABITAT_ID ? hybrid : grassland;
+export function createHabitatScenery(
+  typeId: string,
+  width: number,
+  height: number,
+  cuts: readonly BoundaryCornerCut[] = [],
+  level = 1,
+  textures: Readonly<Record<string, PIXI.Texture>> = {},
+  expansion: readonly BoundaryTile[] = [],
+  mirrored = false,
+  managed = false,
+) {
+  const secured = typeId === 'habitat-carnivore';
+  const materials = secured ? secure : typeId === FIRST_HYBRID_HABITAT_ID ? hybrid : grassland;
   const ground = new PIXI.Graphics();
   const front = new PIXI.Graphics();
   front.eventMode = 'none';
@@ -96,51 +130,197 @@ export function createHabitatScenery(typeId: string, width: number, height: numb
   const right = width / 2 - 0.06;
   const top = -height / 2 + 0.06;
   const bottom = height / 2 - 0.06;
-  const far = gridToScreen(left, top);
-  const east = gridToScreen(right, top);
-  const near = gridToScreen(right, bottom);
-  const west = gridToScreen(left, bottom);
+  const far = gridToScreen(right, top);
+  const east = gridToScreen(right, bottom);
+  const near = gridToScreen(left, bottom);
+  const west = gridToScreen(left, top);
 
-  ground.poly(path([far, east, near, west])).fill(materials.ground);
-  ground
-    .poly(path([gridToScreen(left, top + 0.7), east, gridToScreen(right - 0.9, bottom), west]))
-    .fill(materials.grassLight);
-  ground
-    .poly(
-      path([west, near, gridToScreen(right, bottom - 0.6), gridToScreen(left + 0.7, bottom - 0.4)]),
-    )
-    .fill(materials.grassShade);
+  const outline = cuts.length
+    ? rectangleFenceOutline({ x: 0, y: 0, width, height }, cuts).map(({ x, y }) =>
+        gridToScreen(x - (width - 1) / 2, y - (height - 1) / 2),
+      )
+    : [];
 
-  const pool = gridToScreen(right - 0.7, top + 0.8);
-  ground.ellipse(pool.x, pool.y, 21, 10).fill(0xb5a77a);
-  ground.ellipse(pool.x, pool.y, 18, 8).fill(0x718f75);
-  ground.ellipse(pool.x - 1, pool.y - 1, 16, 7).fill(0x82a9a0);
-  ground.ellipse(pool.x - 5, pool.y - 3, 7, 1).fill({ color: 0xbacbb1, alpha: 0.7 });
-  const planting = gridToScreen(left + 0.42, top + 0.75);
-  ground.ellipse(planting.x, planting.y, 13, 6).fill(materials.grassShade);
-  ground
-    .ellipse(planting.x - 4, planting.y - 2, 5, 3.3)
-    .fill(0x819e58)
-    .ellipse(planting.x + 3, planting.y - 3, 6, 3.8)
-    .fill(0x94a95c)
-    .ellipse(planting.x + 8, planting.y - 1, 4, 2.7)
-    .fill(0x719050);
+  const expandedTiles = expansion.length ? habitatFootprintOffsets(width, height, expansion) : [];
+  const tileCenter = ({ x, y }: BoundaryTile) =>
+    gridToScreen(x - (width - 1) / 2, y - (height - 1) / 2);
+  const clipped = new Map(
+    cuts.map(({ tile, corner }) => [
+      `${tile.x},${tile.y}`,
+      ['nw', 'ne', 'se', 'sw'].indexOf(corner),
+    ]),
+  );
+  const prop = (x: number, y: number) => {
+    const point = gridToScreen(x, y);
+    return { x: mirrored && expandedTiles.length ? -point.x : point.x, y: point.y };
+  };
+  if (expandedTiles.length) {
+    const terrain = habitatGround[typeId] ?? materials.ground;
+    const texture = textures['/assets/environment/park-meadow.webp'];
+    for (const tile of expandedTiles) {
+      const point = tileCenter(tile);
+      const removed = clipped.get(`${tile.x},${tile.y}`);
+      const polygon = path(
+        [
+          { x: point.x - 32, y: point.y },
+          { x: point.x, y: point.y - 16 },
+          { x: point.x + 32, y: point.y },
+          { x: point.x, y: point.y + 16 },
+        ].filter((_, index) => index !== removed),
+      );
+      ground.poly(polygon).fill(terrain);
+      if (texture) ground.poly(polygon).fill({ texture, alpha: 0.55, textureSpace: 'local' });
+    }
+  } else if (cuts.length) {
+    const terrain = habitatGround[typeId] ?? materials.ground;
+    const texture = textures['/assets/environment/park-meadow.webp'];
+    ground.poly(path(outline)).fill(terrain);
+    if (texture) {
+      ground.poly(path(outline)).fill({ texture, alpha: 0.58, textureSpace: 'local' });
+    }
+    ground
+      .poly(path(outline))
+      .stroke({ color: materials.foundation ?? 0xc2a37b, width: 5, alignment: 1 })
+      .poly(path(outline))
+      .stroke({ color: 0x62563a, width: 1.5, alignment: 1, alpha: 0.7 });
+  } else {
+    ground.poly(path([far, east, near, west])).fill(materials.ground);
+    ground
+      .poly(path([gridToScreen(right - 0.7, top), east, gridToScreen(left + 0.9, bottom), west]))
+      .fill(materials.grassLight);
+    ground
+      .poly(
+        path([west, near, gridToScreen(left + 0.6, bottom), gridToScreen(left + 0.4, top + 0.7)]),
+      )
+      .fill(materials.grassShade);
+    const texture = textures['/assets/environment/park-meadow.webp'];
+    if (managed && texture) {
+      ground
+        .poly(path([far, east, near, west]))
+        .fill({ texture, alpha: 0.55, textureSpace: 'local' });
+    }
+  }
 
-  const feeder = gridToScreen(left + 0.65, bottom - 0.85);
-  ground
-    .poly([
-      feeder.x,
-      feeder.y - 5,
-      feeder.x + 11,
-      feeder.y,
-      feeder.x,
-      feeder.y + 5,
-      feeder.x - 11,
-      feeder.y,
-    ])
-    .fill(0xb79358)
-    .stroke({ color: 0x807549, width: 1.5 });
-  ground.ellipse(feeder.x, feeder.y, 6, 2.3).fill(0x78955b);
+  if (!managed) {
+    const pool = prop(right - 0.8, bottom - 0.7);
+    ground.ellipse(pool.x, pool.y, 21, 10).fill(0xb5a77a);
+    ground.ellipse(pool.x, pool.y, 18, 8).fill(0x718f75);
+    ground.ellipse(pool.x - 1, pool.y - 1, 16, 7).fill(0x82a9a0);
+    ground.ellipse(pool.x - 5, pool.y - 3, 7, 1).fill({ color: 0xbacbb1, alpha: 0.7 });
+    const planting = prop(right - 0.75, top + 0.42);
+    ground.ellipse(planting.x, planting.y, 13, 6).fill(materials.grassShade);
+    ground
+      .ellipse(planting.x - 4, planting.y - 2, 5, 3.3)
+      .fill(0x819e58)
+      .ellipse(planting.x + 3, planting.y - 3, 6, 3.8)
+      .fill(0x94a95c)
+      .ellipse(planting.x + 8, planting.y - 1, 4, 2.7)
+      .fill(0x719050);
+    if (cuts.length || expandedTiles.length) {
+      const brush = textures['/assets/environment/forest-understory.webp'];
+      if (brush) {
+        const cluster = new PIXI.Sprite(brush);
+        const plan = prop(right - 1.15, top + 0.8);
+        cluster.anchor.set(0.5, 0.65);
+        cluster.width = 43;
+        cluster.height = (43 * brush.height) / brush.width;
+        cluster.position.set(plan.x, plan.y);
+        ground.addChild(cluster);
+      }
+    }
+    const feeder = prop(left + 0.85, top + 0.65);
+    ground
+      .poly([
+        feeder.x,
+        feeder.y - 5,
+        feeder.x + 11,
+        feeder.y,
+        feeder.x,
+        feeder.y + 5,
+        feeder.x - 11,
+        feeder.y,
+      ])
+      .fill(0xb79358)
+      .stroke({ color: 0x807549, width: 1.5 });
+    ground.ellipse(feeder.x, feeder.y, 6, 2.3).fill(0x78955b);
+  }
+
+  if (expandedTiles.length) {
+    const filled = new Set(expandedTiles.map(({ x, y }) => `${x},${y}`));
+    const toScreen = (x: number, y: number) => tileCenter({ x, y });
+    for (const { x, y } of expandedTiles) {
+      const corners = [
+        toScreen(x - 0.5, y - 0.5),
+        toScreen(x + 0.5, y - 0.5),
+        toScreen(x + 0.5, y + 0.5),
+        toScreen(x - 0.5, y + 0.5),
+      ];
+      const neighbors = [`${x},${y - 1}`, `${x + 1},${y}`, `${x},${y + 1}`, `${x - 1},${y}`];
+      const removed = clipped.get(`${x},${y}`);
+      const edges = neighbors.flatMap((neighbor, index) => {
+        const next = (index + 1) % 4;
+        return filled.has(neighbor) || index === removed || next === removed
+          ? []
+          : [[corners[index], corners[next]]];
+      });
+      if (removed !== undefined)
+        edges.push([corners[(removed + 3) % 4], corners[(removed + 1) % 4]]);
+      for (const [start, end] of edges) {
+        const isFront = end.x < start.x || (end.x === start.x && end.y > start.y);
+        const layer = isFront ? front : ground;
+        const height = secured ? (level >= 5 ? 24 : 17) : (isFront ? 8 : 13) + (level >= 5 ? 3 : 0);
+        drawRail(layer, start, end, materials, height);
+        drawPost(layer, start, materials, height);
+        drawPost(layer, end, materials, height);
+        if (secured) {
+          for (const rise of [5, 10, 15]) {
+            layer
+              .moveTo(start.x, start.y - rise)
+              .lineTo(end.x, end.y - rise)
+              .stroke({ color: materials.rail, width: 1.25, alpha: 0.8 });
+          }
+        }
+      }
+    }
+    return { ground, front };
+  }
+
+  if (cuts.length) {
+    for (const [index, start] of outline.entries()) {
+      const end = outline[(index + 1) % outline.length];
+      const isFront = end.x < start.x;
+      const layer = isFront ? front : ground;
+      const height = secured ? (level >= 5 ? 24 : level >= 2 ? 21 : 17) : isFront ? 8 : 13;
+      drawRail(layer, start, end, materials, height);
+      const span = Math.max(Math.abs(end.x - start.x) / 34, Math.abs(end.y - start.y) / 15);
+      const posts = Math.max(1, Math.round(span));
+      for (let post = 0; post <= posts; post++) {
+        const x = start.x + ((end.x - start.x) * post) / posts;
+        const y = start.y + ((end.y - start.y) * post) / posts;
+        if (post > 0 && post < posts) drawPost(layer, { x, y }, materials, height);
+        else {
+          const cap = y - height - 2;
+          layer.ellipse(x + 1, y + 1, 5.3, 3.2).fill({ color: 0x354428, alpha: 0.28 });
+          layer
+            .poly([x - 4, cap, x, cap + 2, x, y + 2, x - 4, y])
+            .fill(secured ? 0x536e62 : 0xbd985f);
+          layer
+            .poly([x, cap + 2, x + 4, cap, x + 4, y, x, y + 2])
+            .fill(secured ? 0x3b514a : 0x85613e);
+          layer.poly([x - 4, cap, x, cap - 2, x + 4, cap, x, cap + 2]).fill(materials.railLight);
+        }
+      }
+      if (secured) {
+        for (const rise of [5, 10, 15]) {
+          layer
+            .moveTo(start.x, start.y - rise)
+            .lineTo(end.x, end.y - rise)
+            .stroke({ color: materials.rail, width: 1.25, alpha: 0.8 });
+        }
+      }
+    }
+    return { ground, front };
+  }
 
   drawRail(ground, west, far, materials, 13);
   drawRail(ground, far, east, materials, 13);
@@ -150,8 +330,8 @@ export function createHabitatScenery(typeId: string, width: number, height: numb
     drawPost(front, gridToScreen(left + column, bottom), materials, 6);
   }
   for (let row = 1; row < height; row++) {
-    drawPost(ground, gridToScreen(left, top + row), materials, 13);
-    drawPost(front, gridToScreen(right, top + row), materials, 6);
+    drawPost(ground, gridToScreen(right, top + row), materials, 13);
+    drawPost(front, gridToScreen(left, top + row), materials, 6);
   }
   drawRail(front, west, near, materials, 6);
   drawRail(front, east, near, materials, 6);

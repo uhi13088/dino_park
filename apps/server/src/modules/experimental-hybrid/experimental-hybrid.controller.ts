@@ -31,7 +31,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ExperimentalHybridService } from './experimental-hybrid.service';
 
-class HybridQuoteDto implements ExperimentalHybridSelection {
+export class HybridQuoteDto implements ExperimentalHybridSelection {
   @IsArray()
   @ArrayMinSize(2)
   @ArrayMaxSize(2)

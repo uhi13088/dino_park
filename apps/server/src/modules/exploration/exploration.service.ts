@@ -15,35 +15,35 @@ const EXPLORATION_REGIONS = {
     name: '초원 지대',
     duration: 5 * 60, // 5분 (초)
     unlockLevel: 1,
-    possibleRewards: ['gold', 'egg_common', 'dna'],
+    possibleRewards: ['gold', 'egg_common'],
   },
   forest: {
     id: 'forest',
     name: '숲 지대',
     duration: 15 * 60, // 15분
     unlockLevel: 5,
-    possibleRewards: ['gold', 'egg_common', 'egg_uncommon', 'dna'],
+    possibleRewards: ['gold', 'egg_common', 'egg_uncommon'],
   },
   mountain: {
     id: 'mountain',
     name: '산악 지대',
     duration: 30 * 60, // 30분
     unlockLevel: 10,
-    possibleRewards: ['gold', 'egg_uncommon', 'egg_rare', 'dna'],
+    possibleRewards: ['gold', 'egg_uncommon', 'egg_rare'],
   },
   desert: {
     id: 'desert',
     name: '사막 지대',
     duration: 60 * 60, // 1시간
     unlockLevel: 15,
-    possibleRewards: ['gold', 'egg_rare', 'egg_epic', 'dna'],
+    possibleRewards: ['gold', 'egg_rare', 'egg_epic'],
   },
   volcano: {
     id: 'volcano',
     name: '화산 지대',
     duration: 120 * 60, // 2시간
     unlockLevel: 20,
-    possibleRewards: ['gold', 'egg_epic', 'egg_legendary', 'dna'],
+    possibleRewards: ['gold', 'egg_epic', 'egg_legendary'],
   },
 };
 
@@ -214,41 +214,26 @@ export class ExplorationService {
       const exploration = await tx.exploration.findUnique({ where: { id: explorationId } });
       if (!exploration || exploration.userId !== userId)
         throw new NotFoundException('탐험을 찾을 수 없습니다.');
-      const rewards = (exploration.rewards ?? {}) as NonNullable<ExplorationResponse['rewards']>;
+      const rewards = this.getPlayableRewards(exploration.rewards);
       if (exploration.status === ExplorationStatus.CLAIMED)
         return { claimed: false, exploration: this.enrichExplorationData(exploration), rewards };
       if (exploration.status !== ExplorationStatus.COMPLETED)
         throw new BadRequestException('아직 탐험이 완료되지 않았습니다.');
-      if (rewards.gold || rewards.dna) {
+      if (rewards.gold) {
         const currency = await tx.currency.update({
           where: { userId },
+          data: { gold: { increment: rewards.gold } },
+        });
+        await tx.transaction.create({
           data: {
-            ...(rewards.gold ? { gold: { increment: rewards.gold } } : {}),
-            ...(rewards.dna ? { dna: { increment: rewards.dna } } : {}),
+            userId,
+            type: 'REWARD',
+            currencyType: 'gold',
+            amount: rewards.gold,
+            reason: '기존 탐험 보상',
+            balanceAfter: currency.gold,
           },
         });
-        if (rewards.gold)
-          await tx.transaction.create({
-            data: {
-              userId,
-              type: 'REWARD',
-              currencyType: 'gold',
-              amount: rewards.gold,
-              reason: '기존 탐험 보상',
-              balanceAfter: currency.gold,
-            },
-          });
-        if (rewards.dna)
-          await tx.transaction.create({
-            data: {
-              userId,
-              type: 'REWARD',
-              currencyType: 'dna',
-              amount: rewards.dna,
-              reason: '기존 탐험 보상',
-              balanceAfter: currency.dna,
-            },
-          });
       }
       if (rewards.egg)
         await tx.hatchingQueue.create({
@@ -305,11 +290,6 @@ export class ExplorationService {
     const baseGold = 100 * (Object.keys(EXPLORATION_REGIONS).indexOf(region.id) + 1);
     rewards.gold = Math.floor(baseGold * (0.8 + Math.random() * 0.4));
 
-    // DNA 보상 (50% 확률)
-    if (Math.random() < 0.5) {
-      rewards.dna = Math.floor(5 * (Object.keys(EXPLORATION_REGIONS).indexOf(region.id) + 1));
-    }
-
     // 알 보상 (등급별 확률)
     const eggRoll = Math.random();
     let eggType: string | null = null;
@@ -348,6 +328,12 @@ export class ExplorationService {
   /**
    * 탐험 데이터 보강
    */
+  private getPlayableRewards(storedRewards: Exploration['rewards']) {
+    const rewards = { ...(storedRewards as ExplorationResponse['rewards']) };
+    delete rewards.dna;
+    return rewards;
+  }
+
   private enrichExplorationData(exploration: Exploration) {
     const region = EXPLORATION_REGIONS[exploration.regionId as keyof typeof EXPLORATION_REGIONS];
 
@@ -362,6 +348,7 @@ export class ExplorationService {
 
     return {
       ...exploration,
+      rewards: exploration.rewards ? this.getPlayableRewards(exploration.rewards) : null,
       regionName: region.name,
       duration: region.duration,
       completesAt,

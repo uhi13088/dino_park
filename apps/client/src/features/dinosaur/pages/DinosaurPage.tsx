@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useEffect, useMemo, useRef } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import {
@@ -23,6 +24,7 @@ const ORIGINS = Object.values(DinosaurOrigin);
  * Mobile opens the same detail as a full reading view. Collection figures come only from the API.
  */
 export default function DinosaurPage() {
+  const capped = useAuthStore((s) => s.park?.level === 50);
   const { data, isPending, isError, isFetching, refetch } = useDinosaurCodex();
   const [params, setParams] = useSearchParams();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -129,6 +131,9 @@ export default function DinosaurPage() {
               {summary.collectedSpecies}/{summary.totalSpecies}종
             </strong>{' '}
             · 현재 {summary.ownedDinosaurs}마리 보유
+            {data.entries.some((e) => e.experimental) && (
+              <> · 실험 계통 {data.entries.filter((e) => e.experimental).length}종</>
+            )}
           </p>
           <progress
             aria-label="도감 수집 진행"
@@ -136,7 +141,12 @@ export default function DinosaurPage() {
             value={summary.collectedSpecies}
           />
         </div>
-        {originStage !== undefined && !selectedEntry && (
+        {capped && !selectedEntry && (
+          <Link className="codex-growth-return" to={parkGrowthHref()}>
+            재건 목표
+          </Link>
+        )}
+        {!capped && originStage !== undefined && !selectedEntry && (
           <Link className="codex-growth-return" to={parkGrowthHref(originStage)}>
             ← 성장 목표
           </Link>

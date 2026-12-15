@@ -21,9 +21,48 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { DinosaurService } from './dinosaur.service';
 import { DinosaurCodexService } from './dinosaur-codex.service';
-import { IsString, IsInt, IsOptional, Min, MinLength, MaxLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsUUID,
+  IsIn,
+  Min,
+  Max,
+  IsString,
+  IsInt,
+  IsOptional,
+  MinLength,
+  MaxLength,
+} from 'class-validator';
 import type { HybridExhibitSelection } from '@dino-park/shared';
 
+class GroupCareDto {
+  @IsIn(['feed', 'interact', 'transfer']) kind!: 'feed' | 'interact' | 'transfer';
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(9)
+  @IsUUID(undefined, { each: true })
+  ids!: string[];
+  @IsOptional() @IsUUID() habitatId?: string;
+}
+class RoutineDto {
+  @IsUUID() requestId!: string;
+  @IsIn(['stock', 'extra', 'harvest']) kind!: 'stock' | 'extra' | 'harvest';
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(160, { each: true })
+  targets!: string[];
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(256, { each: true })
+  jobs!: string[];
+  @IsInt() @Min(0) @Max(1000000) maxGold!: number;
+}
 class UpdateNicknameDto {
   @ApiProperty({
     description: '공룡 닉네임',
@@ -40,26 +79,22 @@ class UpdateNicknameDto {
 }
 
 class MovePositionDto {
-  @ApiProperty({ description: 'X 좌표', example: 10, minimum: 0 })
+  @ApiProperty({ description: 'X 좌표', example: 10 })
   @IsInt()
-  @Min(0)
   positionX!: number;
 
-  @ApiProperty({ description: 'Y 좌표', example: 15, minimum: 0 })
+  @ApiProperty({ description: 'Y 좌표', example: 15 })
   @IsInt()
-  @Min(0)
   positionY!: number;
 }
 
 class PlaceInParkDto {
-  @ApiProperty({ description: 'X 좌표', example: 10, minimum: 0 })
+  @ApiProperty({ description: 'X 좌표', example: 10 })
   @IsInt()
-  @Min(0)
   positionX!: number;
 
-  @ApiProperty({ description: 'Y 좌표', example: 15, minimum: 0 })
+  @ApiProperty({ description: 'Y 좌표', example: 15 })
   @IsInt()
-  @Min(0)
   positionY!: number;
 }
 
@@ -84,6 +119,15 @@ export class DinosaurController {
     private readonly dinosaurService: DinosaurService,
     private readonly codexService: DinosaurCodexService,
   ) {}
+
+  @Post('group-care')
+  group(@CurrentUser('id') userId: string, @Body() input: GroupCareDto) {
+    return this.dinosaurService.groupCare(userId, input);
+  }
+  @Post('routine')
+  routine(@CurrentUser('id') userId: string, @Body() input: RoutineDto) {
+    return this.dinosaurService.routine(userId, input);
+  }
 
   @Get('codex')
   @ApiOperation({ summary: '공룡 도감과 내 영구 수집/현재 보유 현황' })
@@ -219,7 +263,7 @@ export class DinosaurController {
    * 공룡에게 먹이주기
    */
   @Post(':id/feed')
-  @ApiOperation({ summary: '공룡에게 먹이주기 (골드 100 소모)' })
+  @ApiOperation({ summary: '공룡에게 먹이주기 (사료 우선 사용)' })
   @ApiResponse({
     status: 200,
     description: '먹이주기 완료',
@@ -289,14 +333,14 @@ export class DinosaurController {
    * 공룡 방생 (삭제)
    */
   @Delete(':id')
-  @ApiOperation({ summary: '공룡 방생 (DNA 획득)' })
+  @ApiOperation({ summary: '공룡 방생' })
   @ApiResponse({
     status: 200,
     description: '방생 완료',
     schema: {
       example: {
         released: true,
-        dnaReward: 25,
+        dnaReward: 0,
       },
     },
   })

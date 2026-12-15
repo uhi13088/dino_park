@@ -17,6 +17,17 @@ export enum GreatFigureJob {
   SPECIAL = 'special', // 특수
 }
 
+export type GreatFigureNewPointTrack =
+  | 'management'
+  | 'exploration'
+  | 'husbandry'
+  | 'medical'
+  | 'security'
+  | 'legacy';
+export type GreatFigureCareerTrack = 'research' | 'construction' | GreatFigureNewPointTrack;
+export type GreatFigurePointTrack = 'general' | GreatFigureCareerTrack;
+export type GreatFigurePointBalances = Record<GreatFigurePointTrack, number>;
+
 // 위인 능력
 export interface GreatFigureAbility {
   level: number;

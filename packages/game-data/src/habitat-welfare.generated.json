@@ -1,0 +1,292 @@
+{
+  "space": {
+    "land": {
+      "tiny": {
+        "minimum": 1,
+        "adequate": 1
+      },
+      "small": {
+        "minimum": 1,
+        "adequate": 2
+      },
+      "medium": {
+        "minimum": 3,
+        "adequate": 4
+      },
+      "large": {
+        "minimum": 5,
+        "adequate": 8
+      },
+      "giant": {
+        "minimum": 16,
+        "adequate": 25
+      }
+    },
+    "water": {
+      "small": {
+        "minimum": 1,
+        "adequate": 2
+      },
+      "medium": {
+        "minimum": 3,
+        "adequate": 4
+      },
+      "large": {
+        "minimum": 6,
+        "adequate": 9
+      },
+      "giant": {
+        "minimum": 16,
+        "adequate": 25
+      }
+    },
+    "flight": {
+      "small": {
+        "minimum": 1,
+        "adequate": 1
+      },
+      "medium": {
+        "minimum": 2,
+        "adequate": 3
+      },
+      "large": {
+        "minimum": 4,
+        "adequate": 5
+      },
+      "giant": {
+        "minimum": 6,
+        "adequate": 8
+      }
+    }
+  },
+  "traits": {
+    "parasaurolophus-lux": {
+      "sensitivity": "sensitive"
+    },
+    "iguanodon": {
+      "sensitivity": "adaptive"
+    },
+    "gallimimus": {
+      "companions": 1
+    },
+    "edmontosaurus": {
+      "companions": 1
+    },
+    "corythosaurus": {
+      "companions": 1
+    },
+    "maiasaura": {
+      "companions": 1
+    },
+    "muttaburrasaurus": {
+      "sensitivity": "adaptive"
+    },
+    "triceratops": {
+      "sensitivity": "adaptive"
+    },
+    "stegosaurus": {
+      "sensitivity": "adaptive"
+    },
+    "ankylosaurus": {
+      "sensitivity": "adaptive"
+    },
+    "pachycephalosaurus": {
+      "sensitivity": "sensitive"
+    },
+    "saurolophus": {
+      "companions": 1
+    },
+    "ouranosaurus": {
+      "sensitivity": "adaptive"
+    },
+    "diplodocus": {
+      "sensitivity": "adaptive"
+    },
+    "camarasaurus": {
+      "sensitivity": "adaptive"
+    },
+    "therizinosaurus": {
+      "sensitivity": "sensitive"
+    },
+    "nigersaurus": {
+      "companions": 1
+    },
+    "dreadnoughtus": {
+      "sensitivity": "adaptive"
+    },
+    "dilophosaurus": {
+      "sensitivity": "adaptive"
+    },
+    "compsognathus": {
+      "size": "tiny",
+      "companions": 2
+    },
+    "coelophysis": {
+      "companions": 1,
+      "sensitivity": "adaptive"
+    },
+    "procompsognathus": {
+      "companions": 1
+    },
+    "majungasaurus": {
+      "sensitivity": "sensitive",
+      "policy": "solitary"
+    },
+    "velociraptor": {
+      "companions": 1,
+      "sensitivity": "sensitive"
+    },
+    "baryonyx": {
+      "sensitivity": "adaptive"
+    },
+    "deinonychus": {
+      "companions": 1,
+      "sensitivity": "sensitive"
+    },
+    "utahraptor": {
+      "companions": 1
+    },
+    "spinosaurus": {
+      "sensitivity": "sensitive"
+    },
+    "carcharodontosaurus": {
+      "sensitivity": "sensitive"
+    },
+    "indominus-rex": {
+      "sensitivity": "sensitive"
+    },
+    "indoraptor": {
+      "sensitivity": "sensitive"
+    },
+    "scorpios-rex": {
+      "sensitivity": "sensitive"
+    },
+    "allosaurus-maximus": {
+      "sensitivity": "sensitive"
+    },
+    "dimorphodon": {
+      "companions": 2
+    },
+    "rhamphorhynchus": {
+      "companions": 1
+    },
+    "anurognathus": {
+      "companions": 1
+    },
+    "pteranodon": {
+      "companions": 1
+    },
+    "tapejara": {
+      "companions": 1,
+      "sensitivity": "sensitive"
+    },
+    "tupandactylus": {
+      "companions": 1,
+      "sensitivity": "sensitive"
+    },
+    "dsungaripterus": {
+      "sensitivity": "adaptive"
+    },
+    "hatzegopteryx": {
+      "sensitivity": "sensitive",
+      "policy": "solitary"
+    },
+    "nyctosaurus-rex": {
+      "sensitivity": "sensitive"
+    },
+    "azhdarcho-magnus": {
+      "sensitivity": "sensitive"
+    },
+    "ichthyosaurus": {
+      "companions": 1
+    },
+    "nothosaurus": {
+      "sensitivity": "adaptive"
+    },
+    "kronosaurus": {
+      "sensitivity": "sensitive",
+      "policy": "solitary"
+    },
+    "mosasaurus": {
+      "sensitivity": "sensitive"
+    },
+    "liopleurodon": {
+      "sensitivity": "sensitive"
+    },
+    "shonisaurus": {
+      "policy": "group"
+    },
+    "livyatan": {
+      "sensitivity": "sensitive"
+    },
+    "ankylodocus": {
+      "sensitivity": "adaptive"
+    },
+    "stegoceratops": {
+      "sensitivity": "adaptive"
+    },
+    "carnoraptor": {
+      "sensitivity": "sensitive"
+    },
+    "spinoraptor": {
+      "sensitivity": "sensitive"
+    },
+    "allosinosaurus": {
+      "sensitivity": "sensitive"
+    },
+    "gigaspinus": {
+      "sensitivity": "sensitive"
+    },
+    "indominus-rex-maximus": {
+      "sensitivity": "sensitive"
+    },
+    "megalodon-rex": {
+      "sensitivity": "sensitive"
+    },
+    "megalodon": {
+      "sensitivity": "sensitive"
+    }
+  },
+  "aviary": [
+    {
+      "stage": 1,
+      "width": 4,
+      "height": 4,
+      "flightPoints": 5,
+      "animalLimit": 5,
+      "giantLimit": 0
+    },
+    {
+      "stage": 2,
+      "width": 6,
+      "height": 6,
+      "flightPoints": 8,
+      "animalLimit": 6,
+      "giantLimit": 0
+    },
+    {
+      "stage": 3,
+      "width": 8,
+      "height": 8,
+      "flightPoints": 10,
+      "animalLimit": 7,
+      "giantLimit": 0
+    },
+    {
+      "stage": 4,
+      "width": 10,
+      "height": 10,
+      "flightPoints": 13,
+      "animalLimit": 8,
+      "giantLimit": 0
+    },
+    {
+      "stage": 5,
+      "width": 14,
+      "height": 14,
+      "flightPoints": 18,
+      "animalLimit": 9,
+      "giantLimit": 1
+    }
+  ]
+}

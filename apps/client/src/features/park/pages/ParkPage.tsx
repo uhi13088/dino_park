@@ -1,16 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBuildingById, SECURITY_CENTER_TYPE_ID } from '@dino-park/game-data';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  calculateMiraBuildingGold,
+  dinosaurWelfareIssueMessage,
+  getBuildingById,
+  getRequiredGoldVault,
+  getTechnology,
+  GOLD_VAULT_ID,
+  isMiraBuildingEligible,
+  SECURITY_CENTER_TYPE_ID,
+} from '@dino-park/game-data';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FIRST_HYBRID_LAB_ID,
   FIRST_HYBRID_SPECIES_ID,
+  getIslandParcel,
   getParkLevelExperience,
+  getOwnedParkTiles,
+  ICE_CREAM_STALL_ID,
+  ICE_CREAM_STALL_UNLOCK_LEVEL,
   MAX_PARK_LEVEL,
+  ownsParkTile,
   PARK_ADMISSION,
+  PARK_DINOSAUR_RIDES,
+  PARK_LEADER_BENEFITS,
+  PARK_LEADERS,
+  PARK_RESORT,
   PARK_SAFARI,
   PARK_SHUTTLE,
   type DinosaurResponse,
   type ParkGrowthStage,
+  type ParkParcelBounds,
 } from '@dino-park/shared';
 import { useGameEngine } from '@/hooks';
 import { useAuthStore, useGameStore, useUIStore } from '@/stores';
@@ -23,10 +42,17 @@ import {
   useParkMe,
 } from '@/api';
 import { useFirstSynthesis } from '@/api/queries/hybridMilestone';
-import { useParkShuttleAction } from '@/api/queries';
+import { useParkShuttleAction, useUpgradeParkHarbor } from '@/api/queries';
+import ParkRoutine from '../components/ParkRoutine';
 import { useResources } from '@/api/queries/resources';
+import { useResearch } from '@/api/queries/research';
+import { useParkParcels } from '@/api/queries/parkParcels';
+import { useParkRecovery, useParkRecoveryAction } from '@/api/queries/parkRecovery';
 import { useParkSafari } from '@/api/queries/safari';
+import { useCreateParkRide, useParkRides } from '@/api/queries/parkRides';
 import { Button } from '@/components/ui';
+import { getParkEntranceFrame } from '@/game/engine/ParkExterior';
+import type { GameEngineEvents } from '@/game/engine/GameEngine';
 import { createRequestId } from '@/utils/requestId';
 import {
   currentParkGrowthStage,
@@ -35,57 +61,122 @@ import {
   storyReturnHref,
 } from '@/utils/parkGrowthNavigation';
 import ParkPanel from '../components/ParkPanel';
+import ParkFenceEditor from '../components/ParkFenceEditor';
+import ParkRoadEditor from '../components/ParkRoadEditor';
+import HabitatExpansionEditor from '../components/HabitatExpansionEditor';
+import HabitatEnrichmentEditor from '../components/HabitatEnrichmentEditor';
 import ParkOperationsPanel from '../components/ParkOperationsPanel';
 import ParkShuttlePanel from '../components/ParkShuttlePanel';
+import ParkHarborPanel from '../components/ParkHarborPanel';
 import ResourcePanel from '../components/ResourcePanel';
 import ParkGrowthPanel from '../components/ParkGrowthPanel';
+import ParkProjectsPanel from '../components/ParkProjectsPanel';
+import ParkGuideMissions from '../components/ParkGuideMissions';
 import ParkMidgameGrowthPanel from '../components/ParkMidgameGrowthPanel';
 import ExhibitPlacementPreview from '../components/ExhibitPlacementPreview';
 import ParkHud, { ParkIcon, type ParkHudPanel } from '../components/ParkHud';
 import ParkMeadowLink, { firstMeadowHref } from '../components/ParkMeadowLink';
+import ParkEntrancePin from '../components/ParkEntrancePin';
 import ParkHarvestMarkers from '../components/ParkHarvestMarkers';
+import ParkLeaderChoices from '../components/ParkLeaderChoices';
+import ParkParcelsPanel from '../components/ParkParcelsPanel';
+import ParkRidesPanel from '../components/ParkRidesPanel';
+import ParkRideMarkers from '../components/ParkRideMarkers';
+import ParkIslandOverview from '../components/ParkIslandOverview';
 import './ParkHud.css';
 import './ParkPlacement.css';
 
 const entranceDirections = {
-  bottom: { arrow: '↙', label: '왼쪽 아래' },
-  right: { arrow: '↘', label: '오른쪽 아래' },
-  top: { arrow: '↗', label: '오른쪽 위' },
-  left: { arrow: '↖', label: '왼쪽 위' },
+  bottom: { arrow: '↘', label: '오른쪽 아래' },
+  right: { arrow: '↗', label: '오른쪽 위' },
+  top: { arrow: '↖', label: '왼쪽 위' },
+  left: { arrow: '↙', label: '왼쪽 아래' },
 };
+const islandPanKeys: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+const resortCost = getBuildingById(PARK_RESORT.buildingTypeId)?.unlockCondition.cost;
 
 export default function ParkPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const compareHybrid = params.get('compareHybrid');
-  const returnToGrowth = params.get('panel') === 'growth';
-  const requestedResourceTab = params.get('panel') === 'resources' ? params.get('tab') : null;
+  const requestedPanel = params.get('panel');
+  const returnToGrowth = requestedPanel === 'growth';
+  const requestedResourceTab = requestedPanel === 'resources' ? params.get('tab') : null;
   const requestedFuelMission = requestedResourceTab === 'fuel' ? params.get('mission') : null;
   const requestedFuelSpot = requestedResourceTab === 'fuel' ? params.get('spot') : null;
   const [resourceTabFocus, setResourceTabFocus] = useState<'quality' | 'fuel'>();
   const [scoutReturnPath, setScoutReturnPath] = useState<string>();
   const requestedGrowthStage = parseParkGrowthStage(params.get('stage'));
   const returnChapter = params.get('returnChapter');
-  const requestedFacility = returnChapter ? params.get('facility') : null;
-  const requestedOperations = !!returnChapter && params.get('panel') === 'operations';
+  const requestedFacility = params.get('facility');
+  const requestedOperations = requestedPanel === 'operations';
   const growthTrigger = useRef<HTMLButtonElement>(null);
   const shuttleTrigger = useRef<HTMLButtonElement>(null);
+  const harborTrigger = useRef<HTMLButtonElement>(null);
   const shuttlePurchase = useRef<string>();
   const [hudPanel, setHudPanel] = useState<ParkHudPanel | null>(null);
-  const [showShuttle, setShowShuttle] = useState(false);
-  const [showingIsland, setShowingIsland] = useState(false);
+  const [rideBuildingFocus, setRideBuildingFocus] = useState<string>();
+  const [operationsDetail, setOperationsDetail] = useState<'shuttle' | 'harbor' | null>(null);
+  const [fenceTarget, setFenceTarget] = useState<{ habitatId?: string }>();
+  const closeFenceEditor = useCallback(() => setFenceTarget(undefined), []);
+  const [editingRoads, setEditingRoads] = useState(false);
+  const closeRoadEditor = useCallback(() => setEditingRoads(false), []);
+  const [expansionId, setExpansionId] = useState<string>();
+  const closeHabitatExpansion = useCallback(() => setExpansionId(undefined), []);
+  const [enrichmentId, setEnrichmentId] = useState<string>();
+  const closeHabitatEnrichment = useCallback(() => setEnrichmentId(undefined), []);
+  const editingHabitat = !!expansionId || !!enrichmentId;
+  const islandRequested = params.get('view') === 'island';
+  const [showingIsland, setShowingIsland] = useState(islandRequested);
+  const [selectedIslandParcelId, setSelectedIslandParcelId] = useState<string>();
+  const islandTrigger = useRef<HTMLButtonElement>(null);
   const [guideDismissed, setGuideDismissed] = useState(false);
+  const [resourceOrigin, setResourceOrigin] = useState<string>();
   const [productionFocus, setProductionFocus] = useState<string>();
   const { data: parkData } = useParkMe();
   const { data: safari } = useParkSafari((parkData?.level ?? 0) >= PARK_SAFARI.unlockParkLevel);
   const { data: resources } = useResources();
+  const [historyOnly, setHistoryOnly] = useState(false);
   const [growthStage, setGrowthStage] = useState<ParkGrowthStage>(5);
   const [admissionFocus, setAdmissionFocus] = useState<'research' | 'platform' | 'purchase' | null>(
     null,
   );
   const firstExpedition = useFirstExpedition();
-  const firstSynthesis = useFirstSynthesis(firstExpedition.data?.stage === 'complete');
+  const firstExpeditionStage = firstExpedition.data?.stage;
+  const firstSynthesis = useFirstSynthesis(
+    firstExpeditionStage === 'complete' ||
+      firstExpeditionStage === 'placement' ||
+      (parkData?.level ?? 0) >= 5,
+  );
   const claimHatch = useClaimHatchingEgg();
+  const rides = useParkRides();
+  const refreshRides = rides.refetch;
+  const { mutateAsync: createRide, isPending: creatingRide } = useCreateParkRide();
+  const {
+    sidePanel,
+    activeModal,
+    openSidePanel,
+    closeSidePanel,
+    openModal,
+    closeModal,
+    showToast,
+  } = useUIStore();
+  const openRides = useCallback(
+    (buildingId?: string) => {
+      setRideBuildingFocus(buildingId);
+      setGuideDismissed(true);
+      closeSidePanel();
+      closeModal();
+      setHudPanel('rides');
+      void refreshRides();
+    },
+    [closeSidePanel, closeModal, refreshRides],
+  );
   const {
     containerRef,
     placementPanelRef,
@@ -101,27 +192,40 @@ export default function ParkPage() {
     confirmPlacement,
     canConfirmPlacement,
     placementIssue,
+    checkingDinosaurPlacement,
+    dinosaurPlacementUnavailable,
+    refreshDinosaurPreview,
+    dinosaurPlacementEstimate,
+    welfare,
     rotateEntrance,
+    movingParkEntrance,
     rotateBuilding,
     regularBuildingPlacement,
     isBuildingMirrored,
     dinosaursQuery,
     buildingsQuery,
     operationsQuery,
-  } = useGameEngine(safari);
-  const { cancelPlacement, startPlacement, placementData, showGrid, toggleGrid } = useGameStore();
-  const {
-    sidePanel,
-    activeModal,
-    openSidePanel,
-    closeSidePanel,
-    openModal,
-    closeModal,
-    showToast,
-  } = useUIStore();
+  } = useGameEngine(safari, { create: createRide, creating: creatingRide, open: openRides });
+  const parkCameraBeforeIsland = useRef<ReturnType<typeof engine.getCameraState>>();
+  const parcelBounds = operationsQuery.data?.earlyParcel;
+  const islandParcelIds = operationsQuery.data?.islandParcelIds ?? parkData?.islandParcelIds;
+  const { data: parcelData } = useParkParcels(showingIsland);
+  const islandParcelOffers = parcelData?.islandParcels;
+  const ownedTiles = useMemo(() => {
+    if (!parkData) return undefined;
+    return getOwnedParkTiles(parkData.gridSizeX, parkData.gridSizeY, parcelBounds, islandParcelIds)
+      .length;
+  }, [islandParcelIds, parcelBounds, parkData]);
+  const { cancelPlacement, selectEntity, startPlacement, placementData, showGrid, toggleGrid } =
+    useGameStore();
+  const constructionUnlock =
+    placementData?.type === 'building' && !placementData.id
+      ? getBuildingById(placementData.typeId ?? '')?.unlockCondition
+      : undefined;
+  const neededResearch = constructionUnlock?.research;
+  const constructionResearch = useResearch(!!neededResearch);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const parkIdentity = useAuthStore((state) => state.park);
-  const operator = useAuthStore((state) => state.user);
   const currency = useAuthStore((state) => state.currency);
   const {
     mutate: claimStarter,
@@ -129,19 +233,39 @@ export default function ParkPage() {
     isSuccess: starterReady,
     error: starterError,
   } = useClaimStarterPark();
+  const { data: recovery } = useParkRecovery(
+    !!operationsQuery.data && !isPending,
+    hudPanel === 'operations' || operationsQuery.data?.canOpen === false,
+  );
+  const recoveryAction = useParkRecoveryAction();
   const setParkOpen = useSetParkOpen();
+  const upgradeHarbor = useUpgradeParkHarbor();
   const shuttleAction = useParkShuttleAction();
   const focusShuttleDestination = useCallback(
     (exhibitId: string | null) => engine.setShuttleFocus(exhibitId),
     [engine],
   );
   const completeBuilding = useCompleteBuilding();
+  const clearIslandView = useCallback(() => {
+    setShowingIsland(false);
+    setSelectedIslandParcelId(undefined);
+    if (!islandRequested) return;
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete('view');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [islandRequested, setParams]);
   const loadedParkLevel = operationsQuery.data?.parkLevel ?? parkData?.level;
   const returnGrowthStage =
     requestedGrowthStage ??
     (loadedParkLevel === undefined ? undefined : currentParkGrowthStage(loadedParkLevel));
   const openGrowth = useCallback(
     (stage?: ParkGrowthStage) => {
+      setHistoryOnly(false);
       if (stage) setGrowthStage(stage);
       setAdmissionFocus(null);
       setHudPanel(null);
@@ -156,15 +280,77 @@ export default function ParkPage() {
   }, [isAuthenticated, claimStarter]);
 
   useEffect(() => {
-    if (!isAuthenticated || (requestedResourceTab !== 'quality' && requestedResourceTab !== 'fuel'))
+    if (isReady && showingIsland && !isPlacing) engine.fitIsland();
+  }, [engine, isPlacing, isReady, showingIsland]);
+
+  useEffect(() => {
+    if (!isReady || !showingIsland || hudPanel !== 'parcels' || !islandParcelOffers) return;
+    engine.previewIslandParcels(
+      islandParcelOffers.flatMap((offer) => {
+        const parcel = getIslandParcel(offer.id);
+        return parcel
+          ? [
+              {
+                bounds: parcel.bounds,
+                available: offer.status === 'available',
+                selected: offer.id === selectedIslandParcelId,
+              },
+            ]
+          : [];
+      }),
+    );
+    return () => engine.previewIslandParcels([]);
+  }, [engine, hudPanel, isReady, islandParcelOffers, selectedIslandParcelId, showingIsland]);
+
+  useEffect(() => {
+    if (!isReady || !showingIsland || hudPanel !== 'parcels' || !islandParcelOffers) return;
+    const select = ({ gridX, gridY }: GameEngineEvents['tile:click']) => {
+      const picked = islandParcelOffers.find(({ id }) =>
+        ownsParkTile(0, 0, null, gridX, gridY, [id]),
+      );
+      if (picked) setSelectedIslandParcelId(picked.id);
+    };
+    engine.on('tile:click', select);
+    return () => engine.off('tile:click', select);
+  }, [engine, hudPanel, isReady, islandParcelOffers, showingIsland]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !['leader', 'rides', 'parcels'].includes(requestedPanel ?? '')) return;
+    if (requestedPanel === 'rides') openRides();
+    else {
+      setGuideDismissed(true);
+      setHudPanel(requestedPanel === 'parcels' ? 'parcels' : 'leader');
+    }
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete('panel');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [isAuthenticated, openRides, requestedPanel, setParams]);
+
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      (requestedResourceTab !== 'supply' &&
+        requestedResourceTab !== 'quality' &&
+        requestedResourceTab !== 'fuel')
+    )
       return;
-    setResourceTabFocus(requestedResourceTab);
+    setResourceTabFocus(requestedResourceTab === 'supply' ? undefined : requestedResourceTab);
     setScoutReturnPath(
       requestedFuelMission && requestedFuelSpot
         ? `/exploration?${new URLSearchParams({ mission: requestedFuelMission, spot: requestedFuelSpot })}`
         : undefined,
     );
-    setProductionFocus(undefined);
+    setResourceOrigin(requestedResourceTab === 'supply' ? location.search : undefined);
+    setProductionFocus(
+      requestedResourceTab === 'supply'
+        ? (new URLSearchParams(location.search).get('material') ?? undefined)
+        : undefined,
+    );
     setAdmissionFocus(null);
     setHudPanel(null);
     closeModal();
@@ -175,6 +361,8 @@ export default function ParkPage() {
         const next = new URLSearchParams(previous);
         next.delete('panel');
         next.delete('tab');
+        if (requestedResourceTab === 'supply')
+          for (const key of ['goal', 'need', 'material', 'resume', 'back']) next.delete(key);
         if (requestedResourceTab === 'fuel') {
           next.delete('mission');
           next.delete('spot');
@@ -196,11 +384,45 @@ export default function ParkPage() {
 
   useEffect(() => {
     if (isPlacing) {
+      clearIslandView();
       closeSidePanel();
       setHudPanel(null);
     }
-    if (activeModal) setHudPanel(null);
-  }, [activeModal, isPlacing, closeSidePanel]);
+    if (activeModal) {
+      setHudPanel(null);
+      clearIslandView();
+    }
+  }, [activeModal, clearIslandView, isPlacing, closeSidePanel]);
+
+  useEffect(() => {
+    if (!isAuthenticated || (requestedPanel !== 'build' && requestedPanel !== 'dinosaurs')) return;
+    cancelPlacement();
+    closeModal();
+    setGuideDismissed(true);
+    if (requestedPanel === 'build') {
+      closeSidePanel();
+      setHudPanel('build');
+    } else {
+      setHudPanel(null);
+      openSidePanel('dinosaur_list');
+    }
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete('panel');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [
+    cancelPlacement,
+    closeModal,
+    closeSidePanel,
+    isAuthenticated,
+    openSidePanel,
+    requestedPanel,
+    setParams,
+  ]);
 
   useEffect(() => {
     if (!isAuthenticated || !returnToGrowth || compareHybrid || returnGrowthStage === undefined)
@@ -311,7 +533,37 @@ export default function ParkPage() {
     );
   const dinosaurs = dinosaursQuery.data?.dinosaurs ?? [];
   const buildings = buildingsQuery.data?.buildings ?? [];
+  const fenceHabitat = fenceTarget?.habitatId
+    ? buildings.find(({ id }) => id === fenceTarget.habitatId)
+    : undefined;
   const operations = operationsQuery.data;
+  const investmentQuery = useResearch(
+    hudPanel === 'operations' &&
+      !!operations?.isOpen &&
+      operations.parkLevel >= 20 &&
+      !!operations.goldVault?.admissionPaused,
+  );
+  const liveInvestment =
+    investmentQuery.data?.gold === operations?.gold &&
+    !investmentQuery.isError &&
+    !investmentQuery.isFetching
+      ? investmentQuery.data
+      : undefined;
+  const expandingHabitat = expansionId && buildings.find(({ id }) => id === expansionId);
+  const enrichingHabitat = enrichmentId && buildings.find(({ id }) => id === enrichmentId);
+  const firstParcelLand = operations?.earlyParcel;
+  const hasFirstParcelHabitat =
+    !!firstParcelLand &&
+    buildings.some(
+      ({ typeId, positionX, positionY }) =>
+        typeId === 'habitat-grassland' &&
+        positionX >= firstParcelLand.x &&
+        positionX < firstParcelLand.x + firstParcelLand.width &&
+        positionY >= firstParcelLand.y &&
+        positionY < firstParcelLand.y + firstParcelLand.height,
+    );
+  const leaderId = rides.data?.leaderId ?? null;
+  const leader = leaderId ? PARK_LEADERS[leaderId] : null;
   const firstHybridExhibited = !!firstSynthesis.data?.job?.exhibitedAt;
   const dataError =
     starterError ||
@@ -326,13 +578,64 @@ export default function ParkPage() {
     openSidePanel(type);
   };
   const preparePlacement = () => {
-    if (showingIsland) {
-      engine.fitPark();
-      setShowingIsland(false);
-    }
+    setFenceTarget(undefined);
+    setEditingRoads(false);
+    setExpansionId(undefined);
+    setEnrichmentId(undefined);
+    clearIslandView();
     setHudPanel(null);
+    setOperationsDetail(null);
     closeModal();
     closeSidePanel();
+  };
+  const openIceCream = () => {
+    const stall = buildings.find((building) => building.typeId === ICE_CREAM_STALL_ID);
+    if (!stall) {
+      openPanel('building_list');
+      return;
+    }
+    cancelPlacement();
+    preparePlacement();
+    selectEntity({ type: 'building', id: stall.id });
+    openModal('building_detail', { buildingId: stall.id });
+  };
+  const editFence = (habitatId?: string) => {
+    preparePlacement();
+    cancelPlacement();
+    setFenceTarget({ habitatId });
+  };
+  const editRoads = () => {
+    preparePlacement();
+    cancelPlacement();
+    engine.fitParkForEditing();
+    setGuideDismissed(true);
+    setEditingRoads(true);
+  };
+  const expandHabitat = (id: string) => {
+    const habitat = buildings.find((building) => building.id === id);
+    if (!habitat) return;
+    preparePlacement();
+    cancelPlacement();
+    setGuideDismissed(true);
+    engine.focusTile(habitat.positionX + 1, habitat.positionY + 1);
+    setExpansionId(id);
+  };
+  const editHabitat = (id: string) => {
+    const habitat = buildings.find((building) => building.id === id);
+    if (!habitat) return;
+    preparePlacement();
+    cancelPlacement();
+    setGuideDismissed(true);
+    engine.focusTile(habitat.positionX + 1, habitat.positionY + 1);
+    setEnrichmentId(id);
+  };
+  const openFirstParcelRoads = (area: ParkParcelBounds) => {
+    editRoads();
+    engine.focusTile(area.x + (area.width - 1) / 2, area.y + (area.height - 1) / 2);
+  };
+  const placeFirstParcelHabitat = (area: ParkParcelBounds) => {
+    preparePlacement();
+    startPlacement({ type: 'building', typeId: 'habitat-grassland', preferredTile: area });
   };
   const placeDinosaur = (dinosaur: DinosaurResponse) => {
     preparePlacement();
@@ -349,6 +652,7 @@ export default function ParkPage() {
     setScoutReturnPath(undefined);
     setHudPanel(null);
     setAdmissionFocus(null);
+    setResourceOrigin(undefined);
     setProductionFocus(undefined);
     cancelPlacement();
     closeModal();
@@ -368,7 +672,10 @@ export default function ParkPage() {
     openModal('dinosaur_detail', { dinosaurId: exhibit.id });
   };
   const openAdmissionResearch = () => {
-    if (operations?.admission?.entranceResearchCompleted && operations.entrance) {
+    if (
+      operations?.entrance &&
+      (operations.entrance.level !== undefined || operations.admission?.entranceResearchCompleted)
+    ) {
       cancelPlacement();
       closeSidePanel();
       openModal('building_detail', { buildingId: operations.entrance.id });
@@ -429,19 +736,126 @@ export default function ParkPage() {
     }
   };
   const buildingPlacement = placementData?.type === 'building';
+  const dinosaurPlacement = placementData?.type === 'dinosaur';
+  const ridePlacement = buildingPlacement && !!placementData.rideDinosaurId;
+  const welfareWarning = welfare?.status === 'warning';
+  const welfareBlocked = welfare?.status === 'blocked';
   const placementBuilding = buildingPlacement
     ? getBuildingById(placementData.typeId ?? '')
     : undefined;
+  const productionPlacement =
+    buildingPlacement && !placementData.id
+      ? resources?.facilities.find(({ typeId }) => typeId === placementBuilding?.id)
+      : undefined;
+  const constructionMaterials = productionPlacement?.constructionMaterials;
+  const placementMaterials =
+    resources?.inventory.flatMap(({ material, name, amount }) => {
+      const required = constructionMaterials?.[material] ?? 0;
+      return required ? [{ name, required, amount }] : [];
+    }) ?? [];
+  const missingPlacementMaterials = placementMaterials.filter(
+    ({ required, amount }) => required > amount,
+  );
+  const productionBuildIssue =
+    productionPlacement?.unavailableReason ??
+    (missingPlacementMaterials.length
+      ? `${missingPlacementMaterials.map(({ name }) => name).join('·')}가 부족해요.`
+      : undefined);
+  const resortPlacement = placementBuilding?.id === PARK_RESORT.buildingTypeId;
+  const builderTotal = firstSynthesis.data?.builderSlots ?? 1;
+  const activeProjects = buildings.filter(({ status }) =>
+    ['CONSTRUCTING', 'UPGRADING'].includes(status.toUpperCase()),
+  );
+  const reservedProject = activeProjects.find(
+    ({ startsAt }) => startsAt && Date.parse(startsAt) > Date.now(),
+  );
+  const harborCompletesAt = operations?.harbor?.upgrade?.completesAt;
+  const harborConstructing = !!harborCompletesAt && Date.parse(harborCompletesAt) > Date.now();
+  const busyCount = activeProjects.length - Number(!!reservedProject) + Number(harborConstructing);
+  let resortBuildIssue: string | undefined;
+  if (operations?.resort?.status === 'available' && resortCost) {
+    const insufficientStock = resources?.inventory.filter(
+      ({ material, amount }) => amount < (resortCost.materials?.[material] ?? 0),
+    );
+    if (!resources) resortBuildIssue = '보유 재화를 확인하고 있어요.';
+    else if (operations.gold < resortCost.gold) resortBuildIssue = '골드가 부족해요.';
+    else if (insufficientStock?.length)
+      resortBuildIssue = `${insufficientStock.map(({ name }) => name).join('·')}가 부족해요.`;
+    else if (busyCount >= builderTotal) resortBuildIssue = '사용할 수 있는 건설자가 없어요.';
+  }
   const placementCost =
-    placementBuilding?.baseCost ?? placementBuilding?.unlockCondition.cost.gold ?? 0;
+    (ridePlacement ? rides.data?.constructionGold : undefined) ??
+    calculateMiraBuildingGold(
+      placementBuilding?.id ?? '',
+      leaderId,
+      placementBuilding?.baseCost ?? placementBuilding?.unlockCondition.cost.gold ?? 0,
+    );
+  const researchedLevel = constructionResearch.data?.technologies.find(
+    ({ id }) => id === neededResearch?.technologyId,
+  )?.completedLevel;
+  const researchNotReady = neededResearch && (researchedLevel ?? 0) < neededResearch.level;
+  const neededVault =
+    neededResearch &&
+    operations &&
+    operations.gold < placementCost &&
+    placementCost > (operations.goldVault?.capacity ?? Infinity)
+      ? getRequiredGoldVault(placementCost)
+      : undefined;
+  const constructionUnlockIssue =
+    neededResearch &&
+    constructionUnlock &&
+    (operations?.parkLevel ?? 0) < constructionUnlock.parkLevel
+      ? `파크 Lv.${constructionUnlock.parkLevel}부터 지을 수 있어요.`
+      : researchNotReady
+        ? `${getTechnology(neededResearch.technologyId)?.name ?? '필요한 기술'} Lv.${neededResearch.level} 연구를 먼저 완료하세요.`
+        : neededVault
+          ? `파크 금고 Lv.${neededVault.level} 필요 · 보관 한도 ${neededVault.effect.toLocaleString('ko-KR')}골드`
+          : undefined;
+  const researchReturnParams = returnChapter
+    ? { returnChapter, ...(requestedGrowthStage && { stage: String(requestedGrowthStage) }) }
+    : {};
+  const recoveryPurchases = recovery?.status === 'active' ? recovery.loan?.actions : undefined;
+  const placementLoan =
+    buildingPlacement && !placementData.id
+      ? recoveryPurchases?.find(
+          ({ kind, id, gold }) =>
+            kind === 'building' && id === placementBuilding?.id && gold === placementCost,
+        )
+      : undefined;
+  const placementBankPayment = placementLoan?.coveredGold ?? 0;
   const firstHybridPlacement = placementData?.speciesId === FIRST_HYBRID_SPECIES_ID;
-  const canAffordPlacement = !buildingPlacement || (operations?.gold ?? 0) >= placementCost;
+  const protectedHybridPlacement =
+    firstSynthesis.data?.firstExhibition === 'protected' &&
+    placementData?.id === firstSynthesis.data.job?.resultDinosaurId;
+  const canAffordPlacement =
+    !buildingPlacement ||
+    (((ridePlacement ? rides.data?.gold : operations?.gold) ?? 0) + placementBankPayment >=
+      placementCost &&
+      (!resortPlacement || !resortBuildIssue) &&
+      !productionBuildIssue &&
+      !constructionUnlockIssue);
   const placementTone =
-    !isPlacementReady || isSavingPlacement
+    !isPlacementReady || isSavingPlacement || checkingDinosaurPlacement
       ? 'pending'
       : canConfirmPlacement && canAffordPlacement
-        ? 'available'
+        ? welfareWarning
+          ? 'warning'
+          : 'available'
         : 'blocked';
+  let placementStatus = placementIssue ?? '겹치지 않는 위치와 길·테두리 연결을 확인해주세요.';
+  if (isSavingPlacement) placementStatus = '배치를 저장하고 있어요…';
+  else if (!isPlacementReady) placementStatus = '지도를 준비하고 있어요…';
+  else if (checkingDinosaurPlacement) placementStatus = '사육 조건을 확인하고 있어요…';
+  else if (welfareWarning) placementStatus = '배치 가능 · 스트레스 주의';
+  else if (welfareBlocked) placementStatus = '배치 불가';
+  else if (!canAffordPlacement)
+    placementStatus =
+      (resortPlacement && resortBuildIssue) ||
+      productionBuildIssue ||
+      constructionUnlockIssue ||
+      '건설에 필요한 골드를 더 모아주세요.';
+  else if (canConfirmPlacement)
+    placementStatus = dinosaurPlacement ? '배치 가능' : '이 위치에 배치할 수 있어요.';
   const platformImpact = operations?.admission?.platformImpact;
   const platformHabitat = buildings.find(({ id }) => id === platformImpact?.exhibitId);
   const habitatName = platformHabitat && getBuildingById(platformHabitat.typeId)?.nameKo;
@@ -459,33 +873,117 @@ export default function ParkPage() {
       : parkData?.level === level
         ? Math.min(100, Math.max(0, (parkData.exp / getParkLevelExperience(level)) * 100))
         : 0;
-  const builderTotal = firstSynthesis.data?.builderSlots ?? 1;
-  const busyCount = buildings.filter(({ status }) =>
-    ['CONSTRUCTING', 'UPGRADING'].includes(status.toUpperCase()),
-  ).length;
+  const canReserveMiraProject =
+    leaderId === 'mira' &&
+    level >= PARK_LEADER_BENEFITS.miraQueueParkLevel &&
+    busyCount >= builderTotal &&
+    !reservedProject;
+  const reservesPlacement =
+    canReserveMiraProject &&
+    buildingPlacement &&
+    !placementData.id &&
+    !!placementBuilding &&
+    isMiraBuildingEligible(placementBuilding.id);
   const showGuide =
     !!firstExpedition.data &&
+    !operations?.isOpen &&
+    (parkData?.level ?? 1) <= 1 &&
     !firstHybridExhibited &&
     !guideDismissed &&
     !sidePanel &&
     !activeModal;
-  const visiblePanel = isPlacing ? null : (hudPanel ?? (showGuide ? 'operations' : null));
-  const showMapControls = !activeModal && !sidePanel && !visiblePanel;
+  const visiblePanel =
+    isPlacing || editingRoads || editingHabitat
+      ? null
+      : (hudPanel ?? (showGuide ? 'operations' : null));
+  const showMapControls =
+    !showingIsland &&
+    !activeModal &&
+    !sidePanel &&
+    !visiblePanel &&
+    !fenceTarget &&
+    !editingRoads &&
+    !editingHabitat;
+  const entrance = operations?.entrance;
+  const entranceFrame =
+    parkData &&
+    entrance &&
+    !showingIsland &&
+    !isPlacing &&
+    !activeModal &&
+    !sidePanel &&
+    !fenceTarget &&
+    !editingRoads &&
+    !editingHabitat &&
+    (!visiblePanel || visiblePanel === 'operations')
+      ? getParkEntranceFrame(
+          parkData.gridSizeX,
+          parkData.gridSizeY,
+          entrance,
+          parcelBounds,
+          islandParcelIds,
+        )
+      : null;
   const expeditionStage = firstExpedition.data?.stage;
   const firstMeadowRelevant =
     expeditionStage === 'locked' || expeditionStage === 'available' || expeditionStage === 'reward';
-  const toggleHudPanel = (panel: ParkHudPanel) => {
+  const toggleHudPanel = (panel: ParkHudPanel, forceOpen = false) => {
     closeSidePanel();
     closeModal();
     setGuideDismissed(true);
-    setShowShuttle(false);
-    setHudPanel(visiblePanel === panel ? null : panel);
+    setOperationsDetail(null);
+    setHudPanel(!forceOpen && visiblePanel === panel ? null : panel);
+  };
+  const openIsland = () => {
+    parkCameraBeforeIsland.current = engine.getCameraState();
+    setShowingIsland(true);
+  };
+  const closeIsland = (destination: 'previous' | 'home' | 'park' = 'previous') => {
+    const previousCamera = parkCameraBeforeIsland.current;
+    parkCameraBeforeIsland.current = undefined;
+    if (destination === 'park') engine.fitPark();
+    else if (destination === 'home' || !previousCamera) engine.fitParkHome();
+    else {
+      engine.setZoom(previousCamera.zoom);
+      engine.moveCamera(previousCamera.x, previousCamera.y);
+    }
+    clearIslandView();
+    if (hudPanel === 'parcels') setHudPanel(null);
+  };
+  const returnFromIsland = (destination: 'previous' | 'home' = 'previous') => {
+    closeIsland(destination);
+    requestAnimationFrame(() =>
+      (islandTrigger.current ?? containerRef.current)?.focus({ preventScroll: true }),
+    );
+  };
+  const startRide = (dinosaurId: string) => {
+    preparePlacement();
+    startPlacement({
+      type: 'building',
+      typeId: PARK_DINOSAUR_RIDES.buildingTypeId,
+      rideDinosaurId: dinosaurId,
+    });
   };
   const startPlatform = () => {
     preparePlacement();
     startPlacement({ type: 'building', typeId: PARK_ADMISSION.platformTypeId });
   };
   const entranceDirection = entranceDirections[targetTile.side ?? 'bottom'];
+  const entranceRotationControl = movingParkEntrance && (
+    <Button
+      className="park-move__rotate min-h-11 text-sm"
+      variant="secondary"
+      aria-label="입구 방향 회전"
+      aria-description={`현재 ${entranceDirection.label} 방향`}
+      disabled={!isPlacementReady || isSavingPlacement}
+      onClick={rotateEntrance}
+    >
+      <span className="park-move__arrow" aria-hidden="true">
+        {entranceDirection.arrow}
+      </span>
+      회전
+    </Button>
+  );
   const buildingRotationControl = regularBuildingPlacement && (
     <Button
       className="park-move__rotate min-h-11 text-sm"
@@ -503,7 +1001,7 @@ export default function ParkPage() {
   );
 
   return (
-    <div className="park-world">
+    <div className="park-world" data-view={showingIsland ? 'island' : 'park'}>
       {returnChapter && !isPlacing && !activeModal && sidePanel === null && (
         <Link
           className="park-hud__plate park-world__story-return"
@@ -527,23 +1025,7 @@ export default function ParkPage() {
             {placementIssue ?? '시설을 새 위치까지 끌어 놓으세요.'}
           </p>
           <div className="park-move__actions">
-            {placementData?.type === 'entrance' ? (
-              <Button
-                className="park-move__rotate min-h-11 text-sm"
-                variant="secondary"
-                aria-label="입구 방향 회전"
-                aria-description={`현재 ${entranceDirection.label} 방향`}
-                disabled={!isPlacementReady || isSavingPlacement}
-                onClick={rotateEntrance}
-              >
-                <span className="park-move__arrow" aria-hidden="true">
-                  {entranceDirection.arrow}
-                </span>
-                회전
-              </Button>
-            ) : (
-              buildingRotationControl
-            )}
+            {movingParkEntrance ? entranceRotationControl : buildingRotationControl}
             <Button
               className="park-move__confirm min-h-11 text-sm"
               disabled={!canConfirmPlacement}
@@ -581,58 +1063,146 @@ export default function ParkPage() {
             </button>
           </header>
           <div className="park-placement__body">
-            <p className="park-placement__position">
-              선택 ({targetTile.x}, {targetTile.y})
-            </p>
+            {buildingPlacement && (
+              <p className="park-placement__position">
+                선택 ({targetTile.x}, {targetTile.y})
+              </p>
+            )}
             <p className="park-placement__instruction">
-              {buildingPlacement
-                ? '지도에서 시설을 놓을 위치를 고르세요.'
-                : firstHybridPlacement
-                  ? '관람길과 연결된 초식 하이브리드 서식지를 고르세요.'
-                  : '지도에서 공룡을 놓을 칸을 고르세요.'}
+              {resortPlacement
+                ? '완공 뒤 관람길을 정문까지 이으면 숙박을 시작할 수 있어요.'
+                : buildingPlacement
+                  ? '지도에서 시설을 놓을 위치를 고르세요.'
+                  : protectedHybridPlacement
+                    ? '첫 전시 보호 중 · 관람길로 연결된 초식 하이브리드 서식지를 고르세요.'
+                    : firstHybridPlacement
+                      ? '관람길과 연결된 초식 하이브리드 서식지를 고르세요.'
+                      : '지도에서 공룡을 놓을 칸을 고르세요.'}
             </p>
+            {placementMaterials.length > 0 && (
+              <p className="park-placement__instruction">
+                {placementMaterials
+                  .map(({ name, required }) => `${name} ${required}개`)
+                  .join(' · ')}
+              </p>
+            )}
+            {researchNotReady && neededResearch && (
+              <Link
+                className="park-placement__instruction underline"
+                to={`/research?${new URLSearchParams({ ...researchReturnParams, technology: neededResearch.technologyId, level: String(neededResearch.level) })}`}
+              >
+                필수 연구 보기
+              </Link>
+            )}
+            {!researchNotReady && neededVault && (
+              <Link
+                className="park-placement__instruction underline"
+                to={`/research?${new URLSearchParams({ ...researchReturnParams, facility: GOLD_VAULT_ID, level: String(neededVault.level) })}`}
+              >
+                파크 금고 강화 보기
+              </Link>
+            )}
+            {placementBankPayment > 0 && (
+              <p className="park-placement__instruction">
+                은행 결제 {placementBankPayment.toLocaleString('ko-KR')}골드
+                {placementCost > placementBankPayment && (
+                  <>
+                    {' '}
+                    · 내 골드 {(placementCost - placementBankPayment).toLocaleString('ko-KR')}골드
+                  </>
+                )}
+              </p>
+            )}
             <p className="park-placement__keys">방향키로 이동 · Enter로 확정 · Esc로 취소</p>
-            {firstHybridExhibited && (
+            {reservesPlacement && (
+              <p className="park-placement__instruction">
+                지금 비용을 내고 건설자가 비면 자동으로 공사를 시작해요.
+              </p>
+            )}
+            {welfareWarning && (
+              <ul
+                id="dinosaur-welfare-reasons"
+                aria-label="예상 스트레스 원인"
+                className="park-placement__welfare"
+              >
+                {welfare.issues.map((issue) => (
+                  <li key={`${issue.code}:${issue.speciesId ?? ''}`}>
+                    {dinosaurWelfareIssueMessage(issue)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {firstHybridExhibited && !welfareBlocked && (
               <ExhibitPlacementPreview
-                placement={isPlacementReady ? placementData : null}
+                buildingTypeId={
+                  isPlacementReady && buildingPlacement ? placementData.typeId : undefined
+                }
+                dinosaurEstimate={dinosaurPlacementEstimate}
                 tile={targetTile}
                 dinosaurs={dinosaurs}
                 admissionPaused={!!operations?.isOpen && operations.goldVault?.admissionPaused}
               />
             )}
+            {!firstHybridExhibited && !welfareBlocked && dinosaurPlacementEstimate?.explanation && (
+              <p className="park-placement__instruction">{dinosaurPlacementEstimate.explanation}</p>
+            )}
           </div>
           <footer className="park-placement__footer">
             <p className="park-placement__status" role="status">
-              {isSavingPlacement
-                ? '배치를 저장하고 있어요…'
-                : !isPlacementReady
-                  ? '지도를 준비하고 있어요…'
-                  : !canAffordPlacement
-                    ? '건설에 필요한 골드를 더 모아주세요.'
-                    : canConfirmPlacement
-                      ? '이 위치에 배치할 수 있어요.'
-                      : (placementIssue ?? '겹치지 않는 위치와 길·테두리 연결을 확인해주세요.')}
+              {placementStatus}
+              {welfareBlocked && <span className="park-placement__detail">{placementIssue}</span>}
             </p>
             <div className="park-placement__actions">
-              {buildingRotationControl}
-              <Button
-                className="park-placement__confirm min-h-11 text-sm"
-                disabled={isSavingPlacement || !canConfirmPlacement || !canAffordPlacement}
-                isLoading={isSavingPlacement}
-                onClick={() => void confirmPlacement()}
-              >
-                {buildingPlacement
-                  ? `${placementBuilding?.nameKo ?? '시설'} 건설 · ${placementCost.toLocaleString()}골드`
-                  : '공룡 배치 확정'}
-              </Button>
+              {movingParkEntrance ? entranceRotationControl : buildingRotationControl}
+              {dinosaurPlacementUnavailable ? (
+                <Button
+                  className="park-placement__confirm min-h-11 text-sm"
+                  onClick={() => void refreshDinosaurPreview()}
+                >
+                  다시 확인
+                </Button>
+              ) : (
+                <Button
+                  className="park-placement__confirm min-h-11 text-sm"
+                  aria-describedby={welfareWarning ? 'dinosaur-welfare-reasons' : undefined}
+                  disabled={isSavingPlacement || !canConfirmPlacement || !canAffordPlacement}
+                  isLoading={isSavingPlacement}
+                  onClick={() => void confirmPlacement(reservesPlacement)}
+                >
+                  {buildingPlacement
+                    ? `${reservesPlacement ? '공사 예약' : `${placementBuilding?.nameKo ?? '시설'} 건설`} · ${placementCost.toLocaleString()}골드`
+                    : '공룡 배치 확정'}
+                </Button>
+              )}
             </div>
           </footer>
         </section>
       ) : operations && visiblePanel === 'operations' ? (
         <div
-          className={`park-world__drawer park-world__drawer--operations park-panel-surface${showShuttle ? ' park-world__drawer--shuttle' : ''}`}
+          className={`park-world__drawer park-world__drawer--operations park-panel-surface${!hudPanel && showGuide ? ' park-world__drawer--opening-guide' : ''}${operationsDetail ? ` park-world__drawer--${operationsDetail}` : ''}`}
         >
-          {showShuttle && operations.shuttle ? (
+          {operationsDetail === 'harbor' && operations.harbor ? (
+            <ParkHarborPanel
+              harbor={operations.harbor}
+              resort={operations.resort}
+              resortBuildIssue={resortBuildIssue}
+              onBuildResort={() => {
+                preparePlacement();
+                startPlacement({ type: 'building', typeId: PARK_RESORT.buildingTypeId });
+              }}
+              onShowResort={(id) => {
+                preparePlacement();
+                openModal('building_detail', { buildingId: id });
+              }}
+              busy={upgradeHarbor.isPending}
+              onUpgrade={upgradeHarbor.mutateAsync}
+              onBack={() => {
+                setOperationsDetail(null);
+                requestAnimationFrame(() => harborTrigger.current?.focus());
+              }}
+              onClose={() => toggleHudPanel('operations')}
+            />
+          ) : operationsDetail === 'shuttle' && operations.shuttle ? (
             <ParkShuttlePanel
               operations={{ ...operations, shuttle: operations.shuttle }}
               buildings={buildings}
@@ -649,22 +1219,87 @@ export default function ParkPage() {
               }
               onDestinationFocus={focusShuttleDestination}
               onBack={() => {
-                setShowShuttle(false);
+                setOperationsDetail(null);
                 requestAnimationFrame(() => shuttleTrigger.current?.focus());
               }}
               onClose={() => toggleHudPanel('operations')}
             />
           ) : (
             <ParkOperationsPanel
+              investment={liveInvestment?.investment}
+              platformBudget={liveInvestment?.platformBudget}
+              platformQuote={resources?.platformUpgrade}
+              onInvestment={(advice) => {
+                preparePlacement();
+                if (advice.kind === 'hybrid')
+                  navigate('/research/hybrids?resume=experiment', {
+                    state: { investmentKey: advice.id },
+                  });
+                else
+                  navigate(
+                    '/research?' +
+                      new URLSearchParams({
+                        [advice.kind === 'tech' ? 'technology' : 'facility']: advice.id,
+                      }),
+                  );
+              }}
+              routine={
+                <ParkRoutine buildings={buildings} herd={dinosaurs ?? []} resources={resources} />
+              }
+              guideMissions={!firstHybridExhibited && <ParkGuideMissions compact />}
               operations={operations}
+              leaderId={leaderId}
               dinosaurs={dinosaurs}
+              recovery={recovery}
+              recoveryBusy={recoveryAction.isPending}
+              onStartRecovery={() => void recoveryAction.mutateAsync('start').catch(reportFailure)}
+              onResumeNormal={() => {
+                void recoveryAction
+                  .mutateAsync('resume')
+                  .then(() =>
+                    showToast({ type: 'success', message: '일반 운영을 다시 시작했어요.' }),
+                  )
+                  .catch(reportFailure);
+              }}
+              onRecoveryAction={(action) => {
+                if (action === 'dinosaur') {
+                  const advice = recoveryPurchases?.find(({ kind }) => kind === 'feed');
+                  if (advice) {
+                    preparePlacement();
+                    openModal('dinosaur_detail', { dinosaurId: advice.id });
+                  } else openPanel('dinosaur_list');
+                }
+                if (action === 'construction') {
+                  const advice = recoveryPurchases?.find(({ kind }) => kind === 'building');
+                  if (advice) {
+                    preparePlacement();
+                    startPlacement({ type: 'building', typeId: advice.id });
+                  } else toggleHudPanel('build', true);
+                }
+                if (action === 'exploration') {
+                  const advice = recoveryPurchases?.find(({ kind }) => kind === 'dispatch');
+                  preparePlacement();
+                  navigate(
+                    advice
+                      ? `/exploration?${new URLSearchParams({
+                          tab: 'drive',
+                          mission: advice.id,
+                          ...(advice.spotId && { spot: advice.spotId }),
+                        })}`
+                      : '/exploration',
+                  );
+                }
+              }}
               onClose={() => toggleHudPanel('operations')}
               busy={
                 setParkOpen.isPending ||
                 completeBuilding.isPending ||
                 claimHatch.isPending ||
+                recoveryAction.isPending ||
                 !!dataError
               }
+              onEditFence={() => editFence()}
+              onEditRoads={editRoads}
               onOpenChange={(isOpen) => {
                 void setParkOpen.mutateAsync(isOpen).catch(reportFailure);
               }}
@@ -689,6 +1324,11 @@ export default function ParkPage() {
               }}
               onShowBuildings={() => openPanel('building_list')}
               firstExpedition={firstExpedition.data}
+              onFirstParcel={
+                leaderId === 'yujin' && !operations.earlyParcel
+                  ? () => toggleHudPanel('parcels')
+                  : undefined
+              }
               onExplore={() => {
                 preparePlacement();
                 navigate(firstMeadowRelevant ? firstMeadowHref : '/exploration');
@@ -697,6 +1337,7 @@ export default function ParkPage() {
                 void claimHatch.mutateAsync(id).catch(reportFailure);
               }}
               onShowResources={openResources}
+              onVault={() => manageGrowthBuilding('operation-vault')}
               onPurchaseResources={() => {
                 openResources();
                 setAdmissionFocus('purchase');
@@ -713,10 +1354,15 @@ export default function ParkPage() {
                 operations.shuttle &&
                 (operations.parkLevel >= PARK_SHUTTLE.minimumParkLevel - 1 ||
                   operations.shuttle.ownedBusCount > 0)
-                  ? () => setShowShuttle(true)
+                  ? () => setOperationsDetail('shuttle')
                   : undefined
               }
               shuttleTrigger={shuttleTrigger}
+              onShowHarbor={operations.harbor ? () => setOperationsDetail('harbor') : undefined}
+              onShowIceCream={
+                operations.parkLevel >= ICE_CREAM_STALL_UNLOCK_LEVEL ? openIceCream : undefined
+              }
+              harborTrigger={harborTrigger}
               onFirstHybrid={() => {
                 preparePlacement();
                 navigate(
@@ -755,14 +1401,40 @@ export default function ParkPage() {
       <div
         ref={containerRef}
         role="region"
-        aria-label="파크 지도"
+        aria-label={showingIsland ? '섬 전체 지도' : '파크 지도'}
         tabIndex={0}
         aria-describedby={
-          isPlacing ? 'placement-help' : operations?.isOpen ? 'park-map-visitors' : undefined
+          isPlacing
+            ? 'placement-help'
+            : !showingIsland && operations?.isOpen
+              ? 'park-map-visitors'
+              : undefined
         }
         aria-busy={isPlacing && (!isPlacementReady || isSavingPlacement)}
         onKeyDown={(event) => {
-          if (event.target === event.currentTarget) handleMapKeyDown(event);
+          if (showingIsland && event.key === 'Escape') {
+            event.preventDefault();
+            returnFromIsland();
+            return;
+          }
+          if (event.target !== event.currentTarget) return;
+          if (editingHabitat) return;
+          if (!showingIsland) {
+            if (constructionUnlockIssue && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault();
+              return;
+            }
+            handleMapKeyDown(event, reservesPlacement);
+            return;
+          }
+          const camera = engine.getCameraState();
+          if (event.key === '+' || event.key === '=') engine.setZoom(camera.zoom * 1.25);
+          else if (event.key === '-') engine.setZoom(camera.zoom * 0.8);
+          else if (islandPanKeys[event.key]) {
+            const [x, y] = islandPanKeys[event.key];
+            engine.moveCamera(camera.x + (x * 52) / camera.zoom, camera.y + (y * 52) / camera.zoom);
+          } else return;
+          event.preventDefault();
         }}
         data-testid="park-map"
         className="park-page__map absolute inset-0 overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-green-900"
@@ -785,6 +1457,15 @@ export default function ParkPage() {
         {showMapControls && isReady && firstMeadowRelevant && !isPlacing && (
           <ParkMeadowLink engine={engine} mapRef={containerRef} />
         )}
+        {isReady && entrance && entranceFrame && (
+          <ParkEntrancePin
+            engine={engine}
+            mapRef={containerRef}
+            x={entranceFrame.center.x}
+            y={entranceFrame.center.y}
+            onOpen={() => openModal('building_detail', { buildingId: entrance.id })}
+          />
+        )}
         {showMapControls && isReady && !isPlacing && resources && (
           <ParkHarvestMarkers
             engine={engine}
@@ -793,12 +1474,36 @@ export default function ParkPage() {
             facilities={resources.facilities}
           />
         )}
-        {showMapControls && (
-          <div className="park-hud__plate park-hud__zoom" aria-label="지도 확대와 축소">
+        {showMapControls && isReady && !isPlacing && rides.data?.venues.length ? (
+          <ParkRideMarkers
+            engine={engine}
+            mapRef={containerRef}
+            venues={rides.data.venues}
+            onOpen={openRides}
+          />
+        ) : null}
+        {showingIsland && isReady && (
+          <ParkIslandOverview
+            engine={engine}
+            mapRef={containerRef}
+            ownedTiles={ownedTiles}
+            onReturn={() => returnFromIsland('home')}
+            onOpenParcels={() => {
+              if (!islandParcelOffers?.length && !!parcelData) closeIsland('park');
+              toggleHudPanel('parcels', true);
+            }}
+          />
+        )}
+        {(showMapControls || showingIsland || editingRoads || editingHabitat) && (
+          <div
+            className="park-hud__plate park-hud__zoom"
+            role="group"
+            aria-label={showingIsland ? '섬 지도 도구' : '지도 확대와 축소'}
+          >
             <button
               type="button"
               disabled={!isReady}
-              aria-label="지도 확대"
+              aria-label={showingIsland ? '섬 지도 확대' : '지도 확대'}
               onClick={() => engine.setZoom(engine.getCameraState().zoom * 1.25)}
             >
               <ParkIcon name="plus" />
@@ -806,40 +1511,93 @@ export default function ParkPage() {
             <button
               type="button"
               disabled={!isReady}
-              aria-label="지도 축소"
+              aria-label={showingIsland ? '섬 지도 축소' : '지도 축소'}
               onClick={() => engine.setZoom(engine.getCameraState().zoom * 0.8)}
             >
               <ParkIcon name="minus" />
             </button>
             <button
+              ref={islandTrigger}
               type="button"
-              disabled={!isReady || isPlacing}
+              disabled={!isReady || isPlacing || editingRoads || editingHabitat}
               aria-label={showingIsland ? '내 파크로 돌아가기' : '섬 전체 보기'}
               title={showingIsland ? '내 파크로 돌아가기' : '섬 전체 보기'}
               onClick={() => {
-                if (showingIsland) engine.fitPark();
-                else engine.fitIsland();
-                setShowingIsland(!showingIsland);
+                if (showingIsland) returnFromIsland();
+                else openIsland();
               }}
             >
               <ParkIcon name={showingIsland ? 'home' : 'fit'} />
             </button>
           </div>
         )}
-        <ParkPanel
-          dinosaurs={dinosaurs}
-          buildings={buildings}
-          operations={operations}
-          resources={resources}
-          onShowResources={openResources}
-          onShowPlatformUpgrade={openPlatformUpgrade}
-          onShowProduction={(id) => {
-            openResources();
-            setProductionFocus(id);
-          }}
-          onReturnToGrowth={growthStage === 5 ? undefined : () => openGrowth(growthStage)}
-        />
-        {!isPlacing && sidePanel === 'resources' && (
+        {!showingIsland && (
+          <ParkPanel
+            dinosaurs={dinosaurs}
+            buildings={buildings}
+            operations={operations}
+            recovery={recovery}
+            resources={resources}
+            firstSynthesis={firstSynthesis.data}
+            leaderId={leaderId}
+            canReserveMiraProject={canReserveMiraProject}
+            onEditFence={editFence}
+            onExpandHabitat={expandHabitat}
+            onEditHabitat={editHabitat}
+            onShowResources={openResources}
+            resortBuildIssue={resortBuildIssue}
+            onEditRoads={editRoads}
+            onShowPlatformUpgrade={openPlatformUpgrade}
+            onShowProduction={(id) => {
+              openResources();
+              setResourceOrigin(undefined);
+              setProductionFocus(id);
+            }}
+            onReturnToGrowth={growthStage === 5 ? undefined : () => openGrowth(growthStage)}
+          />
+        )}
+        {fenceTarget && (!fenceTarget.habitatId || fenceHabitat) && operations && !isPlacing && (
+          <ParkFenceEditor
+            engine={engine}
+            bounds={{ width: parkData?.gridSizeX ?? 20, height: parkData?.gridSizeY ?? 20 }}
+            buildings={buildings}
+            dinosaurs={dinosaurs}
+            safari={safari}
+            operations={operations}
+            habitat={fenceHabitat}
+            onClose={closeFenceEditor}
+          />
+        )}
+        {editingRoads && operations && !isPlacing && (
+          <ParkRoadEditor
+            engine={engine}
+            mapRef={containerRef}
+            operations={operations}
+            bounds={{ width: parkData?.gridSizeX ?? 20, height: parkData?.gridSizeY ?? 20 }}
+            onClose={closeRoadEditor}
+          />
+        )}
+        {expandingHabitat && operations && !isPlacing && (
+          <HabitatExpansionEditor
+            key={expandingHabitat.id}
+            engine={engine}
+            mapRef={containerRef}
+            operations={operations}
+            bounds={{ width: parkData?.gridSizeX ?? 20, height: parkData?.gridSizeY ?? 20 }}
+            habitat={expandingHabitat}
+            onClose={closeHabitatExpansion}
+          />
+        )}
+        {enrichingHabitat && !isPlacing && (
+          <HabitatEnrichmentEditor
+            key={enrichingHabitat.id}
+            habitatId={enrichingHabitat.id}
+            engine={engine}
+            mapRef={containerRef}
+            onClose={closeHabitatEnrichment}
+          />
+        )}
+        {!showingIsland && !isPlacing && sidePanel === 'resources' && (
           <ResourcePanel
             onClose={closeSidePanel}
             focusPlatformUpgrade={admissionFocus === 'platform'}
@@ -847,6 +1605,7 @@ export default function ParkPage() {
             focusQuality={resourceTabFocus === 'quality'}
             focusFuel={resourceTabFocus === 'fuel'}
             scoutReturnPath={scoutReturnPath}
+            originQuery={resourceOrigin}
             focusProduction={productionFocus}
             admissionImpact={firstHybridExhibited ? platformImpact : null}
             platformExhibitName={platformExhibitName}
@@ -859,15 +1618,23 @@ export default function ParkPage() {
           />
         )}
       </div>
-      {!relocatingFacility && (
+      {!relocatingFacility && !fenceTarget && !editingRoads && !editingHabitat && (
         <ParkHud
+          leaderId={rides.data?.leaderId}
           level={level}
           expPercent={expPercent}
           isOpen={operations?.isOpen}
           operationAlerts={
             operations
-              ? (operations.canOpen ? 0 : Math.max(1, operations.openingRequirements.length)) +
-                Number(!!operations.goldVault?.admissionPaused)
+              ? Number(!operations.canOpen || (operations.isOpen && !!operations.roadSuggestion)) +
+                Number(
+                  operations.canOpen &&
+                    operations.isOpen &&
+                    !!operations.goldVault?.admissionPaused,
+                ) +
+                Number(
+                  operations.canOpen && (recovery?.status === 'available' || !!recovery?.canResume),
+                )
               : 0
           }
           gold={operations?.gold ?? resources?.gold ?? currency?.gold}
@@ -882,10 +1649,12 @@ export default function ParkPage() {
       )}
       {visiblePanel === 'leader' && (
         <section
-          className="park-world__drawer park-world__drawer--leader park-hud__plate"
+          className={`park-world__drawer park-world__drawer--leader park-hud__plate${
+            rides.data?.leaderId === null ? ' park-world__drawer--leader-choices' : ''
+          }`}
           aria-label="파크 리더 정보"
         >
-          <h2>파크 리더</h2>
+          <h2>{leader ? leader.name : '파크 리더'}</h2>
           <button
             type="button"
             className="park-world__close"
@@ -894,20 +1663,58 @@ export default function ParkPage() {
           >
             <ParkIcon name="close" />
           </button>
-          <dl className="park-hud__leader-info">
-            <div>
-              <dt>운영 책임자</dt>
-              <dd>{operator?.nickname ?? '사육사'}</dd>
+          {rides.data?.leaderId === null ? (
+            <ParkLeaderChoices onChosen={() => setHudPanel(null)} />
+          ) : leader ? (
+            <div className="park-leader-profile">
+              <p>
+                <strong>{leader.role}</strong> · {leader.description}
+              </p>
+              <div className="park-hud__quick-items">
+                {leaderId === 'alex' && (
+                  <button type="button" onClick={() => openPanel('dinosaur_list')}>
+                    내 공룡
+                  </button>
+                )}
+                {leaderId === 'mira' && (
+                  <button type="button" onClick={() => toggleHudPanel('build')}>
+                    건설
+                  </button>
+                )}
+                {leaderId === 'leo' && <Link to="/exploration">탐험</Link>}
+                {leaderId === 'ines' && <Link to="/research">연구</Link>}
+                {leaderId === 'yujin' && (
+                  <button type="button" onClick={() => toggleHudPanel('parcels')}>
+                    부지 확장
+                  </button>
+                )}
+                {leaderId === 'sora' && (
+                  <button type="button" onClick={() => toggleHudPanel('operations')}>
+                    입장 진단
+                  </button>
+                )}
+                {leaderId === 'nadia' && (
+                  <button type="button" onClick={openResources}>
+                    자원 시설
+                  </button>
+                )}
+                {leaderId === 'mateo' && (
+                  <button type="button" onClick={() => openRides()}>
+                    체험관
+                  </button>
+                )}
+              </div>
             </div>
-            <div>
-              <dt>파크</dt>
-              <dd>{parkData?.name ?? parkIdentity?.name ?? '다이노 파크'}</dd>
-            </div>
-            <div>
-              <dt>파크 레벨</dt>
-              <dd>Lv.{level}</dd>
-            </div>
-          </dl>
+          ) : rides.isError ? (
+            <p role="alert">
+              리더 정보를 불러오지 못했어요.{' '}
+              <button type="button" onClick={() => void rides.refetch()}>
+                다시 불러오기
+              </button>
+            </p>
+          ) : (
+            <p role="status">리더 정보를 확인하고 있어요…</p>
+          )}
         </section>
       )}
       {(visiblePanel === 'build' || visiblePanel === 'menu') && (
@@ -927,6 +1734,12 @@ export default function ParkPage() {
           <div className="park-hud__quick-items">
             {visiblePanel === 'build' ? (
               <>
+                <button type="button" disabled={!operations} onClick={editRoads}>
+                  도로
+                </button>
+                <button type="button" onClick={() => toggleHudPanel('parcels')}>
+                  부지 확장
+                </button>
                 {firstHybridExhibited && (
                   <button type="button" onClick={() => openPanel('exhibit_list')}>
                     서식지 건설
@@ -940,8 +1753,13 @@ export default function ParkPage() {
                 <button type="button" onClick={openResources}>
                   자원 시설
                 </button>
+                {rides.data?.leaderId === 'mateo' && (
+                  <button type="button" onClick={() => openRides()}>
+                    체험관
+                  </button>
+                )}
                 <button type="button" onClick={() => openPanel('building_list')}>
-                  보유 시설
+                  시설·장식
                 </button>
               </>
             ) : (
@@ -949,9 +1767,18 @@ export default function ParkPage() {
                 <button type="button" onClick={() => openPanel('dinosaur_list')}>
                   내 공룡
                 </button>
+                {rides.data?.leaderId === 'mateo' && (
+                  <button type="button" onClick={() => openRides()}>
+                    체험관
+                  </button>
+                )}
                 <Link to="/park/safari">사파리 관리</Link>
-                <Link to="/park/safari-preview">사파리 시범 관람</Link>
-                <Link to="/park/3d-preview">스테고사우루스 3D 관람</Link>
+                {import.meta.env.DEV && (
+                  <>
+                    <Link to="/park/safari-preview">사파리 시범 관람</Link>
+                    <Link to="/park/3d-preview">스테고사우루스 3D 관람</Link>
+                  </>
+                )}
                 <Link to="/story">스토리</Link>
                 <Link to="/shop">상점</Link>
                 <Link to="/">홈</Link>
@@ -963,19 +1790,103 @@ export default function ParkPage() {
           </div>
         </section>
       )}
+      {visiblePanel === 'parcels' && (
+        <ParkParcelsPanel
+          engine={engine}
+          isMapReady={isReady}
+          firstParcel={firstParcelLand}
+          hasFirstParcelHabitat={hasFirstParcelHabitat}
+          selectedIslandParcelId={selectedIslandParcelId}
+          onSelectIslandParcel={(id) => {
+            setSelectedIslandParcelId(id);
+            if (!showingIsland) openIsland();
+          }}
+          onBuildHabitat={placeFirstParcelHabitat}
+          onConnectRoad={openFirstParcelRoads}
+          onClose={() => {
+            setSelectedIslandParcelId(undefined);
+            toggleHudPanel('parcels');
+          }}
+        />
+      )}
+      {visiblePanel === 'rides' && (
+        <ParkRidesPanel
+          data={rides.data}
+          error={rides.error?.message}
+          buildingId={rideBuildingFocus}
+          builderAvailable={busyCount < builderTotal}
+          onClose={() => {
+            setRideBuildingFocus(undefined);
+            toggleHudPanel('rides');
+          }}
+          onRetry={() => void rides.refetch()}
+          onInspect={setRideBuildingFocus}
+          onBuild={startRide}
+        />
+      )}
       {!isPlacing &&
         sidePanel === 'growth' &&
-        (isMidgameGrowthStage(growthStage) ? (
+        (level === 50 && !historyOnly ? (
+          <ParkProjectsPanel
+            resources={openResources}
+            close={closeGrowth}
+            history={() => {
+              setGrowthStage(49);
+              setHistoryOnly(true);
+            }}
+            operations={() => {
+              closeSidePanel();
+              setHudPanel('operations');
+            }}
+            animal={(dinosaurId) => {
+              preparePlacement();
+              openModal('dinosaur_detail', { dinosaurId });
+            }}
+            habitat={(buildingId) => {
+              preparePlacement();
+              openModal('building_detail', { buildingId });
+            }}
+          />
+        ) : isMidgameGrowthStage(growthStage) ? (
           <ParkMidgameGrowthPanel
+            guideMissions={
+              <>
+                {level === 50 && (
+                  <button className="park-growth__link" onClick={() => setHistoryOnly(false)}>
+                    재건 목표로
+                  </button>
+                )}
+                <ParkGuideMissions stage={growthStage} />
+              </>
+            }
             key={growthStage}
             stage={growthStage}
             onStageChange={selectGrowthStage}
             onClose={closeGrowth}
             onManageBuilding={manageGrowthBuilding}
+            onCareDinosaur={(dinosaurId) => {
+              preparePlacement();
+              openModal('dinosaur_detail', { dinosaurId });
+            }}
+            onManageHabitat={(buildingId) => {
+              preparePlacement();
+              openModal('building_detail', { buildingId });
+            }}
+            onShowConstruction={() => openPanel('building_list')}
             onShowOperations={() => toggleHudPanel('operations')}
           />
         ) : (
           <ParkGrowthPanel
+            guideMissions={
+              <>
+                {level === 50 && (
+                  <button className="park-growth__link" onClick={() => setHistoryOnly(false)}>
+                    재건 목표로
+                  </button>
+                )}
+                <ParkGuideMissions stage={growthStage} />
+              </>
+            }
             key={growthStage}
             isParkOpen={!!operations?.isOpen}
             canRepeatSynthesis={firstHybridExhibited}

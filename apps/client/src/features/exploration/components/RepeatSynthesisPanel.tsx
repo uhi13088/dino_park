@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { getDinosaurById } from '@dino-park/game-data';
+import { Link, useSearchParams } from 'react-router-dom';
+import { FIXED_REPEAT_SYNTHESIS_GATES, getDinosaurById } from '@dino-park/game-data';
 import {
   DINOSAUR_COMPETITIVE_STAT_LABELS,
   MATERIAL_QUALITY_LABELS,
@@ -21,9 +21,15 @@ const healthy = ({ happiness, hunger }: FirstSynthesisParent) => happiness >= 30
 const timeLabel = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-export default function RepeatSynthesisPanel() {
-  const query = useRepeatSynthesis();
-  const synthesis = useRepeatSynthesisAction();
+export default function RepeatSynthesisPanel({ growthReturnPath }: { growthReturnPath?: string }) {
+  const [params, setParams] = useSearchParams();
+  const requestedRecipe = params.get('recipe');
+  const recipeId =
+    requestedRecipe && Object.hasOwn(FIXED_REPEAT_SYNTHESIS_GATES, requestedRecipe)
+      ? requestedRecipe
+      : 'stegoceratops';
+  const query = useRepeatSynthesis(recipeId);
+  const synthesis = useRepeatSynthesisAction(recipeId);
   const [focus, setFocus] = useState<RepeatSynthesisFocus>('balanced');
   const [selectedParents, setSelectedParents] = useState<Record<string, string>>({});
   const [now, setNow] = useState(Date.now);
@@ -40,7 +46,7 @@ export default function RepeatSynthesisPanel() {
 
   if (!state)
     return (
-      <section className="hybrid-panel" aria-label="스테고케라톱스 반복 합성">
+      <section className="hybrid-panel" aria-label="반복 합성">
         <p role={query.isError ? 'alert' : 'status'}>
           {query.isError ? query.error.message : '반복 합성을 준비하고 있어요…'}
         </p>
@@ -49,6 +55,7 @@ export default function RepeatSynthesisPanel() {
     );
   if (!state.unlocked) return null;
 
+  const speciesName = getDinosaurById(state.recipe.resultSpeciesId)?.nameKo ?? state.recipe.id;
   const selected = state.focuses.find((option) => option.id === focus) ?? state.focuses[0];
   const groups = state.recipe.parentSpeciesIds.map((id) => {
     const parents = state.parents.filter((parent) => parent.speciesId === id);
@@ -63,11 +70,19 @@ export default function RepeatSynthesisPanel() {
   const clock = Date.parse(state.serverTime) + Math.max(0, now - query.dataUpdatedAt);
   const seconds = job ? Math.max(0, Math.ceil((Date.parse(job.readyAt) - clock) / 1000)) : 0;
   const requestSynthesis = () => {
-    const signature = JSON.stringify([focus, parentIds]);
+    const signature = JSON.stringify([state.recipe.id, focus, parentIds]);
     if (signature !== pendingRequest.current?.signature)
       pendingRequest.current = { signature, id: createRequestId() };
     synthesis.mutate(
-      { kind: 'start', request: { focus, parentIds, requestId: pendingRequest.current.id } },
+      {
+        kind: 'start',
+        request: {
+          recipeId: state.recipe.id,
+          focus,
+          parentIds,
+          requestId: pendingRequest.current.id,
+        },
+      },
       {
         onSuccess: () => {
           pendingRequest.current = undefined;
@@ -80,11 +95,34 @@ export default function RepeatSynthesisPanel() {
     <section className="hybrid-panel" aria-labelledby="repeat-synthesis-title">
       <header className="hybrid-section-heading">
         <div>
-          <h2 id="repeat-synthesis-title">스테고케라톱스 반복 합성</h2>
+          <h2 id="repeat-synthesis-title">{speciesName} 반복 합성</h2>
           <p>성향을 고르고, 새 개체의 매력도와 경기 능력치를 확인하세요.</p>
         </div>
         <span className="hybrid-balance">{state.gold.toLocaleString()}골드</span>
       </header>
+      {growthReturnPath && (
+        <Link className="hybrid-text-link" to={growthReturnPath}>
+          성장 목표로 돌아가기
+        </Link>
+      )}
+      <label className="hybrid-parent">
+        레시피
+        <select
+          value={state.recipe.id}
+          disabled={pending || synthesis.isPending}
+          onChange={({ target }) => {
+            const next = new URLSearchParams(params);
+            next.set('recipe', target.value);
+            setParams(next, { replace: true });
+          }}
+        >
+          {state.availableRecipeIds.map((id) => (
+            <option key={id} value={id}>
+              {getDinosaurById(id)?.nameKo ?? id}
+            </option>
+          ))}
+        </select>
+      </label>
       {(synthesis.error || query.error) && (
         <p className="hybrid-error" role="alert">
           {synthesis.error?.message ?? query.error?.message}
@@ -94,15 +132,22 @@ export default function RepeatSynthesisPanel() {
       {job?.status === 'succeeded' && job.result && (
         <div className="hybrid-callout">
           <div>
-            <h3>새 스테고케라톱스가 태어났어요</h3>
+            <h3>새 {speciesName} 개체가 태어났어요</h3>
             <p>{traits.map(([key, label]) => `${label} ${job.result?.stats[key]}`).join(' · ')}</p>
           </div>
-          {job.result.owned && (
+          {job.result.owned && state.recipe.id === 'stegoceratops' ? (
             <Link
               className="hybrid-text-link"
               to={`/park?compareHybrid=${encodeURIComponent(job.result.dinosaurId)}`}
             >
               새 공룡 비교하기
+            </Link>
+          ) : (
+            <Link
+              className="hybrid-text-link"
+              to={`/dinosaur?species=${encodeURIComponent(state.recipe.resultSpeciesId)}`}
+            >
+              도감에서 보기
             </Link>
           )}
         </div>
@@ -113,7 +158,10 @@ export default function RepeatSynthesisPanel() {
             <h3>배양에 실패했어요</h3>
             <p>
               {job.refunded
-                .map((item) => `${RESEARCH_MATERIAL_LABELS[item.material]} ${item.amount}개`)
+                .map(
+                  (item) =>
+                    `${MATERIAL_QUALITY_LABELS[item.quality]} ${RESEARCH_MATERIAL_LABELS[item.material]} ${item.amount}개`,
+                )
                 .join(' · ')}{' '}
               반환
             </p>
@@ -208,7 +256,7 @@ export default function RepeatSynthesisPanel() {
                 );
               })}
               <p className="hybrid-detail">
-                행복 30 이상 · 허기 80 이하. 합성 후에도 두 원종이 남아요.
+                행복 30 이상 · 허기 80 이하. 합성 후에도 원종은 남아요.
               </p>
             </div>
           </div>
@@ -219,11 +267,23 @@ export default function RepeatSynthesisPanel() {
                 {state.ingredients.map((item) => (
                   <div key={item.material}>
                     <dt>
-                      {MATERIAL_QUALITY_LABELS[item.quality]}{' '}
+                      {MATERIAL_QUALITY_LABELS[item.quality]} 이상{' '}
                       {RESEARCH_MATERIAL_LABELS[item.material]}
                     </dt>
                     <dd>
                       {item.available}/{item.amount}개
+                      {item.available >= item.amount &&
+                        item.allocations.some(({ quality }) => quality > item.quality) && (
+                          <small className="hybrid-detail block">
+                            사용{' '}
+                            {item.allocations
+                              .map(
+                                ({ quality, amount }) =>
+                                  `${MATERIAL_QUALITY_LABELS[quality]} ${amount}개`,
+                              )
+                              .join(' · ')}
+                          </small>
+                        )}
                     </dd>
                   </div>
                 ))}
@@ -238,7 +298,14 @@ export default function RepeatSynthesisPanel() {
                 {state.ingredients.map((item) => (
                   <div key={item.material}>
                     <dt>{RESEARCH_MATERIAL_LABELS[item.material]}</dt>
-                    <dd>{item.failureRefund}개</dd>
+                    <dd>
+                      {item.failureRefunds
+                        .map(
+                          ({ quality, amount }) =>
+                            `${MATERIAL_QUALITY_LABELS[quality]} ${amount}개`,
+                        )
+                        .join(' · ') || '0개'}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -254,6 +321,13 @@ export default function RepeatSynthesisPanel() {
                 {state.recipe.goldCost?.toLocaleString()}골드 ·{' '}
                 {(state.recipe.durationMs ?? 0) / 60_000}분
               </p>
+              {state.alreadyDeveloped !== undefined && (
+                <p className="hybrid-detail">
+                  {state.alreadyDeveloped
+                    ? '이미 개발한 종이에요. 성향을 바꿔도 같은 레시피로는 다시 인정되지 않아요.'
+                    : 'Lv.20~49 · 합성이 끝난 레벨에서 이 종을 처음 받아야 개발 성과가 돼요. 다음 레벨로 이월되지 않아요.'}
+                </p>
+              )}
               {!!state.missing.length && (
                 <ul className="hybrid-checklist">
                   {state.missing.map((item) => (

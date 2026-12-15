@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { getChapterById } from '@dino-park/game-data';
-import type { StoryReward } from '@dino-park/shared';
+import type { PersonalStoryEntry, StoryScene } from '@dino-park/shared';
+import { api } from '@/api/client';
 import {
   type StoryPlaybackState,
   type StoryRequirement,
@@ -9,9 +10,11 @@ import {
   useStartChapter,
   useStoryChapters,
 } from '@/api/queries';
+import { useFirstSynthesis } from '@/api/queries/hybridMilestone';
 import { Modal, Button } from '@/components/ui';
 import { useAuthStore } from '@/stores';
 import { parkGrowthHref, parseParkGrowthStage } from '@/utils/parkGrowthNavigation';
+import { PersonalStoryArchive } from '../components/PersonalStoryArchive';
 import { StoryPlayer } from '../components/StoryPlayer';
 import './StoryPage.css';
 
@@ -24,6 +27,20 @@ function requirementAction(requirement: StoryRequirement, chapter: string, stage
     label,
   });
   const { kind, technologyId, facilityId, missionId, level } = requirement;
+  if (missionId === 'story.glacier-cave.v1') {
+    return {
+      message: requirement.message,
+      href: '/story?section=season&spot=glacier',
+      label: '빙하 동굴 파견 보기',
+    };
+  }
+  if (kind === 'operations' && chapter === 'side-true-successor') {
+    return {
+      message: requirement.message,
+      href: '/story?section=side&spot=legacy-exhibit',
+      label: '계승 전시 보기',
+    };
+  }
   if (kind === 'research' && technologyId) {
     params.set('technology', technologyId);
     if (level) params.set('level', String(level));
@@ -41,18 +58,11 @@ function requirementAction(requirement: StoryRequirement, chapter: string, stage
   return withPath('/park', '파크 운영 보기');
 }
 
-function rewardLabel(type: StoryReward['type']) {
-  const labels: Record<StoryReward['type'], string> = {
-    gold: '골드',
-    diamond: '다이아',
-    dinosaur: '공룡',
-    greatFigure: '위인',
-    item: '아이템',
-    character: '인물',
-    building: '시설',
-    title: '칭호',
-  };
-  return labels[type];
+function storySection(section: string | null, chapter: string | null) {
+  if (section === 'side' || section === 'season') return section;
+  if (chapter?.startsWith('side-')) return 'side';
+  if (chapter && /^s\d+-/.test(chapter)) return 'season';
+  return 'main';
 }
 
 export default function StoryPage() {
@@ -60,18 +70,44 @@ export default function StoryPage() {
   const [params] = useSearchParams();
   const requestedChapter = params.get('chapter');
   const growthStage = parseParkGrowthStage(params.get('stage'));
+  const section = storySection(params.get('section'), requestedChapter);
   const target = useRef<HTMLButtonElement>(null);
   const [chapterId, setChapterId] = useState<string>();
+  const [archiveTitle, setArchiveTitle] = useState<string>();
+  const [archiveScenes, setArchiveScenes] = useState<StoryScene[]>([]);
+  const [isReadingArchive, setIsReadingArchive] = useState(false);
   const [playback, setPlayback] = useState<StoryPlaybackState>();
   const [completedChapter, setCompletedChapter] = useState<string>();
-  const [rewards, setRewards] = useState<StoryReward[]>([]);
+
   const [error, setError] = useState<string>();
   const chapters = useStoryChapters();
   const start = useStartChapter();
   const advance = useAdvanceScene();
   const current = chapters.data?.find(({ chapter }) => chapter.id === chapterId);
-  const scene = playback?.currentScene;
-  const busy = start.isPending || advance.isPending;
+  const scene = archiveScenes[0] ?? playback?.currentScene;
+  const firstExhibitionScene = scene?.id === 'ch3-scene-6' && archiveScenes.length === 0;
+  const firstSynthesis = useFirstSynthesis(authenticated && firstExhibitionScene).data;
+  const exhibitionRequirement =
+    firstExhibitionScene && firstSynthesis && !firstSynthesis.job?.exhibitedAt
+      ? {
+          message:
+            firstSynthesis.firstExhibition === 'needs-restore'
+              ? '첫 영웅을 복원한 뒤 스테고케라톱스를 전시하세요.'
+              : firstSynthesis.firstExhibition === 'protected'
+                ? '첫 전시 보호 중인 스테고케라톱스를 파크에 전시하세요.'
+                : '첫 스테고케라톱스 전시를 마치면 다음 이야기가 열려요.',
+          href: `/exploration?${new URLSearchParams({
+            tab: 'synthesis',
+            returnChapter: 'chapter-3',
+            ...(growthStage !== undefined && { stage: String(growthStage) }),
+          })}`,
+          label:
+            firstSynthesis.firstExhibition === 'needs-restore' ? '첫 영웅 복원' : '첫 전시 준비',
+        }
+      : undefined;
+  const chapterTitle =
+    archiveTitle ?? current?.chapter.titleKo ?? getChapterById(chapterId ?? '')?.titleKo;
+  const busy = start.isPending || advance.isPending || isReadingArchive;
 
   useEffect(() => {
     if (!requestedChapter || !chapters.data || scene) return;
@@ -79,15 +115,45 @@ export default function StoryPage() {
     target.current?.focus({ preventScroll: true });
   }, [requestedChapter, chapters.data, scene]);
 
-  const play = async (id: string) => {
+  const play = async (id: string, title?: string) => {
     setError(undefined);
     try {
       setPlayback(await start.mutateAsync(id));
       setChapterId(id);
+      setArchiveTitle(title);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '장면을 불러오지 못했어요.');
     }
   };
+
+  const openPersonalStory = async (story: PersonalStoryEntry) => {
+    if (!story.isCompleted) {
+      await play(story.id, story.titleKo);
+      return;
+    }
+
+    setError(undefined);
+    setIsReadingArchive(true);
+    try {
+      const { chapter } = await api.get<{ chapter: { scenes: StoryScene[] } }>(
+        `/stories/chapters/${story.id}`,
+      );
+      setArchiveScenes(chapter.scenes);
+      setArchiveTitle(story.titleKo);
+      setChapterId(story.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '이야기 기록을 불러오지 못했어요.');
+    } finally {
+      setIsReadingArchive(false);
+    }
+  };
+
+  const closeStory = () => {
+    setPlayback(undefined);
+    setArchiveScenes([]);
+    setError(undefined);
+  };
+
   const move = async (choiceId?: string) => {
     if (!chapterId || !scene) return;
     setError(undefined);
@@ -95,8 +161,7 @@ export default function StoryPage() {
       const result = await advance.mutateAsync({ chapterId, sceneId: scene.id, choiceId });
       setPlayback(result);
       if (result.isChapterComplete) {
-        setCompletedChapter(chapterId);
-        setRewards(result.rewards ?? []);
+        setCompletedChapter(chapterTitle ?? '이 장');
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '진행을 저장하지 못했어요.');
@@ -108,20 +173,22 @@ export default function StoryPage() {
     return (
       <StoryPlayer
         key={scene.id}
-        scene={scene}
-        chapterTitle={current?.chapter.titleKo ?? getChapterById(chapterId)?.titleKo ?? '스토리'}
-        onExit={() => {
-          setPlayback(undefined);
-          setError(undefined);
+        scene={archiveScenes.length ? { ...scene, choices: undefined } : scene}
+        chapterTitle={chapterTitle ?? '스토리'}
+        onExit={closeStory}
+        onAdvance={(choiceId) => {
+          if (archiveScenes.length > 1) setArchiveScenes(archiveScenes.slice(1));
+          else if (archiveScenes.length) closeStory();
+          else void move(choiceId);
         }}
-        onAdvance={(choiceId) => void move(choiceId)}
-        onRefresh={() => void play(chapterId)}
+        lastActionLabel={archiveScenes.length === 1 ? '읽기 마치기' : undefined}
+        onRefresh={() => void play(chapterId, archiveTitle)}
         busy={busy}
         error={error}
         requirement={
           playback?.requirement
             ? requirementAction(playback.requirement, chapterId, growthStage)
-            : undefined
+            : exhibitionRequirement
         }
       />
     );
@@ -133,11 +200,35 @@ export default function StoryPage() {
         <Link to={growthStage === undefined ? '/park' : parkGrowthHref(growthStage)}>
           {growthStage === undefined ? '← 파크' : '← 성장 목표'}
         </Link>
-        <h1 id="story-list-title">메인 스토리</h1>
+        <h1 id="story-list-title">스토리</h1>
       </header>
+      <nav className="game-story__sections" aria-label="스토리 구분">
+        {(
+          [
+            ['main', '본편'],
+            ['side', '동료 후일담'],
+            ['season', '시즌 기록'],
+          ] as const
+        ).map(([id, label]) => {
+          const search = new URLSearchParams(params);
+          search.delete('chapter');
+          search.delete('spot');
+          if (id === 'main') search.delete('section');
+          else search.set('section', id);
+          return (
+            <Link
+              key={id}
+              to={{ pathname: '/story', search: search.toString() }}
+              aria-current={section === id ? 'page' : undefined}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
       <div className="game-story__chapter-list">
-        {chapters.isPending && <p role="status">스토리를 불러오고 있어요…</p>}
-        {chapters.error && (
+        {section === 'main' && chapters.isPending && <p role="status">스토리를 불러오고 있어요…</p>}
+        {section === 'main' && chapters.error && (
           <p role="alert" className="game-story__error">
             {chapters.error.message}{' '}
             <button type="button" onClick={() => void chapters.refetch()}>
@@ -150,58 +241,62 @@ export default function StoryPage() {
             {error}
           </p>
         )}
-        {chapters.data?.map((entry) => {
-          const { chapter, isUnlocked, isCompleted, isStarted } = entry;
-          const total = chapter.totalScenes ?? getChapterById(chapter.id)?.scenes.length ?? 0;
-          const progress = entry.completedScenes;
-          const number =
-            chapter.order > 0 && /^chapter-/.test(chapter.id) ? `${chapter.order}장 ` : '';
-          return (
-            <button
-              key={chapter.id}
-              type="button"
-              ref={requestedChapter === chapter.id ? target : undefined}
-              className="game-story__chapter"
-              data-targeted={requestedChapter === chapter.id}
-              disabled={!isUnlocked || isCompleted || busy}
-              onClick={() => void play(chapter.id)}
-            >
-              <div>
-                <strong>
-                  {number}
-                  {chapter.titleKo}
-                </strong>
-                {!isUnlocked && entry.unlockRequirement && <span>{entry.unlockRequirement}</span>}
-                {isUnlocked && !isCompleted && isStarted && total > 0 && progress !== undefined && (
-                  <span>
-                    {progress}/{total} 장면 완료
-                  </span>
-                )}
-              </div>
-              <span>
-                {isCompleted ? '완료' : !isUnlocked ? '잠김' : isStarted ? '이어 보기' : '시작'}
-              </span>
-            </button>
-          );
-        })}
+        {section === 'main' &&
+          chapters.data?.map((entry) => {
+            const { chapter, isUnlocked, isCompleted, isStarted } = entry;
+            const total = chapter.totalScenes ?? getChapterById(chapter.id)?.scenes.length ?? 0;
+            const progress = entry.completedScenes;
+            const number =
+              chapter.order > 0 && /^chapter-/.test(chapter.id) ? `${chapter.order}장 ` : '';
+            return (
+              <button
+                key={chapter.id}
+                type="button"
+                ref={requestedChapter === chapter.id ? target : undefined}
+                className="game-story__chapter"
+                data-targeted={requestedChapter === chapter.id}
+                disabled={!isUnlocked || isCompleted || busy}
+                onClick={() => void play(chapter.id)}
+              >
+                <div>
+                  <strong>
+                    {number}
+                    {chapter.titleKo}
+                  </strong>
+                  {!isUnlocked && entry.unlockRequirement && <span>{entry.unlockRequirement}</span>}
+                  {isUnlocked &&
+                    !isCompleted &&
+                    isStarted &&
+                    total > 0 &&
+                    progress !== undefined && (
+                      <span>
+                        {progress}/{total} 장면 완료
+                      </span>
+                    )}
+                </div>
+                <span>
+                  {isCompleted ? '완료' : !isUnlocked ? '잠김' : isStarted ? '이어 보기' : '시작'}
+                </span>
+              </button>
+            );
+          })}
+        {section !== 'main' && (
+          <PersonalStoryArchive
+            key={section}
+            group={section}
+            requestedChapter={requestedChapter}
+            requestedAction={params.get('spot')}
+            busy={busy}
+            onRead={(entry) => void openPersonalStory(entry)}
+          />
+        )}
       </div>
       <Modal
         isOpen={!!completedChapter}
         onClose={() => setCompletedChapter(undefined)}
         title="장 완료"
       >
-        {completedChapter && <p>{getChapterById(completedChapter)?.titleKo} 이야기를 마쳤어요.</p>}
-        {!!rewards.length && <p>이 장의 보상 목록</p>}
-        {!!rewards.length && (
-          <ul>
-            {rewards.map((reward, index) => (
-              <li key={`${reward.type}-${reward.id ?? index}`}>
-                {rewardLabel(reward.type)}
-                {reward.amount ? ` ${reward.amount.toLocaleString('ko-KR')}` : ''}
-              </li>
-            ))}
-          </ul>
-        )}
+        {completedChapter && <p>{completedChapter} 이야기를 마쳤어요.</p>}
         <Button onClick={() => setCompletedChapter(undefined)}>확인</Button>
       </Modal>
     </section>

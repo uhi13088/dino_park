@@ -28,7 +28,7 @@ export class DinosaurCodexService {
       if (!park) throw new NotFoundException('파크를 찾을 수 없습니다.');
 
       const dinosaurs = await tx.dinosaur.findMany({
-        where: { parkId: park.id },
+        where: { parkId: park.id, isRelief: false },
         select: { speciesId: true, createdAt: true },
         orderBy: { createdAt: 'asc' },
       });
@@ -65,7 +65,7 @@ export class DinosaurCodexService {
           origin: getDinosaurOrigin(species),
           size: species.size,
           description: species.description,
-          habitatNames: species.habitat.map(getCodexHabitatName),
+          habitatNames: [...new Set(species.habitat.map(getCodexHabitatName))],
           popularity: species.stats.popularity,
           maintenanceCost: species.stats.maintenanceCost,
           hatchTimeMs: species.hatchTime,
@@ -103,7 +103,7 @@ export class DinosaurCodexService {
             origin: getDinosaurOrigin(species),
             size: species.size,
             description: species.description,
-            habitatNames: species.habitat.map(getCodexHabitatName),
+            habitatNames: [...new Set(species.habitat.map(getCodexHabitatName))],
             popularity: species.stats.popularity,
             maintenanceCost: species.stats.maintenanceCost,
             hatchTimeMs: 0,
@@ -137,8 +137,10 @@ export class DinosaurCodexService {
       return {
         entries,
         summary: {
-          totalSpecies: entries.length,
-          collectedSpecies: entries.filter((entry) => entry.collection.collected).length,
+          totalSpecies: DINOSAUR_DATA.length,
+          collectedSpecies: entries.filter(
+            (entry) => !entry.experimental && entry.collection.collected,
+          ).length,
           ownedSpecies: entries.filter((entry) => entry.collection.ownedCount > 0).length,
           ownedDinosaurs: entries.reduce((sum, entry) => sum + entry.collection.ownedCount, 0),
           unlistedOwnedCount: dinosaurs.filter((dinosaur) => !listed.has(dinosaur.speciesId))

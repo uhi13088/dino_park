@@ -79,7 +79,12 @@ export function shuttleSnapshot(context: ShuttleContext) {
   for (const exhibitId of new Set([...availableExhibits, ...routeByExhibit.keys()])) {
     const exhibit = context.exhibits.get(exhibitId);
     const path = exhibit ? (context.visitorPaths.get(exhibitId) ?? []) : [];
-    const distance = path.length - 1;
+    const distance = Math.round(
+      path.slice(1).reduce((length, tile, i) => {
+        const previous = path[i];
+        return length + Math.hypot(tile.x - previous.x, tile.y - previous.y);
+      }, 0),
+    );
     const reachable = distance >= PARK_SHUTTLE.minimumDistance;
     const config = routeByExhibit.get(exhibitId);
     if (!config && !reachable) continue;

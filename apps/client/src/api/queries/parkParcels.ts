@@ -1,0 +1,58 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  ParkParcelsResponse,
+  PurchaseParkFirstParcelRequest,
+  PurchaseParkParcelRequest,
+} from '@dino-park/shared';
+import { api, tokenManager } from '../client';
+import { queryKeys } from '.';
+import { cancelResourceReads, resourcesQueryKey } from './resources';
+import { safariKey } from './safari';
+
+const parcelsUrl = '/parks/me/parcels';
+const parcelsKey = [...queryKeys.park, 'parcels'] as const;
+
+export function useParkParcels(enabled = true) {
+  return useQuery({
+    queryKey: parcelsKey,
+    queryFn: ({ signal }) => api.get<ParkParcelsResponse>(parcelsUrl, { signal }),
+    enabled: enabled && tokenManager.isAuthenticated(),
+    staleTime: 0,
+  });
+}
+
+export function useBuyParkParcel() {
+  return usePurchaseParcel<PurchaseParkParcelRequest>(parcelsUrl);
+}
+
+export function useBuyIslandParkParcel() {
+  return usePurchaseParcel<{ parcelId: string }>(`${parcelsUrl}/island`);
+}
+
+export function useBuyStarterParkParcel() {
+  return usePurchaseParcel<PurchaseParkFirstParcelRequest>(`${parcelsUrl}/starter`);
+}
+
+function usePurchaseParcel<Request>(url: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Request) => api.post<ParkParcelsResponse>(url, request),
+    onMutate: () =>
+      Promise.all([
+        client.cancelQueries({ queryKey: parcelsKey, exact: true }),
+        cancelResourceReads(client),
+      ]),
+    onSuccess: (data) => {
+      client.setQueryData(parcelsKey, data);
+      void client.invalidateQueries({ queryKey: queryKeys.parkMe() });
+      void client.invalidateQueries({ queryKey: queryKeys.parkOperations() });
+      void client.invalidateQueries({ queryKey: safariKey });
+      void client.invalidateQueries({ queryKey: queryKeys.exhibitPlacementPreviews });
+      void client.invalidateQueries({ queryKey: queryKeys.buildings });
+      void client.invalidateQueries({ queryKey: queryKeys.currency() });
+      void client.invalidateQueries({ queryKey: resourcesQueryKey });
+      void client.invalidateQueries({ queryKey: queryKeys.transactions() });
+    },
+    onError: () => void client.invalidateQueries({ queryKey: parcelsKey }),
+  });
+}

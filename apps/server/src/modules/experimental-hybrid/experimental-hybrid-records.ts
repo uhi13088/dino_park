@@ -50,10 +50,10 @@ export function spendIngredients(requirements: Ingredient[], stock: readonly Sto
   return { debits, shortages };
 }
 
-export function failureRefunds(debits: Ingredient[], stabilized: boolean) {
+export function failureRefunds(debits: Ingredient[], stabilized: boolean, percent = 80) {
   return debits.flatMap((item) => {
     if (item.material === ResearchMaterial.STABILIZER) return [];
-    const amount = stabilized ? item.amount : Math.floor((item.amount * 80) / 100);
+    const amount = stabilized ? item.amount : Math.floor((item.amount * percent) / 100);
     return amount > 0 ? [{ ...item, amount }] : [];
   });
 }

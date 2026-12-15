@@ -1,5 +1,7 @@
+import { CollectionDto } from '../park/park-collection';
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
-import { IsInt, IsNotEmpty, IsString, Max, MaxLength, Min } from 'class-validator';
+import { HybridQuoteDto } from '../experimental-hybrid/experimental-hybrid.controller';
+import { IsUUID, Length, IsInt, IsNotEmpty, IsString, Max, MaxLength, Min } from 'class-validator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ScoutExpeditionService } from './scout-expedition.service';
@@ -10,6 +12,17 @@ class DispatchScoutDto {
   @IsString() @IsNotEmpty() @MaxLength(120) missionId!: string;
 }
 
+class ReserveScoutDto extends DispatchScoutDto {
+  @IsString() @IsNotEmpty() @MaxLength(96) afterAssignmentId!: string;
+}
+
+class SurveyDto extends HybridQuoteDto {
+  @IsString() @IsNotEmpty() @MaxLength(96) scoutId!: string;
+}
+class StartSurveyDto extends SurveyDto {
+  @IsUUID('4') requestId!: string;
+  @IsString() @Length(64, 64) signature!: string;
+}
 class HireScoutDto {
   @IsInt() @Min(1) @Max(4) slot!: number;
 }
@@ -19,8 +32,31 @@ class HireScoutDto {
 export class ScoutExpeditionController {
   constructor(private readonly service: ScoutExpeditionService) {}
 
+  @Post('collect') collect(@CurrentUser('id') userId: string, @Body() input: CollectionDto) {
+    return this.service.collect(userId, input);
+  }
   @Get() getState(@CurrentUser('id') userId: string) {
     return this.service.getState(userId);
+  }
+
+  @Post('survey/estimate')
+  estimate(@CurrentUser('id') userId: string, @Body() { scoutId, ...selection }: SurveyDto) {
+    return this.service.estimate(userId, scoutId, selection);
+  }
+  @Post('survey/start')
+  start(
+    @CurrentUser('id') userId: string,
+    @Body() { scoutId, requestId, signature, ...selection }: StartSurveyDto,
+  ) {
+    return this.service.startSurvey(userId, scoutId, selection, requestId, signature);
+  }
+  @Post('survey/:id/cancel')
+  cancel(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.service.cancelSurvey(userId, id);
+  }
+  @Post('survey/:id/claim')
+  receive(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.service.receiveSurvey(userId, id);
   }
 
   @Post('hire') hire(@CurrentUser('id') userId: string, @Body() dto: HireScoutDto) {
@@ -29,6 +65,10 @@ export class ScoutExpeditionController {
 
   @Post('dispatch') dispatch(@CurrentUser('id') userId: string, @Body() dto: DispatchScoutDto) {
     return this.service.dispatch(userId, dto);
+  }
+
+  @Post('reserve') reserve(@CurrentUser('id') userId: string, @Body() dto: ReserveScoutDto) {
+    return this.service.reserve(userId, dto);
   }
 
   @Post('reports/:id/claim') claim(@CurrentUser('id') userId: string, @Param('id') id: string) {

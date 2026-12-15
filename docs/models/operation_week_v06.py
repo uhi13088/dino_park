@@ -22,7 +22,8 @@ MATERIALS = ('wood', 'stone', 'metal', 'feed')
 MISSIONS = {r['id']: r for r in building.table('missions')}
 EARLY_XP = {r['id']: int(r['amount']) for r in building.table('xp')}
 PRICES = {row['material']: int(row['buy']) for row in building.PROD.values()}
-PRODUCERS = {row['material']: bid for bid, row in building.PROD.items()}
+AUTOMATIC_PRODUCERS = {'metalshop': ('metal', 3), 'feedmill': ('feed', 4)}
+MANUAL_PRODUCERS = {row['material']: bid for bid, row in building.PROD.items() if bid in ('lumber', 'quarry')}
 CARE = (ROOT / 'packages/shared/src/constants/balance.constants.ts').read_text()
 START = (ROOT / 'packages/game-data/src/starter/index.ts').read_text()
 FIRST_EXPEDITION = (ROOT / 'packages/game-data/src/expedition/first-expedition.ts').read_text()
@@ -33,7 +34,7 @@ GROWTH_PATH = {
     5: ('building:lab:1', 'research:ops-entry:1', 'material:mission.abandoned-lab.basic-catalyst.v1'),
     6: ('building:platform:2', 'research:care-adaptation:1', 'material:mission.fossil-valley.basic-dna.v1'),
     7: ('building:security:2', 'research:exp-field-mapping:1', 'material:mission.fossil-valley.repeat-rim-survey.v1'),
-    8: ('building:feedmill:2', 'research:gene-analysis:1', 'material:mission.mineral-cave.basic-stabilizer.v1'),
+    8: ('building:feedmill:2', 'research:exp-clue-comparison:1', 'material:mission.mineral-cave.basic-stabilizer.v1'),
     9: ('building:lab:5', 'research:gene-common-herbivore:1', 'material:mission.primal-swamp.basic-culture.v1'),
     10: ('building:warehouse:3', 'research:care-adaptation:2', 'owned:gallimimus'),
 }
@@ -47,14 +48,14 @@ SESSION_WINDOWS = ((0, 60), (240, 330), (720, 740))
 RETURN_WINDOWS = ((0, 20), (720, 740))
 ASSUMPTIONS = [
     '첫날 개장 준비부터 시작해 0~60분, 240~330분, 720~740분에 접속한다. 2~7일은 0~20분과 720~740분에 접속한다.',
-    '비접속 1회당 처음 8시간만 수입과 유지비를 같은 오프라인 계수로 정산한다. 돌봄 상태와 착수 작업의 시간은 비접속 때도 흐른다.',
+    '개장 중에는 금고가 찰 때까지 손님을 받는다. 접속 중에는 한 명당 3골드, 비접속 중에는 한 명당 1골드를 받는다. 파크 Lv.8부터 비접속 입장과 유지비의 속도가 달라진다. 돌봄과 진행 중인 작업의 시간은 비접속 때도 흐른다.',
     '입장과 유지비를 15초 단위로 상태를 갱신하고, 구간 안에서는 사건 발생 순서대로 정산한다. 유료 입장 하나마다 금고 여유를 확인한다.',
     '기본 자재·사료 재고는 0이다. 시작 전시·호환 서식지·안전시설·방문객 길은 적법하게 배치됐다고 가정한다. 초원에는 파라와 이구아노돈을 전시하고 두 부모는 보유만 한다. 첫 영웅은 하이브리드 서식지에 전시한다.',
     '원종과 합성 결과의 수령 시 건강 상태는 행복100·배고픔0 가정이다. 현행 급식 회복과 상태 악화 수치를 사용한다. 접속 중 허기50 이상 또는 출발과 합성에 조건이 필요한 때 급식한다.',
     '기본 탐험가 1명을 사용한다. 파견 시간은 게임에 설정된 목표별 시간을 적용하며, 비접속 중에 귀환하면 다음 접속에서 보고서를 받는다.',
     '프롤로그·개장은 6분, 안전 대화·동선 점검은 6분, 촉매 전후 대화는 각각 1분과 3분으로 가정한다.',
     '공사·부화·기술·합성·생산은 각자 타이머를 쓴다. 생산·부화·합성의 보상은 접속 시 수동 수령한다. 건설과 기술 결과는 비접속 중에도 완료된다.',
-    '금속과 부족한 자재는 구매한다. Lv.1 생산시설 1~3회분은 수동 착수·수령하고 한 번에 들어갈 공간을 확인한다.',
+    '수동 생산 시설에서는 주문한 제품을 접속 중에 수령한다. 제철소와 사료 공장은 비접속 중에도 자체 보관 한도까지 생산하며, 접속 후 창고에 들어가는 만큼 수확하고 나머지는 시설에 보관한다. 부족한 자재는 구매하고, 사료가 없으면 급식비를 낸다.',
     '역할별 기본 1명과 첫 영웅으로 해금하는 무료 건설자 2번째를 쓴다. 유료 가속·다이아·위인·시즌 보상은 사용하지 않는다.',
     '정산의 유지비 부족분은 추적하고 현행처럼 잔액을 넘겨 걷지 않는다. 미납에 따른 새 벌칙이나 무료 구제는 이 계산에 넣지 않는다.',
     '첫 영웅 이후 표에 명시한 Park5→11 목표만 선택한다. Park11 이후는 정해진 금고·생산 투자를 마치고 돌봄 위주로 운영하는 사례다. 상황에 따른 클리어 보장, 필수 접속 시간, 실제 지도 배치나 경제 운영의 검증 결과로 쓰지 않는다.',
@@ -109,6 +110,8 @@ class Week:
         self.gold = int(P['initial_gold'])
         self.stock, self.ingredients = Counter(), Counter()
         self.facilities = {'gate': 1, 'grassland': 1, 'vault': 1}
+        self.production_stored = Counter()
+        self.production_next = {}
         self.tech = Counter()
         self.dinos = {'parasaurolophus': (START_HAPPINESS, START_HUNGER, 0)}
         self.exhibits = set()
@@ -118,7 +121,6 @@ class Week:
         self.level = 1
         self.xp = 0
         self.visitors = 0
-        self.last_online = None
         self.visitor_carry = self.upkeep_carry = 0.0
         self.records = []
         self.events = []
@@ -204,6 +206,8 @@ class Week:
                 self.day['produced'][name] += payload
             elif kind == 'build':
                 self.facilities[name] = payload
+                if name in AUTOMATIC_PRODUCERS and payload == 1:
+                    self.production_next[name] = self.t + building.production(name, payload)['seconds']
                 if name in {'platform', 'lab', 'hatchery', 'carnivore', 'security', 'hybrid_herb'} and payload == 1:
                     self.checkpoint(f'{name}_ready')
             elif kind == 'research':
@@ -249,16 +253,37 @@ class Week:
             self.schedule('build', name, row['seconds'], rank)
 
     def produce(self):
-        for material, bid in PRODUCERS.items():
+        for material, bid in MANUAL_PRODUCERS.items():
             if bid not in self.facilities or self.pending('produce', material):
                 continue
-            if self.stock[material] >= (10 if material == 'feed' else 25):
+            if self.stock[material] >= 25:
                 continue
             batch = building.production(bid, self.facilities[bid], 2)
             if (self.stock[material] + batch['quantity']
                     <= effect.material_capacity(self.facilities.get('warehouse', 0))):
                 if self.spend(batch['gold'], 'production'):
                     self.schedule('produce', material, batch['seconds'], batch['quantity'])
+
+    def settle_automatic_production(self, online):
+        warehouse = effect.material_capacity(self.facilities.get('warehouse', 0))
+        for building_id, (material, lots) in AUTOMATIC_PRODUCERS.items():
+            if building_id not in self.facilities:
+                continue
+            recipe = building.production(building_id, self.facilities[building_id])
+            capacity = recipe['quantity'] * lots
+            next_at = self.production_next[building_id]
+            if next_at is not None and self.t >= next_at:
+                self.production_stored[material] += recipe['quantity']
+                self.production_next[building_id] = (
+                    next_at + recipe['seconds'] if self.production_stored[material] < capacity else None
+                )
+            stored = self.production_stored[material]
+            if online and stored and self.stock[material] + stored <= warehouse:
+                self.stock[material] += stored
+                self.day['produced'][material] += stored
+                self.production_stored[material] = 0
+                if self.production_next[building_id] is None:
+                    self.production_next[building_id] = self.t + recipe['seconds']
 
     def state(self, name):
         happiness, hunger, fed = self.dinos[name]
@@ -282,9 +307,7 @@ class Week:
         self.day['feeds'] += 1
         return True
 
-    def accounting(self, factor):
-        if not factor:
-            return
+    def accounting(self, online):
         self.day['settled_minutes'] += STEP / 60
         if not self.open:
             return
@@ -300,10 +323,19 @@ class Week:
                        float(gate), capacity * 60 / float(P['visit_seconds']))
         fee = sum(self.species[name]['stats']['maintenanceCost'] for name in self.dinos)
         fee += sum(facility_plan(name, rank)['upkeep'] for name, rank in self.facilities.items())
-        tickets, self.visitor_carry = settle(self.visitor_carry, visitors * factor / 60, STEP)
-        fees, self.upkeep_carry = settle(self.upkeep_carry, fee * factor / HOUR, STEP)
+        upkeep_factor = 1.0 if online else float(P['offline_rate'])
+        if not online and self.level >= 8:
+            share = (0.8, 0.55, 0.35)[min(self.level-8, 2)]
+            factor = float(P['offline_midgame_factor'])
+            visitors = min(visitors, max(8, visitors * share)) * factor
+            upkeep_factor *= factor
+        if self.gold >= self.gold_capacity:
+            self.day['cap_minutes'] += STEP / 60
+            return
+        tickets, self.visitor_carry = settle(self.visitor_carry, visitors / 60, STEP)
+        fees, self.upkeep_carry = settle(self.upkeep_carry, fee * upkeep_factor / HOUR, STEP)
         rejected = 0
-        ticket = int(P['ticket'])
+        ticket = int(P['ticket' if online else 'offline_ticket'])
         capacity = self.gold_capacity
         for _, arrival in sorted([(t, True) for t in tickets] + [(t, False) for t in fees]):
             if not arrival:
@@ -316,6 +348,7 @@ class Week:
                 self.gold += ticket
                 self.day['admission'] += ticket
                 self.day['paid_visitors'] += 1
+                self.day['online_paid_visitors'] += int(online)
                 self.visitors += 1
             else:
                 rejected += 1
@@ -397,9 +430,8 @@ class Week:
                 self.hatch(name, int(P['parent_hatch_seconds']))
         if not all(name in self.dinos for name in PARENTS):
             return
-        self.build('carnivore', 1)
         self.build('security', 1)
-        if not all(name in self.facilities for name in ('carnivore', 'security')):
+        if 'security' not in self.facilities:
             return
         if not self.scene('safety_checked', 6):
             return
@@ -490,11 +522,24 @@ class Week:
         else:
             self.begin_mission(field_id)
             field_done = field_id in self.claims
-        reached = (self.facilities.get(bid, 0) >= blevel, self.tech[nid] >= rank,
-                   field_done, self.visitors >= int(row['operation'].split(':')[1]))
+        level = self.level
+        operation = row['operation']
+        reached = (self.facilities.get(bid, 0) >= blevel, self.tech[nid] >= rank, field_done,
+                   operation.startswith('paid:') and self.visitors >= int(operation.split(':')[1]))
+        claimed = sum(f'{level}:{track}' in self.claims for track in progression.TRACKS)
         for track, done in zip(progression.TRACKS, reached):
-            if done:
-                self.grant(f'{row["park_level"]}:{track}', int(row[f'{track}_xp']))
+            key = f'{level}:{track}'
+            if not done or key in self.claims:
+                continue
+            if level in progression.SELECTIVE_GROWTH_LEVELS:
+                remaining = progression.experience(level) - self.xp
+                reward = remaining if claimed else min(progression.experience(level) // 2, remaining - 1)
+                claimed += 1
+            else:
+                reward = int(row[f'{track}_xp'])
+            self.grant(key, reward)
+            if self.level != level:
+                break
 
     def session_end(self):
         day, seconds = divmod(self.t, DAY)
@@ -506,21 +551,18 @@ class Week:
         for self.t in range(0, 7 * DAY, STEP):
             if self.t % DAY == 0:
                 self.day = {'day': 1 + self.t // DAY, 'opening_gold': self.gold, 'minimum_gold': self.gold,
-                            'admission': 0, 'paid_visitors': 0, 'upkeep': 0, 'upkeep_unpaid': 0,
+                            'admission': 0, 'paid_visitors': 0, 'online_paid_visitors': 0,
+                            'upkeep': 0, 'upkeep_unpaid': 0,
                             'cap_minutes': 0.0, 'rejected_visitors': 0, 'online_minutes': 0.0,
                             'settled_minutes': 0.0, 'builder_busy_minutes': 0.0, 'researcher_busy_minutes': 0.0,
                             'feeds': 0, 'purchased': Counter(),
                             'spending_by_type': Counter(), 'produced': Counter(), 'wait_minutes': Counter()}
                 self.records.append(self.day)
             online = bool(self.session_end())
-            factor = 0.0
             if online:
-                self.last_online = self.t + STEP
-                factor = 1.0
                 self.day['online_minutes'] += STEP / 60
-            elif self.last_online is not None and self.t - self.last_online < P['offline_cap_seconds']:
-                factor = float(P['offline_rate'])
             self.complete_jobs(online)
+            self.settle_automatic_production(online)
             if online:
                 for name in sorted(self.dinos):
                     if self.state(name)[1] >= 50:
@@ -537,7 +579,7 @@ class Week:
             for wait in self.waits:
                 self.day['wait_minutes'][wait] += STEP / 60
             self.waits.clear()
-            self.accounting(factor)
+            self.accounting(online)
             if (self.t + STEP) % DAY == 0:
                 spent = sum(self.day['spending_by_type'].values())
                 assert self.gold == self.day['opening_gold'] + self.day['admission'] - self.day['upkeep'] - spent

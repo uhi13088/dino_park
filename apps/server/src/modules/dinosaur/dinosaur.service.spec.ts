@@ -1,9 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ResourcesService } from '../resources/resources.service';
 import { DinosaurService } from './dinosaur.service';
 import { ParkOperationsService } from '../park/park-operations.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { emptySafariLayout } from '@dino-park/shared';
+import { emptySafariLayout, Rarity, STEGO_BASE_COMPETITIVE_STATS } from '@dino-park/shared';
+import { getDinosaurById, getExperimentalHybridDesign } from '@dino-park/game-data';
+import type { Dinosaur } from '@prisma/client';
 import { AT, building, dinosaur, world } from '../park/park-admission.fixtures';
 
 describe('DinosaurService', () => {
@@ -17,8 +20,12 @@ describe('DinosaurService', () => {
       update: jest.fn(),
     },
     building: { findMany: jest.fn() },
+    resourceInventory: { updateMany: jest.fn() },
     transaction: { create: jest.fn() },
+    storyFlag: { createMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn() },
+    userGreatFigure: { findUnique: jest.fn(), update: jest.fn() },
     dinosaurCollection: { upsert: jest.fn() },
+    greatFigureActivity: { createMany: jest.fn(), findMany: jest.fn(), count: jest.fn() },
     experimentalHybridJob: { findFirst: jest.fn() },
     dinosaur: {
       findUnique: jest.fn(),
@@ -77,6 +84,7 @@ describe('DinosaurService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DinosaurService,
+        { provide: ResourcesService, useValue: {} },
         { provide: ParkOperationsService, useValue: { settleInTransaction: settle } },
         {
           provide: PrismaService,
@@ -98,7 +106,9 @@ describe('DinosaurService', () => {
     mockPrismaService.park.update.mockResolvedValue(mockPark);
     mockPrismaService.building.findMany.mockResolvedValue([]);
     mockPrismaService.dinosaur.findMany.mockResolvedValue([]);
+    mockPrismaService.greatFigureActivity.findMany.mockResolvedValue([]);
     mockPrismaService.dinosaur.updateMany.mockResolvedValue({ count: 1 });
+    mockPrismaService.resourceInventory.updateMany.mockResolvedValue({ count: 0 });
     mockPrismaService.currency.updateMany.mockResolvedValue({ count: 1 });
     mockPrismaService.currency.findUniqueOrThrow.mockResolvedValue(mockCurrency);
     mockPrismaService.dinosaur.update.mockImplementation(({ data }) => ({
@@ -267,12 +277,71 @@ describe('DinosaurService', () => {
   });
 
   describe('feed', () => {
+    it('keeps three neglected dinosaurs from paying more hospital XP than preventive care', async () => {
+      const doctor = { figureId: 'gf-038', level: 1, exp: 0, assignedBuildingId: 'hospital' };
+      const now = new Date('2026-12-15T10:00:00Z');
+      settle.mockImplementation(async () => ({ settledAt: now }));
+      let saved: unknown;
+      mockPrismaService.storyFlag.findUnique.mockImplementation(async () =>
+        saved ? { value: structuredClone(saved) } : null,
+      );
+      mockPrismaService.storyFlag.upsert.mockImplementation(async ({ update }) => {
+        saved = structuredClone(update.value);
+      });
+      mockPrismaService.greatFigureActivity.count.mockImplementation(async () =>
+        Number(doctor.exp > 0),
+      );
+      mockPrismaService.userGreatFigure.findUnique.mockImplementation(async () => doctor);
+      mockPrismaService.userGreatFigure.update.mockImplementation(async ({ data }) =>
+        Object.assign(doctor, data),
+      );
+      for (const id of ['A', 'B', 'C']) {
+        mockPrismaService.dinosaur.findUniqueOrThrow.mockResolvedValue({
+          ...mockDinosaur,
+          id,
+          happiness: 95,
+          hunger: 0,
+          lastFedAt: new Date(+now - 23 * 3600000),
+          park: {
+            userId: 'user-1',
+            buildings: [{ id: 'hospital', typeId: 'operation-vet-hospital', status: 'ACTIVE' }],
+            user: { greatFigures: [doctor] },
+          },
+        });
+        mockPrismaService.resourceInventory.updateMany.mockResolvedValueOnce({ count: 1 });
+        await service.feed(id, 'user-1');
+        const last = mockPrismaService.dinosaur.update.mock.calls.at(-1)?.[0].data;
+        expect(last.hunger).toBe(0);
+        expect(last.happiness).toBeGreaterThan(69);
+        now.setTime(+now + 3600000);
+      }
+      expect(doctor.exp).toBe(120);
+      expect(mockPrismaService.dinosaur.update).toHaveBeenCalledTimes(3);
+    });
+
+    it('consumes a shared ration before gold or recovery funding', async () => {
+      mockPrismaService.dinosaur.findUniqueOrThrow.mockResolvedValue({
+        ...mockDinosaur,
+        hunger: 50,
+        park: { userId: 'user-1', buildings: [] },
+      });
+      mockPrismaService.resourceInventory.updateMany.mockResolvedValueOnce({ count: 1 });
+      const result = await service.feed('dino-1', 'user-1');
+      expect(result).toMatchObject({ feedSpent: 1, goldSpent: 0, hunger: 0 });
+      expect(mockPrismaService.resourceInventory.updateMany).toHaveBeenCalledWith({
+        where: { parkId: 'park-1', material: 'feed', quality: 0, amount: { gte: 1 } },
+        data: { amount: { decrement: 1 } },
+      });
+      expect(mockPrismaService.currency.updateMany).not.toHaveBeenCalled();
+    });
+
     it('should feed dinosaur and update stats', async () => {
       const hungryDinosaur = {
         ...mockDinosaur,
+        speciesId: 'parasaurolophus',
         happiness: 60,
         hunger: 50,
-        park: { userId: 'user-1' },
+        park: { userId: 'user-1', buildings: [] },
       };
 
       mockPrismaService.dinosaur.findUniqueOrThrow.mockResolvedValue(hungryDinosaur);
@@ -287,6 +356,12 @@ describe('DinosaurService', () => {
         data: { gold: { decrement: 100 } },
       });
       expect(mockPrismaService.transaction.create).toHaveBeenCalled();
+      expect(mockPrismaService.greatFigureActivity.createMany).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          { userId: 'user-1', key: 'career-fed-species', subjectId: 'parasaurolophus' },
+        ]),
+        skipDuplicates: true,
+      });
       expect(mockPrismaService.$transaction).toHaveBeenCalled();
     });
 
@@ -392,15 +467,44 @@ describe('DinosaurService', () => {
       ]);
       await expect(service.placeInPark('dino-1', 'user-1', 13, 13)).rejects.toThrow('건물이 있는');
     });
-    it('allows placement inside a dinosaur habitat', async () => {
+    it('allows placement inside a compatible habitat', async () => {
+      mockPrismaService.dinosaur.findUnique.mockResolvedValue({
+        ...mockDinosaur,
+        speciesId: 'parasaurolophus',
+      });
       mockPrismaService.building.findMany.mockResolvedValue([
-        { typeId: 'habitat-grassland', positionX: 10, positionY: 10 },
+        building('grass', 'habitat-grassland', 10, 10),
       ]);
       await expect(service.placeInPark('dino-1', 'user-1', 11, 11)).resolves.toMatchObject({
         positionX: 11,
         positionY: 11,
         isInPark: true,
       });
+    });
+    it.each(['placeInPark', 'move'] as const)(
+      'blocks a T. rex in the grassland via %s',
+      async (method) => {
+        mockPrismaService.dinosaur.findUnique.mockResolvedValue({
+          ...mockDinosaur,
+          speciesId: 'tyrannosaurus-rex',
+        });
+        mockPrismaService.building.findMany.mockResolvedValue([
+          { typeId: 'habitat-grassland', positionX: 10, positionY: 10 },
+        ]);
+        await expect(service[method]('dino-1', 'user-1', 12, 12)).rejects.toThrow(
+          '이 공룡과 맞는 서식지를 선택해주세요.',
+        );
+        expect(mockPrismaService.dinosaur.update).not.toHaveBeenCalled();
+      },
+    );
+    it('blocks direct creation of a T. rex inside the grassland', async () => {
+      mockPrismaService.building.findMany.mockResolvedValue([
+        { typeId: 'habitat-grassland', positionX: 10, positionY: 10 },
+      ]);
+      await expect(service.create('user-1', 'tyrannosaurus-rex', 12, 12)).rejects.toThrow(
+        '이 공룡과 맞는 서식지를 선택해주세요.',
+      );
+      expect(mockPrismaService.dinosaur.create).not.toHaveBeenCalled();
     });
     it('rejects another owner before updating a dinosaur', async () => {
       mockPrismaService.dinosaur.findUnique.mockResolvedValue({
@@ -414,10 +518,162 @@ describe('DinosaurService', () => {
     });
   });
 
+  describe('cohabitation preview and placement', () => {
+    const openPark = () => ({ ...world(), id: 'park' });
+
+    function stage(park: ReturnType<typeof openPark>, candidate: Dinosaur) {
+      mockPrismaService.park.findUniqueOrThrow.mockResolvedValue(park);
+      mockPrismaService.park.findUnique.mockResolvedValue(park);
+      mockPrismaService.building.findMany.mockResolvedValue(park.buildings);
+      mockPrismaService.dinosaur.findUnique.mockResolvedValue(candidate);
+      mockPrismaService.dinosaur.findMany.mockImplementation(async () =>
+        park.dinosaurs.filter(({ isInPark }) => isInPark),
+      );
+      mockPrismaService.dinosaur.update.mockImplementation(({ data }) => ({
+        ...candidate,
+        ...data,
+      }));
+    }
+
+    beforeEach(() => jest.useFakeTimers().setSystemTime(AT));
+    afterEach(() => jest.useRealTimers());
+
+    it('credits the relieved hybrid exhibit when placing a Triceratops draws actual guests into the grassland', async () => {
+      const park = {
+        ...openPark(),
+        level: 10,
+        visitorDepartures: Array<number>(43).fill(AT + 60000),
+      };
+      park.buildings[1].level = 2;
+      park.buildings.push(
+        building('deck', 'visitor-viewing-platform', 13, 8),
+        building('hybrid', 'habitat-hybrid-zone', 13, 5),
+      );
+      Object.assign(park.dinosaurs[0], {
+        happiness: 100,
+        competitiveStats: { ...STEGO_BASE_COMPETITIVE_STATS, appeal: 3 },
+      });
+      park.dinosaurs.push({
+        ...dinosaur('stego', 'stegoceratops'),
+        positionX: 13,
+        positionY: 5,
+        happiness: 100,
+        competitiveStats: { ...STEGO_BASE_COMPETITIVE_STATS, appeal: 30 },
+      });
+      const trike = {
+        ...dinosaur('trike', 'triceratops'),
+        isInPark: false,
+        competitiveStats: { ...STEGO_BASE_COMPETITIVE_STATS, appeal: 15 },
+      };
+      stage(park, trike);
+      await service.placeInPark('trike', 'owner', 8, 8);
+      expect(mockPrismaService.storyFlag.createMany).toHaveBeenCalledWith({
+        data: [{ userId: 'owner', flagId: 'park-growth-viewing-improved:hybrid', value: true }],
+        skipDuplicates: true,
+      });
+    });
+
+    it('warns for a missing herd companion and still accepts placement', async () => {
+      const park = openPark();
+      const edmont = { ...dinosaur('edmont', 'edmontosaurus'), isInPark: false };
+      park.dinosaurs = [edmont];
+      stage(park, edmont);
+
+      const estimate = await service.getExhibitPlacementPreview('owner', 'edmont', { x: 8, y: 8 });
+      expect(estimate.welfare).toMatchObject({
+        status: 'warning',
+        issues: [{ code: 'missing-companions', amount: 1, speciesId: 'edmontosaurus' }],
+        occupants: [{ speciesId: 'edmontosaurus', targetStress: 15 }],
+      });
+      expect(mockPrismaService.dinosaur.update).not.toHaveBeenCalled();
+      await expect(service.placeInPark('edmont', 'owner', 8, 8)).resolves.toMatchObject({
+        isInPark: true,
+      });
+    });
+
+    it('excludes the selected dinosaur when rearranging an occupied exhibit', async () => {
+      const park = openPark();
+      const igua = { ...dinosaur('igua', 'iguanodon'), positionX: 8 };
+      park.dinosaurs.push(igua);
+      stage(park, igua);
+
+      const estimate = await service.getExhibitPlacementPreview('owner', 'igua', { x: 8, y: 8 });
+      expect(estimate.welfare).toMatchObject({ status: 'allowed', issues: [] });
+      await expect(service.move('igua', 'owner', 8, 8)).resolves.toMatchObject({ positionY: 8 });
+    });
+
+    it('rechecks minimum space when another dinosaur is added after a valid preview', async () => {
+      const park = openPark();
+      const trike = { ...dinosaur('trike', 'triceratops'), isInPark: false };
+      park.dinosaurs.push(trike);
+      stage(park, trike);
+
+      const estimate = await service.getExhibitPlacementPreview('owner', 'trike', { x: 8, y: 8 });
+      expect(estimate.welfare?.status).toBe('warning');
+      park.dinosaurs.push({ ...dinosaur('igua', 'iguanodon'), positionX: 8 });
+      const blocked = await service.getExhibitPlacementPreview('owner', 'trike', { x: 8, y: 8 });
+      expect(blocked).toMatchObject({
+        proposed: null,
+        welfare: { status: 'blocked', issues: [{ code: 'minimum-space', amount: 2 }] },
+      });
+      await expect(service.placeInPark('trike', 'owner', 8, 8)).rejects.toThrow(
+        blocked.explanation!,
+      );
+      expect(mockPrismaService.dinosaur.update).not.toHaveBeenCalled();
+    });
+
+    it('assesses a newly synthesized lineage through its persisted identity', async () => {
+      const park = openPark();
+      park.buildings.push(building('hybrid', 'habitat-hybrid-zone', 13, 5));
+      park.dinosaurs.push({ ...dinosaur('stego', 'stegoceratops'), positionX: 13, positionY: 5 });
+      const design = getExperimentalHybridDesign(
+        getDinosaurById('parasaurolophus')!,
+        getDinosaurById('iguanodon')!,
+        'balanced',
+        Rarity.EPIC,
+        false,
+      )!;
+      const species = { ...design.species, id: 'experimental-new-herbivore' };
+      const candidate = {
+        ...dinosaur('hybrid', species.id),
+        isInPark: false,
+        hybridSpecies: JSON.parse(
+          JSON.stringify({
+            species,
+            parentSpeciesIds: design.parentSpeciesIds,
+            focus: design.focus,
+            artwork: null,
+          }),
+        ),
+      };
+      park.dinosaurs.push(candidate);
+      stage(park, candidate);
+
+      const estimate = await service.getExhibitPlacementPreview('owner', 'hybrid', { x: 14, y: 5 });
+      expect(estimate.welfare).toMatchObject({
+        status: 'warning',
+        issues: [{ code: 'adequate-space', amount: 3 }],
+        occupants: expect.arrayContaining([
+          expect.objectContaining({
+            speciesId: species.id,
+            sensitivity: 'normal',
+            missingCompanions: 0,
+            targetStress: 15,
+          }),
+        ]),
+      });
+      await expect(service.placeInPark('hybrid', 'owner', 14, 5)).resolves.toMatchObject({
+        speciesId: species.id,
+        isInPark: true,
+      });
+    });
+  });
+
   it('projects dinosaur appeal independently of unchanged visitor space', async () => {
     jest.useFakeTimers().setSystemTime(AT);
     try {
       const park = world();
+      park.buildings.find(({ id }) => id === 'gate')!.level = 2;
       park.buildings.push(building('hybrid', 'habitat-hybrid-zone', 13, 5));
       park.dinosaurs.push(
         { ...dinosaur('hero', 'stegoceratops'), positionX: 13, positionY: 5 },
@@ -441,7 +697,7 @@ describe('DinosaurService', () => {
   });
 
   describe('release', () => {
-    it('should release dinosaur and reward DNA', async () => {
+    it('should release a dinosaur without changing the legacy DNA balance', async () => {
       mockPrismaService.dinosaur.findUnique.mockResolvedValue({
         ...mockDinosaur,
         park: { userId: 'user-1' },
@@ -450,13 +706,36 @@ describe('DinosaurService', () => {
       const result = await service.release('dino-1', 'user-1');
 
       expect(result.released).toBe(true);
-      expect(result.dnaReward).toBeGreaterThan(0);
+      expect(result.dnaReward).toBe(0);
+      expect(mockPrismaService.currency.update).not.toHaveBeenCalled();
       expect(mockPrismaService.$transaction).toHaveBeenCalled();
       expect(mockPrismaService.dinosaurCollection.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           create: { parkId: 'park-1', speciesId: 'trex', firstCollectedAt: mockDinosaur.createdAt },
         }),
       );
+    });
+
+    it('keeps pre-existing care records by species when an animal is released', async () => {
+      mockPrismaService.dinosaur.findUnique.mockResolvedValue({
+        ...mockDinosaur,
+        speciesId: 'parasaurolophus',
+        park: { userId: 'user-1' },
+      });
+      mockPrismaService.greatFigureActivity.findMany.mockResolvedValue([
+        { key: 'feed' },
+        { key: 'stress-free-placement' },
+      ]);
+
+      await service.release('dino-1', 'user-1');
+
+      expect(mockPrismaService.greatFigureActivity.createMany).toHaveBeenCalledWith({
+        data: [
+          { userId: 'user-1', key: 'career-fed-species', subjectId: 'parasaurolophus' },
+          { userId: 'user-1', key: 'career-stress-free-species', subjectId: 'parasaurolophus' },
+        ],
+        skipDuplicates: true,
+      });
     });
   });
 
@@ -493,6 +772,7 @@ describe('DinosaurService', () => {
       mockPrismaService.dinosaur.findUnique.mockResolvedValue(readyForInteraction);
       mockPrismaService.$transaction.mockImplementation(async (callback) => {
         const tx = {
+          greatFigureActivity: mockPrismaService.greatFigureActivity,
           dinosaur: {
             findUnique: mockPrismaService.dinosaur.findUnique,
             update: jest.fn().mockResolvedValue({
@@ -539,6 +819,7 @@ describe('DinosaurService', () => {
       let updateCallCount = 0;
       mockPrismaService.$transaction.mockImplementation(async (callback) => {
         const tx = {
+          greatFigureActivity: mockPrismaService.greatFigureActivity,
           dinosaur: {
             findUnique: mockPrismaService.dinosaur.findUnique,
             update: jest.fn().mockImplementation(() => {

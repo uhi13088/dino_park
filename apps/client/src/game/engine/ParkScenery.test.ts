@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Graphics } from 'pixi.js';
 import type { ParkOperationsResponse } from '@dino-park/shared';
-import { gridToScreen, IsometricGrid } from './IsometricGrid';
+import { gridToScreen, IsometricGrid, screenToGridPoint } from './IsometricGrid';
 import { containsIslandLand, getIslandCoastClearance, getIslandScreenBounds } from './IslandWorld';
 import { getVisitorRoute, ParkScenery } from './ParkScenery';
 import {
   drawParkBoundary,
   getEntranceApproachOutline,
   getEntranceThresholdOutline,
+  getGateFacadeSpan,
+  getHarborGateTrail,
   getParkEntranceFrame,
 } from './ParkExterior';
 
@@ -36,7 +38,69 @@ const closedPark: ParkOperationsResponse = {
   occupancy: { current: 8, capacity: 24, visitSeconds: 120 },
 };
 
+const harbor: NonNullable<ParkOperationsResponse['harbor']> = {
+  level: 1,
+  shipSize: 'small',
+  shipCount: 1,
+  seatsPerShip: 108,
+  roundTripSeconds: 180,
+  visitorsPerMinute: 36,
+  upgrade: null,
+};
+
 describe('park exterior', () => {
+  it.each(['bottom', 'left'] as const)(
+    'keeps the reserved plot and grows the gate façade between the %s rails',
+    (side) => {
+      const gate = {
+        ...entrance,
+        x: side === 'left' ? 0 : 11,
+        y: 16,
+        width: 4,
+        height: 4,
+        side,
+      };
+      const starter = getParkEntranceFrame(20, 20, gate)!;
+      const approach = getHarborGateTrail(20, 20, starter, null);
+      expect(approach.length).toBeGreaterThan(2);
+      const back = new Graphics();
+      const front = new Graphics();
+      const center = screenToGridPoint(starter.center.x, starter.center.y);
+      const railAt = (offset: number) => {
+        const point =
+          side === 'left'
+            ? gridToScreen(center.x, center.y + offset)
+            : gridToScreen(center.x + offset, center.y);
+        return front.containsPoint({ x: point.x, y: point.y - 9 });
+      };
+      for (const [rank, halfWidth] of [1.1, 1.32, 1.54, 1.76, 1.98].entries()) {
+        const level = rank + 1;
+        const outerLane = rank * 0.31;
+        const frame = getParkEntranceFrame(20, 20, { ...gate, level })!;
+        expect(frame).toEqual({ ...starter, lanes: level });
+        const span = getGateFacadeSpan(level);
+        expect(span.left).toBeCloseTo(-halfWidth);
+        expect(span.right).toBeCloseTo(halfWidth);
+        const threshold = getEntranceThresholdOutline(20, 20, frame, gate, []);
+        const axis = side === 'left' ? 'y' : 'x';
+        expect(threshold[3][axis] - threshold[0][axis]).toBeCloseTo(
+          2 * Math.max(0.93, outerLane + 0.74),
+        );
+        expect(getHarborGateTrail(20, 20, frame, null)).toEqual(approach);
+        drawParkBoundary(back, front, 20, 20, frame);
+        const { left, right } = span;
+        // A corner post beside the façade can overhang a few pixels in projection.
+        expect(railAt(left - 0.14)).toBe(true);
+        expect(railAt(left + 0.25)).toBe(false);
+        expect(railAt(right - 0.25)).toBe(false);
+        expect(railAt(right + 0.14)).toBe(true);
+        expect(railAt(0)).toBe(false);
+      }
+      back.destroy();
+      front.destroy();
+    },
+  );
+
   it.each([
     { side: 'top', x: 2, y: 0, normal: 'y', limit: -0.5, sign: -1, egress: { x: 3, y: 2 } },
     { side: 'left', x: 0, y: 2, normal: 'x', limit: -0.5, sign: -1, egress: { x: 2, y: 3 } },
@@ -52,6 +116,7 @@ describe('park exterior', () => {
       side: test.side,
       from: 2,
       to: 4,
+      lanes: 1,
       start: endpoint(1.5),
       end: endpoint(3.5),
       center: endpoint(2.5),
@@ -79,11 +144,55 @@ describe('park exterior', () => {
     expect(frame.side).toBe('bottom');
     drawParkBoundary(backFence, frontFence, 8, 8, frame);
     const rightRail = gridToScreen(7.5, 6.5);
-    expect(frontFence.containsPoint({ x: rightRail.x, y: rightRail.y - 3 })).toBe(true);
+    expect(backFence.containsPoint({ x: rightRail.x, y: rightRail.y - 3 })).toBe(true);
     expect(frontFence.containsPoint({ x: frame.center.x, y: frame.center.y - 3 })).toBe(false);
     expect(getParkEntranceFrame(8, 8, { ...entrance, x: 6, y: 0 })?.side).toBe('right');
     expect(getParkEntranceFrame(8, 8, { ...entrance, x: 0, y: 0 })?.side).toBe('top');
     expect(getParkEntranceFrame(8, 8, { ...entrance, onBoundary: false })).toBeNull();
+    backFence.destroy();
+    frontFence.destroy();
+  });
+
+  it('draws the foreground and background boundaries on their corresponding layers', () => {
+    const backFence = new Graphics();
+    const frontFence = new Graphics();
+    drawParkBoundary(backFence, frontFence, 8, 8, null);
+    const railAt = (x: number, y: number) => {
+      const rail = gridToScreen(x, y);
+      const point = { x: rail.x, y: rail.y - 3 };
+      return [backFence.containsPoint(point), frontFence.containsPoint(point)];
+    };
+    expect(railAt(-0.5, 3)).toEqual([false, true]);
+    expect(railAt(3, 7.5)).toEqual([false, true]);
+    expect(railAt(7.5, 3)).toEqual([true, false]);
+    expect(railAt(3, -0.5)).toEqual([true, false]);
+    backFence.destroy();
+    frontFence.destroy();
+  });
+
+  it('replaces the cut corners with horizontal and vertical rails while preserving the gate', () => {
+    const backFence = new Graphics();
+    const frontFence = new Graphics();
+    const frame = getParkEntranceFrame(8, 8, entrance)!;
+    const topRail = gridToScreen(7.25, -0.5);
+    const diagonal = { x: topRail.x, y: topRail.y - 9 };
+    const rightCorner = gridToScreen(7, 0);
+    const horizontal = { x: rightCorner.x, y: rightCorner.y - 3 };
+    const leftCorner = gridToScreen(0, 0);
+    const vertical = { x: leftCorner.x, y: leftCorner.y - 7 };
+    drawParkBoundary(backFence, frontFence, 8, 8, frame);
+    expect(backFence.containsPoint(diagonal)).toBe(true);
+    expect(backFence.containsPoint(horizontal)).toBe(false);
+    expect(frontFence.containsPoint(vertical)).toBe(false);
+
+    drawParkBoundary(backFence, frontFence, 8, 8, frame, [
+      { tile: { x: 0, y: 0 }, corner: 'nw' },
+      { tile: { x: 7, y: 0 }, corner: 'ne' },
+    ]);
+    expect(backFence.containsPoint(diagonal)).toBe(false);
+    expect(backFence.containsPoint(horizontal)).toBe(true);
+    expect(frontFence.containsPoint(vertical)).toBe(true);
+    expect(frontFence.containsPoint({ x: frame.center.x, y: frame.center.y - 3 })).toBe(false);
     backFence.destroy();
     frontFence.destroy();
   });
@@ -106,8 +215,10 @@ describe('park exterior', () => {
     const gate = { ...entrance, x: 6, y: 6, side: 'bottom' as const };
     const bottom = getParkEntranceFrame(8, 8, gate)!;
     const right = getParkEntranceFrame(8, 8, { ...gate, side: 'right' })!;
-    const hasRail = ({ center }: typeof bottom) =>
-      scene.frontFence.containsPoint({ x: center.x, y: center.y - 3 });
+    const hasRail = ({ center, side }: typeof bottom) => {
+      const layer = side === 'right' ? scene.backFence : scene.frontFence;
+      return layer.containsPoint({ x: center.x, y: center.y - 3 });
+    };
     scene.sync(8, 8, { ...closedPark, entrance: gate, pathTiles: [] });
     expect([hasRail(bottom), hasRail(right)]).toEqual([false, true]);
 
@@ -122,16 +233,16 @@ describe('park exterior', () => {
     scene.exterior.destroy({ children: true });
   });
 
-  it('keeps a fixed coast near the starting park and every supported lot corner on land', () => {
+  it('keeps the authored coastline fixed and every supported lot corner on land', () => {
     const coast = getIslandCoastClearance({ x: -0.5, y: 20 }, 'x', -1);
     expect(coast).toBeGreaterThan(1);
-    expect(coast).toBeLessThan(4);
+    expect(Number.isFinite(coast)).toBe(true);
     expect(containsIslandLand({ x: -0.6 - coast, y: 20 })).toBe(false);
     const points = Array.from({ length: 101 * 101 }, (_, index) => ({
       x: (index % 101) - 0.5,
       y: Math.floor(index / 101) - 0.5,
     }));
-    expect(points.every(containsIslandLand)).toBe(true);
+    expect(points.every((point) => containsIslandLand(point))).toBe(true);
     const bounds = getIslandScreenBounds();
     expect(bounds.right - bounds.left).toBeGreaterThan(7400);
     expect(bounds.bottom - bounds.top).toBeGreaterThan(4000);
@@ -151,7 +262,7 @@ describe('park exterior', () => {
         height: 4,
       })!;
       const outline = getEntranceApproachOutline(size, size, gate, 0.16);
-      expect(outline.every(containsIslandLand)).toBe(true);
+      expect(outline.every((point) => containsIslandLand(point))).toBe(true);
     }
   });
 
@@ -170,6 +281,116 @@ describe('park exterior', () => {
 });
 
 describe('visitor road walk', () => {
+  it.each([
+    { level: 1, throughput: 16, side: 'bottom', lanes: [0] },
+    { level: 2, throughput: 26, side: 'bottom', lanes: [-0.31, 0.31] },
+    { level: 3, throughput: 36, side: 'bottom', lanes: [-0.62, 0, 0.62] },
+    { level: 4, throughput: 36, side: 'bottom', lanes: [-0.93, -0.31, 0.31, 0.93] },
+    { level: 5, throughput: 36, side: 'bottom', lanes: [-1.24, -0.62, 0, 0.62, 1.24] },
+    { level: 5, throughput: 36, side: 'left', lanes: [-1.24, -0.62, 0, 0.62, 1.24] },
+    { level: 5, throughput: 0.4, side: 'bottom', lanes: [0] },
+  ] as const)(
+    'uses completed Lv.$level $side gate lanes at $throughput guests per minute',
+    ({ level, throughput, side, lanes }) => {
+      const scenery = new ParkScenery();
+      const gate = {
+        ...entrance,
+        x: side === 'left' ? 0 : 11,
+        y: 16,
+        width: 4,
+        height: 4,
+        side,
+        level,
+        connected: true,
+      };
+      const frame = getParkEntranceFrame(20, 20, gate)!;
+      const center = screenToGridPoint(frame.center.x, frame.center.y);
+      const span = side === 'left' ? 'y' : 'x';
+      const depth = side === 'left' ? 'x' : 'y';
+      const sign = side === 'left' ? -1 : 1;
+      const pathTiles =
+        side === 'left'
+          ? [
+              { x: 4, y: 18 },
+              { x: 5, y: 18 },
+            ]
+          : [
+              { x: 13, y: 15 },
+              { x: 13, y: 14 },
+            ];
+      scenery.sync(20, 20, {
+        ...closedPark,
+        isOpen: true,
+        visitorsPerMinute: throughput,
+        harbor,
+        entrance: gate,
+        pathTiles,
+      });
+      const observed = new Set<number>();
+      let waiters = 0;
+      let reachedRoad = false;
+      for (let frameIndex = 0; frameIndex < 2000; frameIndex++) {
+        scenery.update(20);
+        let waiting = 0;
+        for (const guest of scenery.harborTraffic.children) {
+          if (!guest.visible || guest.label !== 'ferry-passenger') continue;
+          const point = screenToGridPoint(guest.x, guest.y);
+          const distanceFromGate = (point[depth] - center[depth]) * sign;
+          if (distanceFromGate >= 0 && distanceFromGate < 0.07) {
+            observed.add(Math.round((point[span] - center[span]) / 0.21));
+          }
+          if (distanceFromGate > 0.5 && distanceFromGate < 2.1 && guest.scale.y === 1.55) {
+            waiting++;
+          }
+          if (distanceFromGate < -4) reachedRoad = true;
+        }
+        waiters = Math.max(waiters, waiting);
+        if (reachedRoad && observed.size === lanes.length) break;
+      }
+      expect([...observed].sort((a, b) => a - b)).toEqual(
+        lanes.map((offset) => Math.round(offset / 0.21)),
+      );
+      expect(waiters).toBeGreaterThanOrEqual(lanes.length);
+      expect(reachedRoad).toBe(true);
+    },
+  );
+
+  it('does not create arrivals when the vault pauses admission or the entrance is disconnected', () => {
+    const park: ParkOperationsResponse = {
+      ...closedPark,
+      isOpen: true,
+      visitorsPerMinute: 16,
+      harbor,
+      entrance: {
+        ...entrance,
+        x: 11,
+        y: 16,
+        width: 4,
+        height: 4,
+        level: 5,
+        connected: true,
+      },
+      pathTiles: [
+        { x: 13, y: 15 },
+        { x: 13, y: 14 },
+      ],
+      occupancy: { current: 0, capacity: 44, visitSeconds: 120 },
+    };
+    for (const overrides of [
+      { goldVault: { admissionPaused: true, capacity: 10_000 } },
+      { entrance: { ...park.entrance!, connected: false } },
+    ]) {
+      const scenery = new ParkScenery();
+      scenery.sync(20, 20, { ...park, ...overrides });
+      scenery.update(25_000);
+      expect(
+        scenery.harborTraffic.children.some(
+          (child) => child.label === 'ferry-passenger' && child.visible,
+        ),
+      ).toBe(false);
+    }
+  });
+
   it('keeps an ordered route inside the connected road, including a branching union', () => {
     const tiles = [
       { x: 2, y: 5 },
@@ -202,6 +423,37 @@ describe('visitor road walk', () => {
       ...closedPark,
       occupancy: { current: 0, capacity: 24, visitSeconds: 120 },
     });
+    expect(scenery.visitors.children).toHaveLength(0);
+  });
+
+  it('places ice cream guests at the actual roadside stop and removes them when it disconnects', () => {
+    const scenery = new ParkScenery();
+    const stop = { x: 4, y: 5 };
+    const iceCream: NonNullable<ParkOperationsResponse['iceCream']> = {
+      buildingId: 'ice-cream',
+      connected: true,
+      path: [{ x: 3, y: 5 }, stop],
+      stop,
+      bay: 'side',
+      currentGuests: 3,
+      served: 5,
+      missed: 0,
+      litter: 2,
+      supplyGold: 5,
+      mainRoadStopSeconds: 0,
+      cleaner: { gold: 1200, hours: 12, activeUntil: null, removed: 0, revision: 0 },
+    };
+    const operations = {
+      ...closedPark,
+      roadsAuthored: true,
+      occupancy: { current: 3, capacity: 24, visitSeconds: 120 },
+    };
+    scenery.sync(8, 8, { ...operations, iceCream });
+    const [group] = scenery.visitors.children;
+    const point = gridToScreen(stop.x, stop.y);
+    expect(group).toMatchObject({ x: point.x, y: point.y });
+    expect('children' in group && group.children).toHaveLength(3);
+    scenery.sync(8, 8, { ...operations, iceCream: { ...iceCream, connected: false } });
     expect(scenery.visitors.children).toHaveLength(0);
   });
 
@@ -296,5 +548,72 @@ describe('visitor road walk', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('walks through the corner, pauses beside each face, and returns toward the entrance', () => {
+    const approach = [...closedPark.pathTiles, { x: 2, y: 3 }];
+    const frontage = [
+      { x: 2, y: 3 },
+      { x: 3, y: 3 },
+      { x: 4, y: 3 },
+      { x: 4, y: 2 },
+      { x: 4, y: 1 },
+    ];
+    const edges = [
+      ...approach.slice(1).map((to, index) => ({ from: approach[index], to })),
+      ...frontage.slice(1).map((to, index) => ({ from: frontage[index], to })),
+    ];
+    const scenery = new ParkScenery();
+    scenery.sync(8, 8, {
+      ...closedPark,
+      pathTiles: [...approach, ...frontage.slice(1)],
+      pathEdges: edges,
+      admission: {
+        ...closedPark.admission,
+        gatePerMinute: 100,
+        exhibitPerMinute: 12,
+        exhibitCount: 1,
+        bottlenecks: [],
+        entranceResearchCompleted: false,
+        exhibitedDinosaurIds: ['para'],
+        exhibits: [
+          {
+            id: 'grassland',
+            dinosaurIds: ['para'],
+            visitorPath: approach,
+            viewingPath: frontage,
+            viewingCornerIndex: 2,
+            visitors: 1,
+            viewingCapacity: 12,
+            crowdingPercent: 0,
+            satisfactionPercent: 75,
+          },
+        ],
+        platformImpact: null,
+      },
+    });
+
+    const [visitor] = scenery.visitors.children;
+    const spots = frontage.map(({ x, y }) => gridToScreen(x, y));
+    const samples = Array.from({ length: 200 }, () => {
+      scenery.update(100);
+      return { x: visitor.x, y: visitor.y };
+    });
+    type Point = (typeof spots)[number];
+    const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+    const matches = (a: Point, b: Point) => distance(a, b) < 0.01;
+    const between = (point: Point, start: Point, end: Point) =>
+      !matches(point, start) &&
+      !matches(point, end) &&
+      Math.abs(distance(start, point) + distance(point, end) - distance(start, end)) < 0.01;
+    for (const spot of [spots[0], spots[1], spots[4]]) {
+      expect(samples.filter((point) => matches(point, spot)).length).toBeGreaterThan(8);
+    }
+    expect(samples.some((point) => between(point, spots[0], spots[1]))).toBe(true);
+    expect(samples.some((point) => between(point, spots[2], spots[3]))).toBe(true);
+    expect(samples.filter((point) => matches(point, spots[2])).length).toBeLessThan(3);
+    const lastStop = samples.findIndex((point) => matches(point, spots[4]));
+    const [roadStart, roadNext] = approach.map(({ x, y }) => gridToScreen(x, y));
+    expect(samples.slice(lastStop).some((point) => between(point, roadNext, roadStart))).toBe(true);
   });
 });

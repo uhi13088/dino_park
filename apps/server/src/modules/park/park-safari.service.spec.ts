@@ -1,6 +1,8 @@
+import { BadRequestException } from '@nestjs/common';
 import { SECURITY_CENTER_TYPE_ID } from '@dino-park/game-data';
 import type { Prisma } from '@prisma/client';
 import {
+  PARK_SAFARI,
   emptySafariLayout,
   getSafariDinosaurPositions,
   getSafariExpansionGold,
@@ -8,6 +10,7 @@ import {
   getSafariTour,
   inspectSafariLayout,
   isSafariRouteUsable,
+  type SafariBarrierSegment,
   type SafariLayout,
   type SafariTile,
 } from '@dino-park/shared';
@@ -16,6 +19,7 @@ import type { ResourcesService } from '../resources/resources.service';
 import { AT, building, dinosaur, world } from './park-admission.fixtures';
 import { parkExhibitRiskPoints } from './park-admission.logic';
 import { ParkOperationsService } from './park-operations.service';
+import { safariConstructionReservedTiles, safariReservedTiles } from './park-safari-state';
 import { ParkSafariService } from './park-safari.service';
 
 const bounds = { width: 20, height: 20 };
@@ -45,6 +49,25 @@ function twoEnclosures(): SafariLayout {
 function legacyEnclosures(): SafariLayout {
   const layout = twoEnclosures();
   layout.zones.carnivore.tiles = rectangle(11, 2, 4, 3);
+  return layout;
+}
+
+function secondaryBarrierFixture() {
+  const layout = emptySafariLayout();
+  layout.zones.carnivore.tiles = rectangle(8, 4, 8, 6);
+  layout.zones.carnivore.dinosaurIds = ['trex'];
+  // One tile of buffer around the primary enclosure.
+  const barrier: SafariBarrierSegment[] = [];
+  for (let x = 7; x < 17; x++) {
+    const top = { from: { x, y: 2 }, to: { x, y: 3 } };
+    barrier.push(x === 9 ? { ...top, kind: 'gate', open: false } : { ...top, kind: 'fence' });
+    barrier.push({ from: { x, y: 10 }, to: { x, y: 11 }, kind: 'fence' });
+  }
+  for (let y = 3; y < 11; y++) {
+    barrier.push({ from: { x: 6, y }, to: { x: 7, y }, kind: 'fence' });
+    barrier.push({ from: { x: 16, y }, to: { x: 17, y }, kind: 'fence' });
+  }
+  layout.secondaryBarrier = barrier;
   return layout;
 }
 
@@ -97,6 +120,21 @@ function setup() {
 }
 
 describe('safari layout and sightseeing', () => {
+  it('accepts an enclosure in the early parcel without treating the full viewport as owned land', () => {
+    const land = {
+      width: 24,
+      height: 20,
+      baseWidth: 20,
+      baseHeight: 20,
+      earlyParcel: { x: 20, y: 7, width: 4, height: 4 },
+    };
+    const layout = emptySafariLayout();
+    layout.zones.herbivore.tiles = rectangle(20, 7, 3, 3);
+    expect(inspectSafariLayout(layout, land, []).issue).toBeNull();
+    layout.zones.herbivore.tiles = rectangle(20, 6, 3, 3);
+    expect(inspectSafariLayout(layout, land, []).issue).toContain('보유 부지');
+  });
+
   it('keeps the same jeep route while a moved watering spot makes the animal visible', () => {
     const layout = twoEnclosures();
     const { path, issue } = inspectSafariLayout(layout, bounds, []);
@@ -171,6 +209,160 @@ describe('safari layout and sightseeing', () => {
 });
 
 describe('saved park safari', () => {
+  it('reserves both shoulder tiles of a diagonal jeep path to keep the route usable', () => {
+    const layout = twoEnclosures();
+    const path = [
+      { x: 6, y: 3 },
+      { x: 7, y: 4 },
+    ];
+    const shoulders = [
+      { x: 7, y: 3 },
+      { x: 6, y: 4 },
+    ];
+    const state = { layout, path };
+    expect(safariReservedTiles(state)).toEqual(expect.arrayContaining(shoulders));
+    expect(safariConstructionReservedTiles(state)).toEqual(expect.arrayContaining(shoulders));
+  });
+
+  it('saves convex corners, preserves an older client’s omitted cuts and rejects occupied cuts', async () => {
+    const { service, spendGold } = setup();
+    const layout = twoEnclosures();
+    layout.zones.herbivore.tiles = rectangle(1, 2, 4, 3);
+    layout.zones.carnivore.tiles = rectangle(11, 1, 8, 7);
+    const cut = { tile: { x: 18, y: 1 }, corner: 'ne' } as const;
+    layout.zones.carnivore.cornerCuts = [cut];
+    const initial = await service.save('user', 0, layout);
+    expect(initial.layout.zones.carnivore.cornerCuts).toEqual([cut]);
+    const legacy = { ...layout.zones.carnivore };
+    delete legacy.cornerCuts;
+    layout.zones.carnivore = legacy;
+    const reloaded = await service.save('user', 1, layout);
+    expect(reloaded.layout.zones.carnivore.cornerCuts).toEqual([cut]);
+    expect(spendGold).toHaveBeenCalledTimes(1);
+
+    layout.zones.carnivore.water = [cut.tile];
+    await expect(service.save('user', 2, layout)).rejects.toThrow(BadRequestException);
+    expect((await service.get('user')).revision).toBe(2);
+
+    layout.zones.carnivore.cornerCuts = [];
+    const restored = await service.save('user', 2, layout);
+    expect(restored.layout.zones.carnivore.cornerCuts).toEqual([]);
+    expect(spendGold).toHaveBeenCalledTimes(1);
+  });
+
+  it('round-trips both across-cell barrier axes and keeps their centers reserved', async () => {
+    const { service, park, spendGold } = setup();
+    park.buildings = park.buildings.filter(({ id }) => id === 'security');
+    park.dinosaurs.forEach((occupant) => {
+      occupant.isInPark = false;
+    });
+    const layout = secondaryBarrierFixture();
+    const horizontal = { x: 9, y: 2 };
+    const vertical = { x: 10, y: 2 };
+    layout.secondaryBarrier = [
+      { from: horizontal, to: horizontal, axis: 'horizontal', kind: 'fence' },
+      { from: vertical, to: vertical, axis: 'vertical', kind: 'gate', open: false },
+    ];
+
+    const wrongAxis = {
+      ...layout,
+      secondaryBarrier: [{ from: horizontal, to: horizontal, axis: 'diagonal', kind: 'fence' }],
+    };
+    expect(() => service.save('user', 0, wrongAxis)).toThrow('2차 차단선');
+    const crossTileAxis = {
+      ...layout,
+      secondaryBarrier: [{ from: horizontal, to: vertical, axis: 'horizontal', kind: 'fence' }],
+    };
+    expect(() => service.save('user', 0, crossTileAxis)).toThrow('2차 차단선');
+    expect(spendGold).not.toHaveBeenCalled();
+
+    const saved = await service.save('user', 0, layout);
+    expect(saved.layout.secondaryBarrier).toEqual(expect.arrayContaining(layout.secondaryBarrier));
+    expect(safariReservedTiles(park.safariLayout)).toEqual(
+      expect.arrayContaining([horizontal, vertical]),
+    );
+    expect((await service.get('user')).layout.secondaryBarrier).toEqual(
+      saved.layout.secondaryBarrier,
+    );
+    expect(await service.save('user', 0, layout)).toEqual(saved);
+    expect(spendGold).toHaveBeenCalledTimes(1);
+  });
+
+  it('persists a paid secondary barrier once and reevaluates a freely opened gate', async () => {
+    const { service, park, spendGold } = setup();
+    park.buildings = park.buildings.filter(({ id }) => id === 'security');
+    park.dinosaurs.forEach((occupant) => {
+      occupant.isInPark = false;
+    });
+    const layout = secondaryBarrierFixture();
+    const closed = await service.save('user', 0, layout);
+    expect(closed.layout.secondaryBarrier).toHaveLength(36);
+    const price =
+      48 * PARK_SAFARI.tileGold +
+      35 * PARK_SAFARI.secondaryFenceGold +
+      PARK_SAFARI.secondaryGateGold;
+    expect(closed.gold).toBe(10000 - price);
+    expect(closed.containment?.status).toBe('contained');
+    expect(closed.solidTiles).toContainEqual({ x: 6, y: 12 });
+    expect(closed.protectedTiles).toEqual([]);
+    expect(await service.get('user')).toEqual(closed);
+
+    const reordered = {
+      ...layout,
+      secondaryBarrier: layout.secondaryBarrier
+        ?.map((edge) => ({ ...edge, from: edge.to, to: edge.from }))
+        .reverse(),
+    };
+    expect(await service.save('user', 0, reordered)).toEqual(closed);
+    expect(spendGold).toHaveBeenCalledTimes(1);
+    const opened = {
+      ...layout,
+      secondaryBarrier: layout.secondaryBarrier?.map((edge) =>
+        edge.kind === 'gate' ? { ...edge, open: true } : edge,
+      ),
+    };
+    const saved = await service.save('user', 1, opened);
+    expect(saved.containment?.status).toBe('exposed');
+    expect(saved.gold).toBe(closed.gold);
+    expect(spendGold).toHaveBeenCalledTimes(1);
+
+    const operations = new ParkOperationsService({} as PrismaService);
+    expect(operations.positionFree(park, null, 9, 2)).toBe(false);
+    expect(operations.positionFree(park, null, 1, 1)).toBe(true);
+    const olderRequest = { ...layout };
+    delete olderRequest.secondaryBarrier;
+    expect((await service.save('user', 2, olderRequest)).layout.secondaryBarrier).toEqual(
+      saved.layout.secondaryBarrier,
+    );
+    const cleared = await service.save('user', 3, { ...layout, secondaryBarrier: [] });
+    expect(cleared.layout.secondaryBarrier).toEqual([]);
+    expect(cleared.gold).toBe(closed.gold);
+    expect(cleared.containment?.status).toBe('none');
+    expect(operations.positionFree(park, null, 9, 2)).toBe(true);
+  });
+
+  it('rejects a malformed or unaffordable secondary barrier without replacing the saved layout', async () => {
+    const { service, park, tx, spendGold } = setup();
+    park.buildings = park.buildings.filter(({ id }) => id === 'security');
+    park.dinosaurs.forEach((occupant) => {
+      occupant.isInPark = false;
+    });
+    const layout = secondaryBarrierFixture();
+    const malformed = {
+      ...layout,
+      secondaryBarrier: [{ from: { x: 9, y: 2 }, to: { x: 9, y: 3 }, kind: 'gate' }],
+    };
+    expect(() => service.save('user', 0, malformed)).toThrow('2차 차단선');
+    park.buildings.push(building('obstruction', 'habitat-grassland', 8, 1));
+    await expect(service.save('user', 0, layout)).rejects.toThrow('2차 차단선은 우리와');
+    park.buildings.pop();
+    expect(spendGold).not.toHaveBeenCalled();
+    spendGold.mockRejectedValueOnce(new BadRequestException('골드가 부족합니다.'));
+    await expect(service.save('user', 0, layout)).rejects.toThrow('골드가 부족합니다.');
+    expect(tx.park.update).not.toHaveBeenCalled();
+    expect(park.safariLayout).toBeNull();
+  });
+
   it('charges once, transfers animals, protects the cells and retains purchased area', async () => {
     const { service, park, spendGold } = setup();
     const layout = twoEnclosures();

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#144134" />
+    <title>다이노파크 플레이북</title>
+    <link rel="icon" href="art/book.webp" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="book.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <button id="shade" aria-label="메뉴 닫기" hidden></button>
+    <aside id="side"></aside>
+    <div class="workspace">
+      <header id="top"></header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+    <dialog id="finder" aria-label="통합 검색">
+      <div class="searchbar">
+        <span id="lens"></span
+        ><input
+          id="query"
+          type="search"
+          placeholder="공룡, 건물, 기획 내용, 작업 기록 검색"
+          aria-label="통합 검색어"
+          autocomplete="off"
+        /><button data-do="close">닫기</button>
+      </div>
+      <div id="results"></div>
+    </dialog>
+    <div id="notice" role="status"></div>
+  </body>
+</html>

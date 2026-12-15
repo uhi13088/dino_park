@@ -193,3 +193,79 @@ def synthesis_dna(base, result_id, quantification_rank=0, legendary_rank=0, *, f
 def failure_refund(actual_spend, percent, *, stabilized=False):
     assert actual_spend >= 0 and 0 <= percent <= 100
     return actual_spend if stabilized else int(F(actual_spend) * F(percent) / 100)
+
+# Player-facing rules shared by the in-game next-rank view and the handbook.
+LIVE_EFFECTS = {
+    "care-giant":[
+        "초대형 초식공룡을 전시할 수 있다. 넓힌 초원 안에 가로와 세로가 네 칸씩 이어지는 빈자리가 필요하다.",
+        "초대형 육식공룡도 전시할 수 있다. 종에 맞는 서식지와 넉넉한 공간을 준비한다.",
+        "초대형 익룡과 해양 생물, 하이브리드도 전시할 수 있다. 필요한 환경 연구와 서식지 크기는 종마다 다르다.",
+    ],
+    **{key:[permission,"이 환경에 전시한 공룡의 유지비를 추가로 5% 절약한다.","이 환경에 전시한 공룡의 유지비를 추가로 10% 절약한다."] for key,permission in {
+        "care-desert":"사막 서식지를 지어 오우라노사우루스와 코엘로피시스를 전시할 수 있다.",
+        "care-glacier":"빙하 서식지를 지어 에드몬토사우루스, 파키케팔로사우루스, 유타랩터를 전시할 수 있다.",
+        "care-volcanic":"화산 서식지를 지어 케라토사우루스, 마준가사우루스, 카르노타우루스, 아크로칸토사우루스를 전시할 수 있다.",
+        "care-aerial":"익룡 돔을 지을 수 있다. 초대형 익룡을 전시하려면 거대종 사육 Lv.3도 필요하다.",
+        "care-marine":"해양관을 지을 수 있다. 초대형 해양 생물을 전시하려면 거대종 사육 Lv.3도 필요하다.",
+    }.items()},
+
+    "ops-engineering":"DNA 연구소·금고·창고의 강화 상한 Lv.{v}",
+    "ops-entry":"정문 처리량 {v}% 증가",
+    "ops-construction":"건물 공사 시간 {v}% 단축",
+    "ops-maintenance":"시설 유지비 {v}% 절약",
+    "ops-materials":"건설 자재 {v}% 절약",
+    "ops-marketing":"관람 수요 {v}% 증가",
+    "ops-processing":"목재·석재·금속 생산 시간 {v}% 단축",
+    "ops-batch":"목재·석재·금속 기본 최대 {v}회분",
+    "ops-building-budget":"건물 건설·강화 골드 {v}% 절약",
+    "care-adaptation":"호환 서식지의 허기 증가와 행복도 감소 속도 {v}% 완화",
+    "care-upkeep":"공룡 유지비 {v}% 절약",
+    "care-incubation":"일반 원종 알 부화 시간 {v}% 단축",
+    "care-hatch-capacity":"부화장 완공 시 동시 부화 칸 +{v}",
+    "care-isolation":"위험종 유지비 {v}% 절약",
+    "gene-study-budget":"기술 연구비 {v}% 절약",
+    "gene-study-protocol":"기술 연구 시간 {v}% 단축",
+    "gene-analysis":["변이 분화구의 기초 변이세포 채집 개방","영웅 실험 합성과 파라 룩스 재현 개방","전설 실험 합성 개방"],
+    "ops-land": ["섬 부지 매입비 "+str(4*i)+"% 절약" for i in range(1,6)],
+    "ops-comfort": "관람길 편의시설이 동시에 받는 손님 {v}% 증가",
+    "ops-exhibitions": ["초식 친구들 전시를 열면 관람 수요 3% 증가", "거인의 발자국 전시를 열면 관람 수요 6% 증가", "두 테마 중 운영 중인 전시의 관람 수요 10% 증가"],
+    "ops-offline": "비접속 입장 비율 {v}%p 증가",
+    "ops-procurement":"일반 자재 구입 단가 {v}% 할인",
+    "ops-flow":"평균 관람 시간 {v}초",
+    "ops-view-facilities":"관람대 최대 {v}곳 건설",
+    "ops-storage":"창고가 있으면 자재별 보관량 {v}% 증가",
+    "ops-finance":"금고가 있으면 골드 한도 {v}% 증가",
+    "care-nutrition":"급식 시 행복도 추가 회복 +{v}",
+    "care-interaction":"교감 시 행복도 추가 회복 +{v}",
+    "care-group-feeding":"전시 중인 공룡을 골라 최대 {v}마리까지 사료 재고로 급식",
+    "care-group-interaction":"전시 공룡 최대 {v}마리와 한 번에 교감",
+    "care-transfer":"전시 공룡 최대 {v}마리를 함께 이동. 한 마리라도 배치할 수 없으면 모두 원래 자리에 남는다.",
+    "care-feeding-plans":"이 기기에 급식 조를 {v}개까지 저장. 불러온 조를 확인하고 직접 급식한다.",
+    "care-nursery":["일반 알에서 부화한 공룡의 돌봄 시간 "+t+" 유예" for t in ("30분","1시간","2시간")],
+    "exp-risk-reading":["파견 전 필요한 대응력과 배정 가능한 인원 확인","준비비와 연료를 쓴 뒤 잔량까지 확인","보고서 반복 제한과 성장 성과 한도까지 확인"],
+    "exp-clue-comparison":"열린 조사 중 기본 시간이 짧은 {v}건을 비교하고 해당 장소로 바로 이동",
+    "exp-objective-choice":["단서 비교에서 원종 알 조사만 골라 보기","연구 재료 조사도 골라 보기","기본 1시간 이내 조사도 골라 보기"],
+    "exp-collection":"첫 전시 후 기초 DNA 두 곳을 재조사하면 하급 DNA {v}개 추가",
+    "gene-combination-foundation":["영웅 실험 합성 시간 1% 단축과 안키로덕터 재현","영웅 실험 합성 시간 2% 단축과 카르노랩터 재현","영웅 실험 합성 시간 3% 단축"],
+    "gene-combination-special":"미등록 계통의 실험 합성비 {v}% 추가 할인",
+    "gene-combination-legendary":"전설 실험 합성에 쓰는 DNA {v}% 추가 절약. 기본 성공률은 10%다.",
+    "gene-dna-quantification":"반복·실험 합성의 DNA {v}% 절약. 필요한 수량은 올림한다.",
+    "gene-preservation":"실패 시 소모한 재료의 {v}% 반환. 품질별 소수점은 버리고 안정제는 돌려받지 못한다.",
+    "gene-synthesis-budget":"반복·실험 합성 골드 {v}% 절약",
+    "gene-culture":"반복·실험 합성 시간 {v}% 단축",
+}
+def player_effect(node_id, row):
+    template=LIVE_EFFECTS.get(node_id)
+    if isinstance(template,list):
+        return template[row["level"]-1]
+    if template:
+        return template.format(v=int(row["value"]))
+    if node_id in BASE:
+        return row["effect"]+" "+str(row["value"])
+    text=row["effect"].replace(";", " ·").replace(":", " · ")
+    if node_id == "exp-evidence-validation":
+        text=re.sub(r"서로 연결된 판단\d+구간, ", "", text)
+    text=text.replace("  "," ").replace("/성공.", " 회수.")
+    for key,name in [("mutation_cell","변이세포"),("stabilizer","안정제"),("culture","배양액"),("catalyst","합성촉매"),("dna","DNA")]:
+        text=text.replace(key,name)
+    return text

@@ -76,55 +76,8 @@ export default function SeasonPage() {
   }, [seasonData, setCurrentSeason]);
 
   useEffect(() => {
-    if (passData && seasonData?.season) {
-      const pass = passData as {
-        level: number;
-        exp: number;
-        isPremium: boolean;
-        claimedRewards: number[];
-      };
-      const season = seasonData.season as { maxLevel: number; nameKo?: string; name: string };
-
-      // 기본 보상 데이터 생성
-      const rewards = Array.from({ length: season.maxLevel }, (_, i) => ({
-        level: i + 1,
-        freeReward: {
-          type: i % 3 === 0 ? 'diamond' : i % 3 === 1 ? 'gold' : 'dna',
-          quantity: (i + 1) * (i % 3 === 0 ? 10 : i % 3 === 1 ? 1000 : 50),
-        },
-        premiumReward: {
-          type:
-            (i + 1) % 10 === 0
-              ? 'dinosaur'
-              : (i + 1) % 5 === 0
-                ? 'skin'
-                : i % 3 === 0
-                  ? 'diamond'
-                  : 'gold',
-          quantity: (i + 1) * (i % 3 === 0 ? 20 : 2000),
-          id: (i + 1) % 10 === 0 ? 'velociraptor-misty' : undefined,
-        },
-        canClaimFree: i < pass.level && !pass.claimedRewards.includes(i + 1),
-        canClaimPremium:
-          pass.isPremium && i < pass.level && !pass.claimedRewards.includes(-(i + 1)),
-        isFreeClaimed: pass.claimedRewards.includes(i + 1),
-        isPremiumClaimed: pass.claimedRewards.includes(-(i + 1)),
-      }));
-
-      setSeasonPass({
-        id: `pass-${season.maxLevel}`,
-        level: pass.level,
-        exp: pass.exp,
-        isPremium: pass.isPremium,
-        seasonName: season.nameKo || season.name,
-        maxLevel: season.maxLevel,
-        nextLevelExp: pass.level * 100 + 500,
-        expProgress: pass.exp / (pass.level * 100 + 500),
-        daysRemaining: seasonData?.daysRemaining || 0,
-        rewards,
-      });
-    }
-  }, [passData, seasonData, setSeasonPass]);
+    if (passData) setSeasonPass(passData);
+  }, [passData, setSeasonPass]);
 
   useEffect(() => {
     if (chaptersData?.chapters) {

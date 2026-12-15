@@ -47,8 +47,10 @@ describe('Economy Flow E2E', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockOperations.settleInTransaction.mockResolvedValue({
-      elapsedHours: 0,
+      offlineHours: 0,
       gross: 0,
+      rideGold: 0,
+      resortGold: 0,
       maintenance: 0,
     });
   });
@@ -56,8 +58,10 @@ describe('Economy Flow E2E', () => {
   describe('1. 입장료 정산 연결', () => {
     it('방문객 입장료의 공통 정산 결과만 반환한다', async () => {
       mockOperations.settleInTransaction.mockResolvedValue({
-        elapsedHours: 4,
+        offlineHours: 4,
         gross: 12000,
+        rideGold: 0,
+        resortGold: 0,
         maintenance: 400,
       });
       const result = await economyService.collectOfflineRevenue(userId);

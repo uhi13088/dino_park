@@ -66,8 +66,10 @@ describe('EconomyService', () => {
 
     jest.clearAllMocks();
     mockOperations.settleInTransaction.mockResolvedValue({
-      elapsedHours: 0,
+      offlineHours: 0,
       gross: 0,
+      rideGold: 0,
+      resortGold: 0,
       maintenance: 0,
     });
   });
@@ -102,17 +104,36 @@ describe('EconomyService', () => {
   describe('collectOfflineRevenue', () => {
     it('delegates to the same paid-admission settlement without using lastLoginAt', async () => {
       mockOperations.settleInTransaction.mockResolvedValue({
-        elapsedHours: 4,
+        offlineHours: 19,
         gross: 1200,
+        rideGold: 0,
+        resortGold: 0,
         maintenance: 40,
       });
       const result = await service.collectOfflineRevenue('user-1');
       expect(result.collected).toBe(true);
-      expect(result.offlineHours).toBe(4);
+      expect(result.offlineHours).toBe(19);
       expect(result.totalRevenue).toBe(1160);
       expect(mockOperations.settleInTransaction).toHaveBeenCalledWith(expect.anything(), 'user-1');
       expect(mockPrismaService.user.findUnique).not.toHaveBeenCalled();
       expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+    });
+    it('reports a ride checkout without counting it as admission revenue', async () => {
+      mockOperations.settleInTransaction.mockResolvedValue({
+        offlineHours: 1,
+        gross: 0,
+        rideGold: 60,
+        resortGold: 0,
+        maintenance: 4,
+      });
+      await expect(service.collectOfflineRevenue('user-1')).resolves.toMatchObject({
+        collected: true,
+        totalRevenue: 56,
+        grossAdmissionGold: 0,
+        grossRideGold: 60,
+        grossResortGold: 0,
+        maintenanceGold: 4,
+      });
     });
     it('propagates a missing park', async () => {
       mockOperations.settleInTransaction.mockRejectedValueOnce(
@@ -215,44 +236,6 @@ describe('EconomyService', () => {
       await expect(service.spendDiamond('user-1', 100, 'Energy refill')).rejects.toThrow(
         BadRequestException,
       );
-    });
-  });
-
-  describe('addDna', () => {
-    it('should add DNA and record transaction', async () => {
-      mockPrismaService.currency.update.mockResolvedValue({
-        ...mockCurrency,
-        dna: mockCurrency.dna + 50,
-      });
-      mockPrismaService.transaction.create.mockResolvedValue({});
-
-      const result = await service.addDna('user-1', 50, 'Exploration reward');
-
-      expect(result.dna).toBe(150);
-    });
-  });
-
-  describe('spendDna', () => {
-    it('should spend DNA when sufficient balance', async () => {
-      mockPrismaService.currency.findUnique.mockResolvedValue(mockCurrency);
-      mockPrismaService.currency.update.mockResolvedValue({
-        ...mockCurrency,
-        dna: mockCurrency.dna - 50,
-      });
-      mockPrismaService.transaction.create.mockResolvedValue({});
-
-      const result = await service.spendDna('user-1', 50, 'Hatching');
-
-      expect(result.dna).toBe(50);
-    });
-
-    it('should throw BadRequestException when insufficient DNA', async () => {
-      mockPrismaService.currency.findUnique.mockResolvedValue({
-        ...mockCurrency,
-        dna: 20,
-      });
-
-      await expect(service.spendDna('user-1', 50, 'Hatching')).rejects.toThrow(BadRequestException);
     });
   });
 

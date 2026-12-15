@@ -1,0 +1,53 @@
+.park-routine {
+  min-width: 0;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  background: #f8e7bf;
+  border: 1px solid #d6b477;
+  border-radius: 12px;
+  color: #503720;
+  font-size: 14px;
+}
+.park-routine div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.park-routine details[open] {
+  width: 100%;
+}
+.park-routine summary {
+  cursor: pointer;
+  font-weight: 800;
+  padding: 8px 0;
+}
+.park-routine button {
+  border: 1px solid #b77d38;
+  background: linear-gradient(#ffdf8f, #f0b653);
+  box-shadow: 0 2px #9a662b;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: bold;
+  color: inherit;
+  min-height: 36px;
+  cursor: pointer;
+}
+.park-routine button:disabled {
+  opacity: 0.55;
+}
+.park-routine div + div {
+  margin-top: 6px;
+}
+.park-routine [role='status'] span {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 800;
+  gap: 4px;
+}
+.park-routine [role='status'] span > * {
+  width: 25px;
+  height: 25px;
+}

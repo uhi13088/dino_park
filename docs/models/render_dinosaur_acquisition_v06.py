@@ -141,10 +141,11 @@ def render():
     for goal in model.repeat_egg_targets().values():
         if not goal.get('supplemental_natural'):
             continue
+        area = model.followup.scout_locations(goal['id'], AREA[goal['area']])
         extra.append([species[goal['species']]['nameKo'], RARITY[goal['rarity']], goal['id'],
-                      AREA[goal['area']], model.research_label(goal['research']),
+                      area, model.research_label(goal['research']),
                       number(goal['gold']), duration(goal['hatch_seconds'])])
-    lines += [mdtable(['종', '등급', '목표 ID', '기존 목표 분류', '필요 연구', '준비 골드', '일반 부화'], extra), '',
+    lines += [mdtable(['종', '등급', '목표 ID', '파견 지역', '필요 연구', '준비 골드', '일반 부화'], extra), '',
               '## 최초5종과 반복의 차이', '',
               '첫 파라는 무료 개체1마리이며 부화 미션이 아닙니다. 첫 이구아노돈·트리케라·스테고는 기존 초반 목표의 비용·부화를 사용합니다. '
               '첫 벨로시랩터는2장 안전 목표 완료 뒤 선택하는 고급밴드 유료 목표이며 첫 영웅의 필수조건이 아닙니다. '

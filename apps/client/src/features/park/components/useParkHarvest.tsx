@@ -10,6 +10,7 @@ const materialNames: Record<SupplyMaterial, string> = {
   stone: '석재',
   metal: '금속',
   fuel: '연료',
+  feed: '사료',
 };
 
 const feedbackMilliseconds = 1100;
@@ -49,12 +50,13 @@ export function useParkHarvest() {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      await mutation.mutateAsync(job.id);
-      if (!active.current) return;
+      const harvested = await mutation.mutateAsync(job.id);
+      const quantity = harvested?.harvestedQuantity ?? job.quantity;
+      if (!active.current || quantity <= 0) return;
       const gain: Gain = {
         id: ++nextId.current,
         material,
-        quantity: job.quantity,
+        quantity,
         x: anchor.left + anchor.width / 2,
         y: anchor.top,
       };
@@ -81,7 +83,11 @@ export function useParkHarvest() {
             aria-label={`${materialNames[material]} ${amounts.format(quantity)}개 획득`}
             style={{ left: x, top: y }}
           >
-            {material === 'fuel' ? <ParkIcon name="fuel" /> : <ParkHudArt name={material} />}
+            {material === 'fuel' || material === 'feed' ? (
+              <ParkIcon name={material} />
+            ) : (
+              <ParkHudArt name={material} />
+            )}
             <span aria-hidden="true">+{amounts.format(quantity)}</span>
           </div>
         )),

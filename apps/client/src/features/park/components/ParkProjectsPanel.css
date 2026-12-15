@@ -1,0 +1,118 @@
+.park-world .rebuild {
+  color: #46301e;
+  background: #fff5de;
+  border: 2px solid #725132;
+  max-width: 560px;
+  box-shadow: 0 8px 30px #2b170d66;
+}
+.rebuild header,
+.rebuild nav,
+.rebuild h3,
+.rebuild__step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rebuild header {
+  padding: 8px 12px;
+  background: linear-gradient(#61442c, #402c1b);
+  color: #fff4cd;
+}
+.rebuild h2 {
+  font-size: 18px;
+  font-weight: 900;
+  flex: 1;
+}
+.rebuild small {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.rebuild h2 small {
+  color: #ffda86;
+}
+.rebuild h3 {
+  font-size: 16px;
+  font-weight: 800;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rebuild button,
+.rebuild__go {
+  background: #fae7bf;
+  color: #4b321d;
+  display: inline-block;
+  border: 1px solid #cea76b;
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 800;
+  box-shadow: 0 2px 0 #926439;
+  min-height: 36px;
+  cursor: pointer;
+}
+.rebuild button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rebuild__content {
+  padding: 10px 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.rebuild nav button {
+  flex: 1;
+}
+.rebuild nav [aria-pressed='true'],
+.rebuild button.rebuild__go,
+.rebuild a.rebuild__go {
+  background: linear-gradient(#ffe199, #f4b84f);
+  border-color: #b57427;
+  color: #3d2710;
+  flex-shrink: 0;
+}
+.rebuild__main,
+.rebuild__week {
+  padding: 10px 3px;
+}
+.rebuild__step {
+  justify-content: space-between;
+  margin: 5px 0;
+  flex-wrap: wrap;
+}
+.rebuild__step span {
+  flex: 1 1 160px;
+}
+.rebuild__week {
+  background: #fae8c5;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+}
+.rebuild summary {
+  font-weight: 800;
+  cursor: pointer;
+  padding: 8px 0;
+}
+.rebuild article,
+.rebuild__content > details {
+  border-top: 1px solid #dbc49d;
+  padding: 5px 0;
+}
+.rebuild article button,
+.rebuild fieldset button,
+.rebuild__tour button {
+  margin: 5px 6px 4px 0;
+}
+.rebuild__tour {
+  background: #e1eac5;
+  padding: 9px;
+  border-radius: 9px;
+  margin: 6px 0;
+}
+.rebuild [role='alert'] {
+  color: #9e341c;
+}

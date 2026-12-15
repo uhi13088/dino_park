@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, tokenManager } from '../client';
 import { useAuthStore } from '@/stores/useAuthStore';
+import type { SeasonPass } from '@/features/season/stores/useSeasonStore';
 import { cancelResourceReads, resourcesQueryKey } from './resources';
 
 // ========================================
@@ -24,6 +25,8 @@ import type {
   ParkSummaryResponse,
   ParkRevenueResponse,
   ParkOperationsResponse,
+  SafariTile,
+  EditParkFenceRequest,
   MoveParkEntranceRequest,
   BuyShuttleBusRequest,
   SetShuttleRouteRequest,
@@ -35,6 +38,7 @@ import type {
   CreateDinosaurRequest,
   UpdateDinosaurRequest,
   PlaceDinosaurRequest,
+  ExhibitPlacementEstimate,
   FeedDinosaurResponse,
   InteractDinosaurResponse,
   // Building
@@ -60,8 +64,11 @@ import type {
   AvailableGreatFiguresResponse,
   RecruitGreatFigureRequest,
   RecruitGreatFigureResponse,
+  GreatFigureAllocationRequest,
   GreatFigurePointsResponse,
+  ThemedExhibitionResponse,
   // Story
+  PersonalStoriesResponse,
   StoryChapter,
   StoryScene,
   StoryReward,
@@ -86,6 +93,9 @@ export const queryKeys = {
   parkSummary: () => [...queryKeys.park, 'summary'] as const,
   parkRevenue: () => [...queryKeys.park, 'revenue'] as const,
   parkOperations: () => [...queryKeys.park, 'operations'] as const,
+  parkGuide: () => [...queryKeys.park, 'growth', 'guide'] as const,
+  parkRecovery: () => [...queryKeys.park, 'recovery'] as const,
+  themedExhibition: () => [...queryKeys.park, 'themed-exhibition'] as const,
   exhibitPlacementPreviews: ['exhibit-placement-preview'] as const,
 
   // Dinosaurs
@@ -102,6 +112,8 @@ export const queryKeys = {
   // Great Figures
   greatFigures: ['greatFigures'] as const,
   greatFigureList: () => [...queryKeys.greatFigures, 'list'] as const,
+  greatFigureCatalogue: () => [...queryKeys.greatFigures, 'available'] as const,
+  greatFigurePoints: () => [...queryKeys.greatFigures, 'points'] as const,
 
   // Economy
   economy: ['economy'] as const,
@@ -116,6 +128,7 @@ export const queryKeys = {
   research: ['research'] as const,
   firstSynthesis: () => ['milestoneSynthesis'] as const,
   repeatSynthesis: () => [...queryKeys.firstSynthesis(), 'repeat'] as const,
+  repeatSynthesisRecipe: (recipeId: string) => [...queryKeys.repeatSynthesis(), recipeId] as const,
 
   // Hatching
   hatching: ['hatching'] as const,
@@ -123,6 +136,7 @@ export const queryKeys = {
 
   // Story
   stories: ['stories'] as const,
+  personalStories: () => [...queryKeys.stories, 'personal'] as const,
 
   // Shop
   shop: ['shop'] as const,
@@ -279,6 +293,9 @@ function syncParkOperations(queryClient: QueryClient, operations: ParkOperations
   ) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.buildings });
   }
+  if (previous?.harbor && previous.harbor.level !== operations.harbor?.level) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.exhibitPlacementPreviews });
+  }
   return operations;
 }
 
@@ -320,6 +337,52 @@ export function useSetParkOpen() {
       syncParkOperations(queryClient, operations);
       queryClient.setQueryData(queryKeys.parkOperations(), operations);
       void queryClient.invalidateQueries({ queryKey: queryKeys.currency() });
+    },
+  });
+}
+
+export function useUpgradeParkHarbor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    onMutate: () => cancelResourceReads(queryClient),
+    mutationFn: (targetLevel: 2 | 3) =>
+      api.post<ParkOperationsResponse>('/parks/me/harbor/upgrade', { targetLevel }),
+    onSuccess: (operations) => {
+      syncParkOperations(queryClient, operations);
+      queryClient.setQueryData(queryKeys.parkOperations(), operations);
+      void queryClient.invalidateQueries({ queryKey: resourcesQueryKey });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.currency() });
+    },
+  });
+}
+
+export function useEditParkFence() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    onMutate: () => queryClient.cancelQueries({ queryKey: queryKeys.parkOperations() }),
+    mutationFn: (request: EditParkFenceRequest) =>
+      api.patch<ParkOperationsResponse>('/parks/me/fences', request),
+    onSuccess: (operations) => {
+      syncParkOperations(queryClient, operations);
+      queryClient.setQueryData(queryKeys.parkOperations(), operations);
+      void queryClient.invalidateQueries({ queryKey: [...queryKeys.park, 'safari'] });
+    },
+  });
+}
+
+export function useEditParkRoads() {
+  const client = useQueryClient();
+  const operationsKey = queryKeys.parkOperations();
+  return useMutation({
+    onMutate: () => client.cancelQueries({ queryKey: operationsKey }),
+    mutationFn: (edits: { add: SafariTile[]; remove: SafariTile[] }) =>
+      api.patch<ParkOperationsResponse>('/parks/me/roads', edits),
+    onSuccess: async (operations) => {
+      await client.cancelQueries({ queryKey: operationsKey });
+      syncParkOperations(client, operations);
+      client.setQueryData(operationsKey, operations);
+      void client.invalidateQueries({ queryKey: [...queryKeys.park, 'safari'] });
+      void client.invalidateQueries({ queryKey: queryKeys.exhibitPlacementPreviews });
     },
   });
 }
@@ -431,6 +494,31 @@ function syncDinosaurPlacement(client: QueryClient, dinosaur: DinosaurResponse) 
   );
 }
 
+export function useDinosaurPlacementPreview(
+  dinosaurId: string | undefined,
+  tile: { x: number; y: number },
+  enabled: boolean,
+) {
+  const parkId = useAuthStore((state) => state.park?.id);
+  return useQuery({
+    queryKey: [...queryKeys.exhibitPlacementPreviews, parkId, dinosaurId, tile.x, tile.y],
+    queryFn: ({ signal }) => {
+      const query = new URLSearchParams({
+        positionX: String(tile.x),
+        positionY: String(tile.y),
+      });
+      return api.get<ExhibitPlacementEstimate>(
+        `/dinosaurs/${dinosaurId}/placement-preview?${query}`,
+        { signal },
+      );
+    },
+    enabled: enabled && !!parkId && !!dinosaurId,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function usePlaceDinosaur() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -441,6 +529,7 @@ export function usePlaceDinosaur() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dinosaurList() });
       queryClient.invalidateQueries({ queryKey: queryKeys.park });
       void queryClient.invalidateQueries({ queryKey: queryKeys.firstSynthesis() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.exhibitPlacementPreviews });
     },
   });
 }
@@ -504,6 +593,7 @@ export function useFeedDinosaur() {
 
   return useMutation({
     mutationFn: (id: string) => api.post<FeedDinosaurResponse>(`/dinosaurs/${id}/feed`),
+    onMutate: () => cancelResourceReads(queryClient),
     onSuccess: (dinosaur, id) => {
       queryClient.setQueryData<DinosaurListResponse>(queryKeys.dinosaurList(), (current) =>
         current
@@ -517,6 +607,8 @@ export function useFeedDinosaur() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dinosaurList() });
       queryClient.invalidateQueries({ queryKey: queryKeys.currency() });
       queryClient.invalidateQueries({ queryKey: queryKeys.parkOperations() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.parkRecovery() });
+      queryClient.invalidateQueries({ queryKey: resourcesQueryKey });
     },
   });
 }
@@ -581,6 +673,7 @@ export function useCreateBuilding() {
       queryClient.invalidateQueries({ queryKey: queryKeys.park });
       queryClient.invalidateQueries({ queryKey: queryKeys.currency() });
       queryClient.invalidateQueries({ queryKey: queryKeys.research });
+      queryClient.invalidateQueries({ queryKey: resourcesQueryKey });
     },
   });
 }
@@ -627,11 +720,12 @@ export function useUpgradeBuilding() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (upgrade: string | { id: string; targetLevel: number }) =>
+    mutationFn: (upgrade: string | { id: string; targetLevel: number; reserve?: boolean }) =>
       typeof upgrade === 'string'
         ? api.post<BuildingResponse>(`/buildings/${upgrade}/upgrade`)
         : api.post<BuildingResponse>(`/buildings/${upgrade.id}/upgrade`, {
             targetLevel: upgrade.targetLevel,
+            ...(upgrade.reserve && { reserve: true }),
           }),
     onMutate: () => cancelResourceReads(queryClient),
     onSuccess: async (building) => {
@@ -647,8 +741,23 @@ export function useUpgradeBuilding() {
   });
 }
 
+function useRefreshFigureSupport() {
+  const client = useQueryClient();
+  return () =>
+    Promise.all(
+      [
+        queryKeys.greatFigures,
+        queryKeys.currency(),
+        queryKeys.park,
+        queryKeys.buildings,
+        queryKeys.research,
+        queryKeys.explorations,
+      ].map((queryKey) => client.invalidateQueries({ queryKey })),
+    );
+}
+
 export function useAssignGreatFigure() {
-  const queryClient = useQueryClient();
+  const refresh = useRefreshFigureSupport();
 
   return useMutation({
     mutationFn: ({
@@ -656,22 +765,16 @@ export function useAssignGreatFigure() {
       greatFigureId,
     }: { buildingId: string } & AssignGreatFigureRequest) =>
       api.post<BuildingResponse>(`/buildings/${buildingId}/assign-figure`, { greatFigureId }),
-    onSuccess: (_, { buildingId }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.buildingDetail(buildingId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
-    },
+    onSuccess: refresh,
   });
 }
 
 export function useUnassignGreatFigure() {
-  const queryClient = useQueryClient();
+  const refresh = useRefreshFigureSupport();
 
   return useMutation({
     mutationFn: (buildingId: string) => api.post(`/buildings/${buildingId}/unassign-figure`),
-    onSuccess: (_, buildingId) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.buildingDetail(buildingId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
-    },
+    onSuccess: refresh,
   });
 }
 
@@ -834,6 +937,7 @@ export function useClaimHatchingEgg() {
 export function useGreatFigures() {
   return useQuery({
     queryKey: queryKeys.greatFigureList(),
+    staleTime: 0,
     queryFn: () => api.get<GreatFigureListResponse>('/great-figures'),
     enabled: tokenManager.isAuthenticated(),
   });
@@ -841,43 +945,81 @@ export function useGreatFigures() {
 
 export function useAvailableGreatFigures() {
   return useQuery({
-    queryKey: [...queryKeys.greatFigures, 'available'],
+    queryKey: queryKeys.greatFigureCatalogue(),
     queryFn: () => api.get<AvailableGreatFiguresResponse>('/great-figures/available'),
+    staleTime: 0,
     enabled: tokenManager.isAuthenticated(),
   });
 }
 
 export function useGreatFigurePoints() {
   return useQuery({
-    queryKey: [...queryKeys.greatFigures, 'points'],
+    queryKey: queryKeys.greatFigurePoints(),
     queryFn: () => api.get<GreatFigurePointsResponse>('/great-figures/points'),
+    staleTime: 0,
     enabled: tokenManager.isAuthenticated(),
   });
 }
 
-export function useRecruitGreatFigure() {
+export function useAllocateGreatFigurePoints() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: RecruitGreatFigureRequest) =>
-      api.post<RecruitGreatFigureResponse>('/great-figures/recruit', data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
-      queryClient.invalidateQueries({ queryKey: [...queryKeys.greatFigures, 'available'] });
-      queryClient.invalidateQueries({ queryKey: [...queryKeys.greatFigures, 'points'] });
+    mutationFn: (request: GreatFigureAllocationRequest) =>
+      api.post<GreatFigurePointsResponse>('/great-figures/points/allocate', request),
+    onSuccess: (wallet) => {
+      queryClient.setQueryData(queryKeys.greatFigurePoints(), wallet);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.greatFigureCatalogue() });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
     },
   });
 }
 
-export function useLevelUpGreatFigure() {
+export function useThemedExhibition() {
+  return useQuery({
+    queryKey: queryKeys.themedExhibition(),
+    queryFn: () => api.get<ThemedExhibitionResponse>('/parks/themed-exhibition'),
+    staleTime: 0,
+    enabled: tokenManager.isAuthenticated(),
+  });
+}
+
+export function useSetThemedExhibition() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (figureId: string) =>
-      api.post<GreatFigureResponse>(`/great-figures/${figureId}/level-up`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
+    mutationFn: (enabled: boolean | 'giant-footprints') =>
+      api.put<ThemedExhibitionResponse>(
+        '/parks/themed-exhibition',
+        typeof enabled === 'boolean' ? { enabled } : { enabled: true, program: enabled },
+      ),
+    onSuccess: (state) => {
+      queryClient.setQueryData(queryKeys.themedExhibition(), state);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parkOperations() });
     },
+  });
+}
+
+export function useRecruitGreatFigure() {
+  const refresh = useRefreshFigureSupport();
+
+  return useMutation({
+    mutationFn: ({ figureId }: RecruitGreatFigureRequest) =>
+      api.post<RecruitGreatFigureResponse>(`/great-figures/${figureId}/recruit`),
+    onSuccess: refresh,
+  });
+}
+
+export function useLevelUpGreatFigure() {
+  const refresh = useRefreshFigureSupport();
+
+  return useMutation({
+    mutationFn: ({ figureId, level }: { figureId: string; level: number }) =>
+      api.post<GreatFigureResponse>(`/great-figures/${figureId}/levelup`, { expectedLevel: level }),
+    onSettled: refresh,
   });
 }
 
@@ -940,6 +1082,40 @@ export function useStoryChapters() {
   });
 }
 
+export function usePersonalStories() {
+  return useQuery({
+    queryKey: queryKeys.personalStories(),
+    queryFn: () => api.get<PersonalStoriesResponse>('/stories/personal'),
+    enabled: tokenManager.isAuthenticated(),
+    staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data?.glacier.assignment && !state.data.glacier.assignment.ready ? 15_000 : false,
+  });
+}
+
+export function usePersonalStoryAction() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (
+      action:
+        | { route: 'glacier/dispatch'; scoutId: string }
+        | { route: 'glacier/claim'; assignmentId: string }
+        | { route: 'legacy-exhibit'; exhibitId: string },
+    ) => {
+      const { route, ...body } = action;
+      return api.post<PersonalStoriesResponse>(`/stories/personal/${route}`, body);
+    },
+    onSuccess: (state) => {
+      queryClient.setQueryData(queryKeys.personalStories(), state);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.scoutExpedition() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.currency() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.authProfile() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
+    },
+  });
+}
+
 export function useStartChapter() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -968,6 +1144,7 @@ export function useAdvanceScene() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.stories });
+      queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
     },
   });
 }
@@ -1087,13 +1264,7 @@ export function useCurrentSeason() {
 export function useSeasonPass() {
   return useQuery({
     queryKey: queryKeys.seasonPass(),
-    queryFn: () =>
-      api.get<{
-        level: number;
-        exp: number;
-        isPremium: boolean;
-        claimedRewards: number[];
-      }>('/seasons/pass'),
+    queryFn: () => api.get<SeasonPass>('/seasons/pass'),
     enabled: tokenManager.isAuthenticated(),
   });
 }

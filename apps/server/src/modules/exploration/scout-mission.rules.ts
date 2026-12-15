@@ -1,11 +1,20 @@
+import { effectOf } from '@dino-park/game-data';
 import { randomInt } from 'node:crypto';
-import { FIRST_EXPEDITION, getDinosaurById } from '@dino-park/game-data';
+import {
+  FIRST_EXPEDITION,
+  getDinosaurById,
+  isOptionalNaturalEggScoutMission,
+} from '@dino-park/game-data';
 import {
   EARLY_SYNTHESIS_SAFETY_FLAG,
+  MaterialQuality,
+  PARK_LEADER_BENEFITS,
+  ResearchMaterial,
   type ScoutExpeditionState,
   type ScoutMission,
   type ScoutReward,
 } from '@dino-park/shared';
+import { readRecoveryOpening } from '../park/park-recovery.state';
 import type { ScoutWorld } from './scout-world';
 
 export function scoutAbilities(experience: number) {
@@ -20,6 +29,25 @@ export function scoutMissionClaimed(world: ScoutWorld, mission: ScoutMission) {
     (!!legacyId && world.claimedDrives.has(legacyId)) ||
     (legacyId === FIRST_EXPEDITION.id && world.firstIguanodonRecorded)
   );
+}
+
+export function scoutLeaderDurationReduction(world: ScoutWorld, mission: ScoutMission) {
+  const { reward } = mission;
+  if (
+    world.park.leaderId !== 'leo' ||
+    reward.type !== 'egg' ||
+    !isOptionalNaturalEggScoutMission(mission.id) ||
+    scoutMissionClaimed(world, mission) ||
+    world.owned.has(reward.speciesId) ||
+    world.registered.has(reward.speciesId) ||
+    world.eggs.some((egg) => egg.speciesId === reward.speciesId)
+  )
+    return 0;
+  const duplicate = world.assignments.some((assignment) => {
+    const pending = assignment.reward as ScoutReward;
+    return pending.type === 'egg' && pending.speciesId === reward.speciesId;
+  });
+  return duplicate ? 0 : PARK_LEADER_BENEFITS.leoNaturalEggTimePercent;
 }
 
 export function scoutMissionBlock(
@@ -64,7 +92,11 @@ export function scoutMissionBlock(
   if (
     gate?.registered &&
     !world.registered.has(gate.registered) &&
-    !world.owned.has(gate.registered)
+    !world.owned.has(gate.registered) &&
+    !(
+      mission.id === 'return-target-parasaurolophus' &&
+      readRecoveryOpening(world.park.recoveryOpening)
+    )
   )
     return { blockedReason: '이 공룡을 먼저 도감에 등록하세요.' };
 
@@ -94,15 +126,38 @@ export function scoutMissionBlock(
   return undefined;
 }
 
+export function earlyDnaRepeatTerms(world: ScoutWorld, mission: ScoutMission) {
+  if (
+    (mission.id !== 'dna1' && mission.id !== 'dna2') ||
+    !world.park.firstSynthesis?.exhibitedAt ||
+    !scoutMissionClaimed(world, mission)
+  )
+    return undefined;
+
+  const extra = effectOf(world.research, 'exp-collection');
+  return {
+    seconds: 40 * 60,
+    reward: {
+      type: 'materials',
+      items: [
+        { material: ResearchMaterial.DNA, quality: MaterialQuality.MIDDLE, amount: 4 },
+        ...(extra
+          ? [{ material: ResearchMaterial.DNA, quality: MaterialQuality.LOW, amount: extra }]
+          : []),
+      ],
+    },
+  } satisfies Pick<ScoutMission, 'seconds' | 'reward'>;
+}
+
 export function scoutRewardForDispatch(
   world: ScoutWorld,
   mission: ScoutMission,
   searchLevel: number,
 ) {
-  const { reward } = mission;
+  const reward = earlyDnaRepeatTerms(world, mission)?.reward ?? mission.reward;
   if (
     reward.type !== 'materials' ||
-    reward.items.length !== 1 ||
+    (!earlyDnaRepeatTerms(world, mission) && reward.items.length !== 1) ||
     mission.gate?.once ||
     searchLevel === 1 ||
     !scoutMissionClaimed(world, mission)
@@ -112,5 +167,5 @@ export function scoutRewardForDispatch(
   const chance = searchLevel === 3 ? 30 : 15;
   if (randomInt(100) >= chance) return reward;
   const item = reward.items[0];
-  return { ...reward, items: [{ ...item, amount: item.amount + 1 }] };
+  return { ...reward, items: [{ ...item, amount: item.amount + 1 }, ...reward.items.slice(1)] };
 }

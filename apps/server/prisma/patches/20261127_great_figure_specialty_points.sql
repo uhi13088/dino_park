@@ -1,0 +1,7 @@
+BEGIN;
+
+ALTER TABLE "currencies"
+  ADD COLUMN IF NOT EXISTS "researchGreatFigurePoints" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS "constructionGreatFigurePoints" INTEGER NOT NULL DEFAULT 0;
+
+COMMIT;

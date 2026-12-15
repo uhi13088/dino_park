@@ -35,10 +35,23 @@ export interface ExperimentalHybridMaterial {
   allocations: { quality: MaterialQuality; amount: number; failureRefund: number }[];
 }
 
+export interface HybridHabitatOption {
+  id: string;
+  name: string;
+  connected: boolean;
+  tile?: { x: number; y: number };
+  status: 'allowed' | 'warning' | 'blocked';
+  reason?: string;
+  stress?: number;
+}
+
 export interface ExperimentalHybridQuote {
+  habitats?: HybridHabitatOption[];
   selection: ExperimentalHybridSelection;
   design: ExperimentalHybridIdentity | null;
   registered: boolean;
+  /** This park has successfully received this lineage at least once, even if released. */
+  alreadyDeveloped?: boolean;
   artReady: boolean;
   gold: number;
   durationSeconds: number;
@@ -93,6 +106,8 @@ export interface ExperimentalHybridJobState {
 }
 
 export interface ExperimentalHybridState {
+  parkLevel?: number;
+  firstViewing?: { visitors: number; placed: boolean; habitats: HybridHabitatOption[] };
   serverTime: string;
   unlocked: boolean;
   lockReasons: string[];

@@ -1,7 +1,9 @@
+import { rankEffectText } from '@dino-park/game-data';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   getTechnology,
+  getRequiredGoldVault,
   GOLD_VAULT_ID,
   RESEARCH_LAB_ID,
   RESEARCH_STORAGE_ID,
@@ -30,11 +32,48 @@ const materials = { wood: '목재', stone: '석재', metal: '금속' } as const;
 type MaterialKey = keyof typeof materials;
 const materialKeys = Object.keys(materials) as MaterialKey[];
 
+function needsRoute(costs: ResearchCosts, state: ResearchStateResponse, goal: string) {
+  const shortage = materialKeys.find((k) => costs[k] > state.stock[k]);
+  const [kind, id, level] = goal.split(':');
+  const back = new URLSearchParams(window.location.search);
+  back.delete('facility');
+  back.delete('technology');
+  back.set(kind === 'tech' ? 'technology' : 'facility', id);
+  back.set('level', level);
+  const query = new URLSearchParams({
+    panel: 'resources',
+    tab: 'supply',
+    goal,
+    back: '?' + back.toString(),
+  });
+  if (shortage) {
+    query.set('material', shortage);
+    query.set('need', String(costs[shortage]));
+  }
+  return {
+    to: '/park?' + query,
+    label: shortage
+      ? materials[shortage] +
+        ' ' +
+        (costs[shortage] - state.stock[shortage]) +
+        '개 부족 · 조달 보기'
+      : '골드 ' + compact.format(costs.gold - state.gold) + ' 부족 · 파크 보기',
+  };
+}
 function capacityFacility(costs: ResearchCosts, state: ResearchStateResponse) {
   if (costs.gold > state.goldCapacity) return GOLD_VAULT_ID;
   if (materialKeys.some((key) => costs[key] > state.capacityPerMaterial))
     return RESEARCH_STORAGE_ID;
   return null;
+}
+
+function RequiredVault({ gold, capacity }: { gold: number; capacity: number }) {
+  const vault = gold > capacity ? getRequiredGoldVault(gold) : undefined;
+  return vault ? (
+    <p className="research-page__reason">
+      파크 금고 Lv.{vault.level} 필요 · 보관 한도 {compact.format(vault.effect)}골드
+    </p>
+  ) : null;
 }
 
 function facilityEffect(typeId: string, effect: number) {
@@ -116,7 +155,11 @@ function TechnologyDetail({
   const missingPrerequisite = prerequisites.find(
     ({ completedLevel, level }) => completedLevel < level,
   );
-  const description = getTechnology(technology.id)?.description;
+  const forLevel = next?.level ?? completedLevel;
+  const effect = rankEffectText(technology.id, forLevel);
+  const description = effect
+    ? 'Lv.' + forLevel + ' · ' + effect
+    : getTechnology(technology.id)?.description;
   const action = () => {
     if (!next || job || !technology.connected) return null;
     if (next.labLevel > (lab?.completedLevel ?? 0))
@@ -145,7 +188,9 @@ function TechnologyDetail({
         <button
           type="button"
           className="research-page__route"
-          onClick={() => onSelectFacility(GOLD_VAULT_ID)}
+          onClick={() =>
+            onSelectFacility(GOLD_VAULT_ID, getRequiredGoldVault(next.costs.gold)?.level)
+          }
         >
           금고 한도 늘리기
         </button>
@@ -165,8 +210,12 @@ function TechnologyDetail({
       materialKeys.some((key) => next.costs[key] > state.stock[key])
     )
       return (
-        <Link to="/park" className="research-page__route" onClick={onResources}>
-          파크 자원 보기
+        <Link
+          to={needsRoute(next.costs, state, 'tech:' + technology.id + ':' + next.level).to}
+          className="research-page__route"
+          onClick={onResources}
+        >
+          {needsRoute(next.costs, state, 'tech:' + technology.id + ':' + next.level).label}
         </Link>
       );
     return (
@@ -208,6 +257,7 @@ function TechnologyDetail({
             다음 단계 Lv.{next.level} · {duration(next.durationSeconds)}
           </strong>
           <CostLine costs={next.costs} />
+          <RequiredVault gold={next.costs.gold} capacity={state.goldCapacity} />
           <p>
             DNA 연구소 Lv.{next.labLevel}
             {next.afterFirstHero ? ' · 첫 스테고케라톱스 수령' : ''}
@@ -260,7 +310,7 @@ function FacilityDetail({
   onUpgrade: (id: string, targetLevel: number) => void;
   onComplete: (id: string) => void;
   onSelectTech: (id: string, level: number) => void;
-  onSelectFacility: (id: string) => void;
+  onSelectFacility: (id: string, level?: number) => void;
 }) {
   const { next, building, completedLevel } = facility;
   const neededFacility = next && capacityFacility(next.costs, state);
@@ -298,6 +348,7 @@ function FacilityDetail({
               Lv.{next.level} · {duration(next.durationSeconds)}
             </strong>
             <CostLine costs={next.costs} />
+            <RequiredVault gold={next.costs.gold} capacity={state.goldCapacity} />
             <p>
               파크 Lv.{next.parkLevel} · {facilityEffect(facility.typeId, next.effect)}
             </p>
@@ -319,10 +370,30 @@ function FacilityDetail({
               <button
                 type="button"
                 className="research-page__route"
-                onClick={() => onSelectFacility(neededFacility)}
+                onClick={() =>
+                  onSelectFacility(
+                    neededFacility,
+                    neededFacility === GOLD_VAULT_ID
+                      ? getRequiredGoldVault(next.costs.gold)?.level
+                      : undefined,
+                  )
+                }
               >
                 {neededFacility === GOLD_VAULT_ID ? '금고 한도 늘리기' : '자원 창고 한도 늘리기'}
               </button>
+            )}
+            {!neededFacility && materialKeys.some((k) => next.costs[k] > state.stock[k]) && (
+              <Link
+                className="research-page__route"
+                to={
+                  needsRoute(next.costs, state, 'facility:' + facility.typeId + ':' + next.level).to
+                }
+              >
+                {
+                  needsRoute(next.costs, state, 'facility:' + facility.typeId + ':' + next.level)
+                    .label
+                }
+              </Link>
             )}
             <Button
               disabled={busy || !!next.unavailableReason}
@@ -501,7 +572,7 @@ export default function ResearchPage() {
                     }
                     onComplete={(id) => void act(() => complete.mutateAsync(id))}
                     onSelectTech={(id, level) => pick('technology', id, level)}
-                    onSelectFacility={(id) => pick('facility', id)}
+                    onSelectFacility={(id, level) => pick('facility', id, level)}
                   />
                 )}
               </>

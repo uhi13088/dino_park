@@ -1074,12 +1074,6 @@ export class SocialService {
             data: { diamond: { increment: reward.quantity } },
           });
           break;
-        case 'dna':
-          await this.prisma.currency.update({
-            where: { userId },
-            data: { dna: { increment: reward.quantity } },
-          });
-          break;
         // friendPoint는 별도 테이블이 필요할 수 있음 - 현재는 생략
       }
     }

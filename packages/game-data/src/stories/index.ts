@@ -181,10 +181,7 @@ const PROLOGUE: StoryChapter = {
   order: 0,
   scenes: PROLOGUE_SCENES,
   unlockCondition: { type: 'none' },
-  rewards: [
-    { type: 'gold', amount: 5000 },
-    { type: 'character', id: 'jin' },
-  ],
+  rewards: [],
 };
 
 // ============================================================
@@ -297,11 +294,7 @@ const CHAPTER1: StoryChapter = {
   order: 1,
   scenes: CHAPTER1_SCENES,
   unlockCondition: { type: 'chapter', value: 'prologue' },
-  rewards: [
-    { type: 'gold', amount: 10000 },
-    { type: 'diamond', amount: 50 },
-    { type: 'character', id: 'marco' },
-  ],
+  rewards: [],
 };
 
 // ============================================================
@@ -535,12 +528,7 @@ const CHAPTER2: StoryChapter = {
   order: 2,
   scenes: CHAPTER2_SCENES,
   unlockCondition: { type: 'chapter', value: 'chapter-1' },
-  rewards: [
-    { type: 'gold', amount: 15000 },
-    { type: 'dinosaur', id: 'velociraptor' },
-    { type: 'character', id: 'olivia' },
-    { type: 'character', id: 'robert' },
-  ],
+  rewards: [],
 };
 
 // ============================================================
@@ -817,12 +805,7 @@ const CHAPTER3: StoryChapter = {
   order: 3,
   scenes: CHAPTER3_SCENES,
   unlockCondition: { type: 'chapter', value: 'chapter-2' },
-  rewards: [
-    { type: 'gold', amount: 20000 },
-    { type: 'diamond', amount: 100 },
-    { type: 'dinosaur', id: 'stegoceratops' },
-    { type: 'building', id: 'underground-lab' },
-  ],
+  rewards: [],
 };
 
 // ============================================================
@@ -859,6 +842,11 @@ const CHAPTER4_SCENES: StoryScene[] = [
         text: '모사사우루스. 바다의 왕. 15년간 이 해역을 지배해 온 거예요.',
         emotion: 'respectful',
       },
+      {
+        speaker: 'natalie',
+        text: '첫 전시는 암반 웅덩이부터 조사해요. 이크티오사우루스 알을 찾는 동안 사육을 연구하고, 파크 레벨 20에 해양관을 열 자리를 골라두죠.',
+        emotion: 'friendly',
+      },
     ],
     choices: [],
   },
@@ -873,23 +861,18 @@ const CHAPTER4_SCENES: StoryScene[] = [
       },
       {
         speaker: 'naomi',
-        text: '수압, 산소 공급, 온도 조절... 모든 게 완벽해야 해요. 저 거대한 생물을 담으려면.',
+        text: '수압과 산소, 수온을 조절할 수 있어야 해요. 첫 개체가 지낼 환경을 먼저 준비할게요.',
         emotion: 'serious',
       },
       {
         speaker: 'narrator',
-        text: '건설 완료. 거대한 유리 터널 아래로 걸어가는 주인공. 푸른 물빛이 주위를 감싼다.',
+        text: '마르코가 도면을 펼친다. 정문에서 이어지는 관람길이 유리 수조 옆을 지난다.',
         emotion: 'wonder',
       },
       {
-        speaker: 'narrator',
-        text: '모사사우루스가 천천히 지나간다. 15미터 길이의 거대한 그림자. 눈이 마주친다.',
-        emotion: 'awe',
-      },
-      {
         speaker: 'natalie',
-        text: '저 녀석... 우리를 받아들였어요.',
-        emotion: 'relieved',
+        text: '해양 생물을 들이고 나면, 관람객이 이 길로 들어와 수조 앞까지 오는지 확인해요.',
+        emotion: 'friendly',
       },
     ],
     choices: [],
@@ -1067,13 +1050,7 @@ const CHAPTER4: StoryChapter = {
   order: 4,
   scenes: CHAPTER4_SCENES,
   unlockCondition: { type: 'chapter', value: 'chapter-3' },
-  rewards: [
-    { type: 'gold', amount: 25000 },
-    { type: 'diamond', amount: 150 },
-    { type: 'dinosaur', id: 'mosasaurus' },
-    { type: 'building', id: 'ocean-dome' },
-    { type: 'character', id: 'natalie' },
-  ],
+  rewards: [],
 };
 
 // ============================================================
@@ -1298,11 +1275,7 @@ const CHAPTER5: StoryChapter = {
   order: 5,
   scenes: CHAPTER5_SCENES,
   unlockCondition: { type: 'chapter', value: 'chapter-4' },
-  rewards: [
-    { type: 'gold', amount: 30000 },
-    { type: 'diamond', amount: 200 },
-    { type: 'building', id: 'storm-shelter' },
-  ],
+  rewards: [],
 };
 
 // ============================================================
@@ -1613,11 +1586,7 @@ const CHAPTER6: StoryChapter = {
   order: 6,
   scenes: CHAPTER6_SCENES,
   unlockCondition: { type: 'chapter', value: 'chapter-5' },
-  rewards: [
-    { type: 'gold', amount: 50000 },
-    { type: 'diamond', amount: 300 },
-    { type: 'dinosaur', id: 'indominus-rex' },
-  ],
+  rewards: [],
 };
 
 // ============================================================
@@ -1755,11 +1724,7 @@ const EPILOGUE: StoryChapter = {
   order: 7,
   scenes: EPILOGUE_SCENES,
   unlockCondition: { type: 'chapter', value: 'chapter-6' },
-  rewards: [
-    { type: 'gold', amount: 100000 },
-    { type: 'diamond', amount: 500 },
-    { type: 'title', id: 'park-master' },
-  ],
+  rewards: [],
 };
 
 // ============================================================

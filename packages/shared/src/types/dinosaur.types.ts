@@ -4,6 +4,7 @@
  */
 
 import { Rarity, BaseEntity } from './common.types';
+import type { DinosaurWelfareTraits } from './habitat-welfare.types';
 
 // 공룡 카테고리
 export enum DinosaurCategory {
@@ -73,6 +74,7 @@ export interface DinosaurSpecies {
   hatchTime: number; // 부화 시간 (밀리초)
   unlockCondition: UnlockCondition;
   passive?: PassiveAbility;
+  welfare?: DinosaurWelfareTraits;
   description: string;
 }
 

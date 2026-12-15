@@ -408,3 +408,37 @@
     justify-self: start;
   }
 }
+
+.hybrid-lab__survey {
+  margin-block: 10px;
+  padding: 10px 14px;
+  border-left: 4px solid #bd8537;
+  border-radius: 5px 13px 13px 5px;
+  background: var(--lab-surface);
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.hybrid-lab__survey ol {
+  padding: 0;
+  margin-block: 8px;
+}
+.hybrid-lab__survey p {
+  margin-block: 5px;
+}
+.hybrid-lab__survey li {
+  display: grid;
+  grid-template-columns: 1.2fr 1.6fr 1fr 1fr;
+  gap: 6px;
+  align-items: center;
+  padding-block: 6px;
+  border-bottom: 1px solid #ab824747;
+}
+.hybrid-lab__survey li strong {
+  text-align: right;
+}
+@media (max-width: 560px) {
+  .hybrid-lab__survey li {
+    grid-template-columns: 1fr 1fr;
+  }
+}

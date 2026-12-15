@@ -26,6 +26,7 @@ interface StoryPlayerProps {
   onAdvance: (choiceId?: string) => void;
   onRefresh: () => void;
   busy: boolean;
+  lastActionLabel?: string;
   error?: string;
   requirement?: { message: string; href: string; label: string } | null;
 }
@@ -37,6 +38,7 @@ export function StoryPlayer({
   onAdvance,
   onRefresh,
   busy,
+  lastActionLabel = '다음 장면',
   error,
   requirement,
 }: StoryPlayerProps) {
@@ -105,7 +107,9 @@ export function StoryPlayer({
           <div className="game-story__requirement">
             <p>{requirement.message}</p>
             <div>
-              <Link to={requirement.href}>{requirement.label}</Link>
+              <Link to={requirement.href} onClick={onExit}>
+                {requirement.label}
+              </Link>
               <button type="button" onClick={onRefresh} disabled={busy}>
                 조건 다시 확인
               </button>
@@ -130,7 +134,7 @@ export function StoryPlayer({
           <span>{scene.dialogues.length ? `${index + 1} / ${scene.dialogues.length}` : ''}</span>
           {(!last || !typed || (!requirement && !scene.choices?.length)) && (
             <Button disabled={busy} onClick={nextDialogue}>
-              {!typed ? '대사 전체 보기' : last ? '다음 장면' : '계속'}
+              {!typed ? '대사 전체 보기' : last ? lastActionLabel : '계속'}
             </Button>
           )}
         </div>

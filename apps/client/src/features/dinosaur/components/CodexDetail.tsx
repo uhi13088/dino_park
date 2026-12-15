@@ -1,3 +1,10 @@
+import {
+  getDinosaurById,
+  giantPastureLevel,
+  getScoutFuelCost,
+  getScoutMission,
+  SCOUT_REGIONS,
+} from '@dino-park/game-data';
 import type { RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -35,7 +42,40 @@ export function CodexDetail({
   paneRef: RefObject<HTMLElement>;
   growthReturnPath?: string;
 }) {
+  const locations = SCOUT_REGIONS.flatMap((r) =>
+    r.spots.flatMap((spot) =>
+      spot.missionIds.flatMap((id) => {
+        const mission = getScoutMission(id);
+        if (mission?.reward.type !== 'egg' || mission.reward.speciesId !== entry.speciesId)
+          return [];
+        const params = new URLSearchParams({ mission: id, spot: spot.id, hatch: entry.speciesId });
+        if (growthReturnPath) {
+          params.set('from', 'growth');
+          params.set(
+            'stage',
+            new URL(growthReturnPath, 'https://park.local').searchParams.get('stage') ?? '49',
+          );
+        }
+        return [
+          {
+            key: spot.id + id,
+            to: '/exploration?' + params,
+            label:
+              r.name +
+              ' · ' +
+              spot.name +
+              ' ★' +
+              spot.stars +
+              ' · 연료 ' +
+              getScoutFuelCost(spot.id, id) +
+              (mission.gate?.once ? ' · 최초' : ''),
+          },
+        ];
+      }),
+    ),
+  ).sort((a, b) => a.label.localeCompare(b.label, 'ko'));
   const recipe = entry.recipe;
+  const canRepeatFixedRecipe = recipe?.status === 'first_available' && !entry.experimental;
   return (
     <aside
       ref={paneRef}
@@ -98,6 +138,12 @@ export function CodexDetail({
         <section className="codex-detail-section">
           <h3>지낼 수 있는 곳</h3>
           <p>{entry.habitatNames.join(' · ')}</p>
+          {giantPastureLevel(getDinosaurById(entry.speciesId)) > 0 && (
+            <p>
+              전시하려면 <Link to="/research?technology=care-giant&level=1">거대종 사육 Lv.1</Link>
+              을 연구하고 초원에 가로세로 네 칸씩 이어진 공간을 비워 주세요.
+            </p>
+          )}
         </section>
         <section className="codex-detail-section">
           <h3>획득 방법</h3>
@@ -105,6 +151,13 @@ export function CodexDetail({
             <strong>{entry.acquisition.title}</strong>
           </p>
           <p>{entry.acquisition.description}</p>
+          {locations.map((l) => (
+            <p key={l.key}>
+              <Link className="codex-growth-return" to={l.to}>
+                {l.label}
+              </Link>
+            </p>
+          ))}
           {entry.origin === DinosaurOrigin.NATURAL && (
             <p className="codex-muted">
               일반 알 부화 시간 {durationLabel(entry.hatchTimeMs)} · 첫 튜토리얼 시간은 별도예요.
@@ -197,11 +250,18 @@ export function CodexDetail({
                   ' 선택 재료인 안정제를 쓰면 다른 필수 재료를 보호할 수 있어요.'}
               </p>
               <p className="codex-planned-note">
-                {recipe.status === 'first_available'
+                {recipe.firstSynthesisRule
                   ? '파크의 첫 합성 목표에서 시작해요. 첫 전시를 마치면 탐험 기지에서 성향을 골라 반복 합성할 수 있어요.'
-                  : '아직 연구가 개방되지 않았어요. 원종과 재료를 미리 확인할 수 있어요.'}
+                  : recipe.status === 'first_available'
+                    ? '해금 조건을 충족하면 연구를 시작할 수 있어요.'
+                    : '아직 연구가 개방되지 않았어요. 원종과 재료를 미리 확인할 수 있어요.'}
                 {recipe.status === 'draft' ? ' 연구비와 시간은 정해지면 안내할게요.' : ''}
               </p>
+              {canRepeatFixedRecipe && (
+                <Link to={`/exploration?tab=repeat&recipe=${encodeURIComponent(recipe.id)}`}>
+                  반복 합성에서 보기
+                </Link>
+              )}
             </>
           ) : (
             <p className="codex-muted">

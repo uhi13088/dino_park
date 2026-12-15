@@ -13,6 +13,28 @@ export const SYNTHESIS_RULES: Record<Rarity, SynthesisRule> = {
   [Rarity.LEGENDARY]: { successRate: 0.1, guaranteedAttempt: 8 },
 };
 
+const followupHybridInputs = [
+  ['ankylodocus', 'ankylosaurus', 'diplodocus', 24_000, 1],
+  ['carnoraptor', 'carnotaurus', 'velociraptor', 28_000, 2],
+] as const;
+
+export const FIXED_REPEAT_SYNTHESIS_GATES: Readonly<
+  Record<string, { parkLevel?: number; labLevel: number; research?: { id: string; level: number } }>
+> = {
+  stegoceratops: { labLevel: 1 },
+  'parasaurolophus-lux': {
+    parkLevel: 15,
+    labLevel: 5,
+    research: { id: 'gene-analysis', level: 2 },
+  },
+  ...Object.fromEntries(
+    followupHybridInputs.map(([id, , , , level]) => [
+      id,
+      { labLevel: level === 1 ? 5 : 10, research: { id: 'gene-combination-foundation', level } },
+    ]),
+  ),
+};
+
 export const SYNTHESIS_RECIPES: SynthesisRecipe[] = [
   {
     id: 'stegoceratops',
@@ -41,9 +63,23 @@ export const SYNTHESIS_RECIPES: SynthesisRecipe[] = [
     ],
     goldCost: 10000,
     durationMs: 4 * HOUR,
-    unlockDescription: '파크 Lv.15 · 유전자 센터 · 발광 특성 연구',
-    status: 'planned',
+    unlockDescription: '파크 Lv.15 · DNA 연구소 Lv.5 · 고급 유전자 분석 Lv.2',
+    status: 'first_available',
   },
+  ...followupHybridInputs.map(([id, firstParent, secondParent, goldCost, rank]) => ({
+    id,
+    resultSpeciesId: id,
+    parentSpeciesIds: [firstParent, secondParent],
+    ingredients: [
+      { material: ResearchMaterial.DNA, quality: MaterialQuality.MIDDLE, amount: 50 },
+      { material: ResearchMaterial.CATALYST, quality: MaterialQuality.MIDDLE, amount: 3 },
+      { material: ResearchMaterial.CULTURE, quality: MaterialQuality.MIDDLE, amount: 4 },
+    ],
+    goldCost,
+    durationMs: 6 * HOUR,
+    unlockDescription: `DNA 연구소 Lv.${rank === 1 ? 5 : 10} · 확장 하이브리드 설계 Lv.${rank}`,
+    status: 'first_available' as const,
+  })),
   {
     id: 'spinoraptor',
     resultSpeciesId: 'spinoraptor',

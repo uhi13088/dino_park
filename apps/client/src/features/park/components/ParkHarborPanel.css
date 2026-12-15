@@ -1,0 +1,106 @@
+.park-world .park-world__drawer--harbor.park-panel-surface {
+  inline-size: min(335px, calc(100% - var(--park-hud-left) - var(--park-hud-right)));
+}
+
+.park-harbor {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.park-world .park-harbor .park-panel-header {
+  padding-inline: 3px;
+}
+
+.park-harbor .park-panel-header h2 {
+  flex: 1;
+}
+
+.park-harbor .park-panel-close svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.park-harbor__fleet {
+  display: grid;
+  grid-template-columns: 75px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.park-harbor__fleet img {
+  inline-size: 75px;
+}
+
+.park-harbor h3,
+.park-harbor p {
+  margin: 0;
+}
+
+.park-harbor h3 {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.park-harbor p {
+  color: var(--park-panel-muted);
+}
+
+.park-harbor__upgrade {
+  display: grid;
+  gap: 6px;
+  margin-block-start: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--park-panel-line);
+}
+
+.park-harbor__upgrade-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.park-harbor__upgrade-heading strong {
+  white-space: nowrap;
+}
+
+.park-harbor__quote {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.park-harbor__quote button {
+  white-space: nowrap;
+}
+
+.park-harbor .park-harbor__error {
+  margin-block-start: 6px;
+  color: #922a20;
+}
+
+.park-harbor__resort {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  margin-block-start: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--park-panel-line);
+}
+
+.park-harbor__resort img {
+  inline-size: 58px;
+}
+
+.park-harbor__resort p {
+  font-size: 12px;
+}
+
+.park-harbor__resort button {
+  margin-block-start: 5px;
+}

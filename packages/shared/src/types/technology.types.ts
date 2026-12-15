@@ -19,6 +19,7 @@ export interface TechnologyRankDefinition {
   costs: ResearchCosts;
   durationSeconds: number;
   minimumDurationSeconds: number;
+  prerequisites?: readonly TechnologyPrerequisite[];
 }
 
 export interface TechnologyDefinition {
@@ -81,6 +82,9 @@ export interface ResearchFacilityState {
 }
 
 export interface ResearchStateResponse {
+  investment?: ParkInvestmentAdvice;
+  /** Available only while the vault is paused and no other investment is protected. */
+  platformBudget?: number;
   serverNow: string;
   parkLevel: number;
   gold: number;
@@ -99,4 +103,15 @@ export interface ResearchStateResponse {
   };
   technologies: ResearchTechnologyState[];
   facilities: ResearchFacilityState[];
+}
+
+/** A live, read-only estimate. The existing purchase screens own confirmation. */
+export interface ParkInvestmentAdvice {
+  kind: 'facility' | 'tech' | 'hybrid' | 'wait';
+  id: string;
+  title: string;
+  reason: string;
+  remaining?: number;
+  cost?: number;
+  protected: boolean;
 }

@@ -1,17 +1,21 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import type { Building } from '@prisma/client';
+import type { Building, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { STARTER_PARK } from '@dino-park/game-data';
 import { ParkOperationsService } from './park-operations.service';
+import { miraConstructionStartsAt } from '../building/mira-construction-queue';
 import {
   admissionSnapshot,
+  authoredRoadReservedTiles,
   buildingSize,
   entranceExit,
   type AdmissionWorld,
   type Tile,
 } from './park-admission.logic';
 import type { StarterParkResponse } from '@dino-park/shared';
-import { safariReservedTiles } from './park-safari-state';
+import { parkFenceCutTiles, resizeParkFenceLayout } from './park-fence-state';
+import { readParkRoadTiles } from './park-road-state';
+import { safariConstructionReservedTiles } from './park-safari-state';
 import {
   MAX_PARK_LEVEL,
   getParkLevelExperience,
@@ -19,6 +23,10 @@ import {
   GRID_SIZE_PER_LEVEL,
   MAX_GRID_SIZE,
   PARK_ADMISSION,
+  getParkLandBounds,
+  ownsParkTile,
+  readParkParcelBounds,
+  resolveParkIslandLayout,
 } from '@dino-park/shared';
 
 /**
@@ -52,7 +60,7 @@ export class ParkService {
         skipDuplicates: true,
       });
       if (park.dinosaurs.length || park.buildings.length) {
-        const entrance = this.legacyEntrance(park);
+        const entrance = this.findLegacyEntrance(park);
         if (entrance) {
           await tx.building.create({
             data: {
@@ -86,7 +94,7 @@ export class ParkService {
     });
   }
 
-  private legacyEntrance(park: AdmissionWorld & { id: string }): Building | undefined {
+  findLegacyEntrance(park: AdmissionWorld & { id: string }): Building | undefined {
     const entranceType = PARK_ADMISSION.entranceTypeId;
     if (park.buildings.some(({ typeId }) => typeId === entranceType)) return;
     const { width, height } = buildingSize({ typeId: entranceType });
@@ -97,13 +105,25 @@ export class ParkService {
     const candidates: Tile[] = [];
     for (let x = 0; x <= right; x++) candidates.push({ x, y: bottom }, { x, y: 0 });
     for (let y = 1; y < bottom; y++) candidates.push({ x: right, y }, { x: 0, y });
+    const land = getParkLandBounds(
+      park.gridSizeX,
+      park.gridSizeY,
+      park.earlyParcel,
+      park.islandParcelIds,
+    );
+    if (land.width > park.gridSizeX)
+      for (let y = 0; y <= land.height - height; y++) candidates.push({ x: land.width - width, y });
     const now = new Date();
     const hasExhibit = park.dinosaurs.some(({ isInPark }) => isInPark);
     let fallback: Building | undefined;
+    const roadReservations = authoredRoadReservedTiles(park, now.getTime());
     for (const { x, y } of candidates) {
-      if (!this.operations.positionFree(park, null, x, y, entranceType)) continue;
+      if (!this.operations.positionFree(park, null, x, y, entranceType, roadReservations)) continue;
       const entrance: Building = {
         id: 'legacy-entrance-preview',
+        habitatTiles: null,
+        habitatEnrichment: null,
+        recoveryLoanGold: 0,
         parkId: park.id,
         typeId: entranceType,
         level: 1,
@@ -118,7 +138,8 @@ export class ParkService {
         updatedAt: now,
       };
       const exit = entranceExit(entrance, park);
-      if (!exit || !this.operations.positionFree(park, null, exit.x, exit.y)) continue;
+      if (!exit || !this.operations.positionFree(park, null, exit.x, exit.y, undefined, []))
+        continue;
       if (
         !hasExhibit ||
         admissionSnapshot({ ...park, buildings: [...park.buildings, entrance] }, now.getTime())
@@ -152,8 +173,17 @@ export class ParkService {
 
     return {
       ...park,
+      islandLayout: resolveParkIslandLayout(
+        park.gridSizeX,
+        park.gridSizeY,
+        readParkParcelBounds(park.earlyParcel),
+      ),
+      buildings: park.buildings.map((building) => ({
+        ...building,
+        startsAt: miraConstructionStartsAt(park.miraConstructionQueue, building.id),
+      })),
       expForNextLevel: getParkLevelExperience(park.level),
-      maxGridSize: getGridSizeForLevel(park.level),
+      maxGridSize: Math.max(getGridSizeForLevel(park.level), park.gridSizeX, park.gridSizeY),
     };
   }
 
@@ -224,69 +254,83 @@ export class ParkService {
     gridExpanded?: boolean;
     newGridSize?: { x: number; y: number };
   }> {
-    const park = await this.prisma.park.findUnique({
-      where: { id: parkId },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize the resize with fence edits so an expansion cannot overwrite a newer layout.
+      await tx.$queryRaw`SELECT id FROM parks WHERE id = ${parkId} FOR UPDATE`;
+      const park = await tx.park.findUnique({
+        where: { id: parkId },
+      });
 
-    if (!park) {
-      throw new NotFoundException('파크를 찾을 수 없습니다.');
-    }
-
-    let currentExp = park.exp + expAmount;
-    let currentLevel = park.level;
-    let leveledUp = false;
-    let gridExpanded = false;
-    let newGridSize: { x: number; y: number } | undefined;
-
-    // 레벨업 체크
-    while (currentLevel < MAX_PARK_LEVEL) {
-      const expNeeded = getParkLevelExperience(currentLevel);
-      if (currentExp >= expNeeded) {
-        currentExp -= expNeeded;
-        currentLevel++;
-        leveledUp = true;
-      } else {
-        break;
+      if (!park) {
+        throw new NotFoundException('파크를 찾을 수 없습니다.');
       }
-    }
 
-    // 최대 레벨 도달 시
-    if (currentLevel >= MAX_PARK_LEVEL) {
-      currentExp = 0;
-    }
+      let currentExp = park.exp + expAmount;
+      let currentLevel = park.level;
+      let leveledUp = false;
+      let gridExpanded = false;
+      let newGridSize: { x: number; y: number } | undefined;
 
-    // 레벨업 시 그리드 확장
-    let gridSizeX = park.gridSizeX;
-    let gridSizeY = park.gridSizeY;
-
-    if (leveledUp) {
-      const newSize = getGridSizeForLevel(currentLevel);
-      if (newSize > gridSizeX) {
-        gridSizeX = newSize;
-        gridSizeY = newSize;
-        gridExpanded = true;
-        newGridSize = { x: gridSizeX, y: gridSizeY };
+      // 레벨업 체크
+      while (currentLevel < MAX_PARK_LEVEL) {
+        const expNeeded = getParkLevelExperience(currentLevel);
+        if (currentExp >= expNeeded) {
+          currentExp -= expNeeded;
+          currentLevel++;
+          leveledUp = true;
+        } else {
+          break;
+        }
       }
-    }
 
-    const updated = await this.prisma.park.update({
-      where: { id: parkId },
-      data: {
-        exp: currentExp,
-        level: currentLevel,
-        gridSizeX,
-        gridSizeY,
-      },
+      // 최대 레벨 도달 시
+      if (currentLevel >= MAX_PARK_LEVEL) {
+        currentExp = 0;
+      }
+
+      // 레벨업 시 그리드 확장
+      let gridSizeX = park.gridSizeX;
+      let gridSizeY = park.gridSizeY;
+
+      if (leveledUp && !park.islandParcelIds?.length) {
+        const newSize = getGridSizeForLevel(currentLevel);
+        if (newSize > gridSizeX || newSize > gridSizeY) {
+          gridSizeX = Math.max(gridSizeX, newSize);
+          gridSizeY = Math.max(gridSizeY, newSize);
+          gridExpanded = true;
+          newGridSize = { x: gridSizeX, y: gridSizeY };
+        }
+      }
+
+      const fenceLayout = gridExpanded
+        ? resizeParkFenceLayout(
+            park.fenceLayout,
+            gridSizeX,
+            gridSizeY,
+            park.earlyParcel,
+            park.islandParcelIds,
+          )
+        : undefined;
+      const updated = await tx.park.update({
+        where: { id: parkId },
+        data: {
+          exp: currentExp,
+          level: currentLevel,
+          gridSizeX,
+          gridSizeY,
+          ...(fenceLayout ? { fenceLayout: fenceLayout as unknown as Prisma.InputJsonObject } : {}),
+        },
+      });
+
+      return {
+        exp: updated.exp,
+        level: updated.level,
+        leveledUp,
+        newLevel: leveledUp ? currentLevel : undefined,
+        gridExpanded,
+        newGridSize,
+      };
     });
-
-    return {
-      exp: updated.exp,
-      level: updated.level,
-      leveledUp,
-      newLevel: leveledUp ? currentLevel : undefined,
-      gridExpanded,
-      newGridSize,
-    };
   }
 
   /**
@@ -334,12 +378,10 @@ export class ParkService {
       return false;
     }
 
-    // 그리드 범위 체크
     if (
-      positionX < 0 ||
-      positionY < 0 ||
-      positionX + width > park.gridSizeX ||
-      positionY + height > park.gridSizeY
+      ![positionX, positionY, width, height].every(Number.isSafeInteger) ||
+      width < 1 ||
+      height < 1
     ) {
       return false;
     }
@@ -347,7 +389,11 @@ export class ParkService {
     // 다른 오브젝트와 겹치는지 체크 (단순화된 버전)
     // TODO: 오브젝트 크기를 고려한 충돌 체크 구현
     const occupiedPositions = new Set<string>();
-    safariReservedTiles(park.safariLayout).forEach(({ x, y }) =>
+    parkFenceCutTiles(park.fenceLayout).forEach(({ x, y }) => occupiedPositions.add(`${x},${y}`));
+    (readParkRoadTiles(park.roadLayout) ?? []).forEach(({ x, y }) =>
+      occupiedPositions.add(`${x},${y}`),
+    );
+    safariConstructionReservedTiles(park.safariLayout).forEach(({ x, y }) =>
       occupiedPositions.add(`${x},${y}`),
     );
 
@@ -362,7 +408,17 @@ export class ParkService {
     // 배치하려는 영역 체크
     for (let x = positionX; x < positionX + width; x++) {
       for (let y = positionY; y < positionY + height; y++) {
-        if (occupiedPositions.has(`${x},${y}`)) {
+        if (
+          !ownsParkTile(
+            park.gridSizeX,
+            park.gridSizeY,
+            park.earlyParcel,
+            x,
+            y,
+            park.islandParcelIds,
+          ) ||
+          occupiedPositions.has(`${x},${y}`)
+        ) {
           return false;
         }
       }

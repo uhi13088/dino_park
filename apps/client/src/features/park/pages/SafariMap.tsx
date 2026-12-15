@@ -8,14 +8,28 @@ import {
   type PointerEvent,
 } from 'react';
 import {
+  getBoundaryCornerCutShape,
+  getBoundaryCornerCutsIssue,
+  getSafariBarrierEdgeKey,
+  getSafariBarrierRouteCrossings,
   getSafariGate,
+  ownsParkTile,
   type BuildingResponse,
+  type BoundaryCornerCut,
   type ParkSafariResponse,
+  type ParkOperationsResponse,
+  type SafariBarrierSegment,
   type SafariTile,
+  type SafariZone,
   type SafariZoneKind,
 } from '@dino-park/shared';
 import { gridToScreen, screenToGrid } from '@game/engine/IsometricGrid';
-import { getBuildingRasterArtwork, getCompletedBuildingArtworkLevel } from '@game/parkArtwork';
+import { safariBarrierGeometry, SECONDARY_FENCE_HEIGHT } from '@game/engine/SafariBarrierVisual';
+import {
+  getBuildingRasterArtwork,
+  getCompletedBuildingArtworkLevel,
+  SAFARI_CARNIVORE_FENCE_HEIGHT,
+} from '@game/parkArtwork';
 import {
   drawSafariPark,
   safariDinosaurArt,
@@ -26,8 +40,9 @@ import {
   sameSafariTile,
   safariDraftLayout,
   safariTileKey,
+  type SafariBarrierEdge,
   type SafariDraft,
-  type SafariTool,
+  type SafariMapTool,
 } from './safariEditor';
 
 type Point = { x: number; y: number };
@@ -49,14 +64,22 @@ type SafariMapProps = {
   draft: SafariDraft;
   buildings: readonly BuildingResponse[];
   pathTiles: readonly SafariTile[];
+  pathEdges?: ParkOperationsResponse['pathEdges'];
+  fences?: ParkOperationsResponse['fenceLayout'];
   zone: SafariZoneKind;
-  tool: SafariTool | null;
+  tool: SafariMapTool | null;
   canEdit: boolean;
   stage?: 0 | 1;
   traveling: boolean;
   route: SafariTile[];
+  barrierSelection?: SafariBarrierEdge;
+  blockedEdge?: SafariBarrierEdge;
+  cornerSelection?: BoundaryCornerCut;
+  breachPath?: readonly SafariTile[];
   onArrive: () => void;
   onApply: (tile: SafariTile, remove: boolean) => void;
+  onBarrierSelect: (edge: SafariBarrierEdge) => void;
+  onCornerSelect: (cut: BoundaryCornerCut) => void;
 };
 
 const MIN_ZOOM = 0.18;
@@ -86,47 +109,149 @@ function centerOn(tiles: SafariTile[], size: Viewport, maxZoom = 0.96): SafariCa
   };
 }
 
-function plotCorners({ width, height }: Viewport) {
+function plotCorners({ width, height, minX = 0, minY = 0 }: ParkSafariResponse['bounds']) {
   return [
-    { x: 0, y: 0 },
-    { x: width - 1, y: 0 },
-    { x: 0, y: height - 1 },
+    { x: minX, y: minY },
+    { x: width - 1, y: minY },
+    { x: minX, y: height - 1 },
     { x: width - 1, y: height - 1 },
   ];
 }
 
-function selectPlotFocus(draft: SafariDraft, bounds: Viewport) {
-  const tiles = [...draft.zones.herbivore.tiles, ...draft.zones.carnivore.tiles];
+function selectPlotFocus(draft: SafariDraft, bounds: ParkSafariResponse['bounds']) {
+  const tiles = [
+    ...draft.zones.herbivore.tiles,
+    ...draft.zones.carnivore.tiles,
+    ...(draft.secondaryBarrier ?? []).flatMap(({ from, to }) => [from, to]),
+  ];
   return tiles.length > 0 ? tiles : plotCorners(bounds);
 }
 
+function toWorld(point: Point, camera: SafariCamera, size: Viewport): Point {
+  return {
+    x: camera.x + (point.x - size.width / 2) / camera.zoom,
+    y: camera.y + (point.y - size.height / 2) / camera.zoom,
+  };
+}
+
 function visibleTile(point: Point, camera: SafariCamera, size: Viewport) {
-  return screenToGrid(
-    camera.x + (point.x - size.width / 2) / camera.zoom,
-    camera.y + (point.y - size.height / 2) / camera.zoom,
+  const world = toWorld(point, camera, size);
+  return screenToGrid(world.x, world.y);
+}
+
+const neighborSteps: Point[] = [
+  { x: -1, y: 0 },
+  { x: 1, y: 0 },
+  { x: 0, y: -1 },
+  { x: 0, y: 1 },
+];
+
+const corners = [
+  { key: 'nw', x: -0.5, y: -0.5 },
+  { key: 'ne', x: 0.5, y: -0.5 },
+  { key: 'se', x: 0.5, y: 0.5 },
+  { key: 'sw', x: -0.5, y: 0.5 },
+] as const;
+
+function cornerEdges(cut: BoundaryCornerCut, zone: SafariZone): SafariBarrierEdge[] {
+  const { axis, sides } = getBoundaryCornerCutShape(cut);
+  return zone.cornerCuts?.some(({ tile }) => sameSafariTile(tile, cut.tile))
+    ? [{ from: cut.tile, to: cut.tile, axis }]
+    : sides.map((to) => ({ from: cut.tile, to }));
+}
+
+function visibleCorner(
+  tile: SafariTile,
+  world: Point,
+  zone: SafariZone,
+): BoundaryCornerCut | undefined {
+  const existing = zone.cornerCuts?.find((cut) => sameSafariTile(cut.tile, tile));
+  if (existing) return existing;
+  let nearest: BoundaryCornerCut | undefined;
+  let score = Infinity;
+  for (const corner of corners) {
+    const cut = { tile, corner: corner.key };
+    if (getBoundaryCornerCutsIssue([cut], zone.tiles)) continue;
+    const point = gridToScreen(tile.x + corner.x, tile.y + corner.y);
+    const distance = Math.hypot(world.x - point.x, world.y - point.y);
+    if (distance >= score) continue;
+    nearest = cut;
+    score = distance;
+  }
+  return nearest;
+}
+
+function barrierDistance(point: Point, edge: SafariBarrierEdge, lift = 0) {
+  const { left, right } = safariBarrierGeometry(edge);
+  const dx = right.x - left.x;
+  const dy = right.y - left.y;
+  const along = constrain(
+    ((point.x - left.x) * dx + (point.y + lift - left.y) * dy) / (dx * dx + dy * dy),
+    0,
+    1,
   );
+  return Math.hypot(point.x - left.x - dx * along, point.y + lift - left.y - dy * along);
+}
+
+function visibleBarrier(
+  point: Point,
+  camera: SafariCamera,
+  size: Viewport,
+  withinPlot: (tile: SafariTile) => boolean,
+  segments: readonly SafariBarrierSegment[],
+): SafariBarrierEdge | undefined {
+  const world = toWorld(point, camera, size);
+  const from = screenToGrid(world.x, world.y);
+  let nearest: SafariBarrierEdge | undefined;
+  let score = 12 / camera.zoom;
+  for (const edge of segments) {
+    const distance = Math.min(
+      barrierDistance(world, edge),
+      barrierDistance(world, edge, SECONDARY_FENCE_HEIGHT / 2),
+      barrierDistance(world, edge, SECONDARY_FENCE_HEIGHT),
+    );
+    if (distance <= score) {
+      nearest = edge;
+      score = distance;
+    }
+  }
+  const edges: SafariBarrierEdge[] = withinPlot(from)
+    ? neighborSteps
+        .map(({ x, y }) => ({ from, to: { x: from.x + x, y: from.y + y } }))
+        .filter(({ to }) => withinPlot(to))
+    : [];
+  // Keep a direct hit on a raised segment, while allowing a closer bare edge to win.
+  score = nearest ? score - 1 / camera.zoom : Infinity;
+  for (const edge of edges) {
+    const distance = barrierDistance(world, edge);
+    if (distance < score) {
+      nearest = edge;
+      score = distance;
+    }
+  }
+  return nearest;
 }
 
 function canPaintRemove(
   draft: SafariDraft,
   zone: SafariZoneKind,
-  tool: SafariTool | null,
+  tool: SafariMapTool | null,
   tile: SafariTile,
 ) {
-  if (!tool || tool === 'stop') return false;
+  if (!tool || tool === 'stop' || tool === 'barrier') return false;
   return draft.zones[zone][tool === 'fence' ? 'tiles' : tool].some(
     (entry) => safariTileKey(entry) === safariTileKey(tile),
   );
 }
 
-function edgeCamera(camera: SafariCamera, bounds: Viewport): SafariCamera {
-  const left = gridToScreen(0, bounds.height - 1).x;
-  const right = gridToScreen(bounds.width - 1, 0).x;
-  const bottom = gridToScreen(bounds.width - 1, bounds.height - 1).y;
+function edgeCamera(camera: SafariCamera, bounds: ParkSafariResponse['bounds']): SafariCamera {
+  const corners = plotCorners(bounds).map(({ x, y }) => gridToScreen(x, y));
+  const x = corners.map((point) => point.x);
+  const y = corners.map((point) => point.y);
   return {
     ...camera,
-    x: constrain(camera.x, left - 70, right + 70),
-    y: constrain(camera.y, -70, bottom + 70),
+    x: constrain(camera.x, Math.min(...x) - 70, Math.max(...x) + 70),
+    y: constrain(camera.y, Math.min(...y) - 70, Math.max(...y) + 70),
   };
 }
 
@@ -146,14 +271,22 @@ export default function SafariMap({
   draft,
   buildings,
   pathTiles,
+  pathEdges,
+  fences,
   zone,
   tool,
   canEdit,
   stage,
   traveling,
   route,
+  barrierSelection,
+  blockedEdge,
+  cornerSelection,
+  breachPath,
   onArrive,
   onApply,
+  onBarrierSelect,
+  onCornerSelect,
 }: SafariMapProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -206,6 +339,10 @@ export default function SafariMap({
           1,
         )
       : 0;
+  const jeepCrossings = useMemo(
+    () => getSafariBarrierRouteCrossings(safari.layout, tour?.path ?? []),
+    [safari.layout, tour?.path],
+  );
 
   useEffect(() => {
     let current = true;
@@ -297,15 +434,37 @@ export default function SafariMap({
       draft,
       buildings,
       pathTiles,
+      pathEdges,
+      fences,
       images,
       activeZone: zone,
       selectedTile: editing && focused ? tile : undefined,
+      selectedEdges: editing
+        ? tool === 'barrier' && barrierSelection
+          ? [barrierSelection]
+          : tool === 'fence' && cornerSelection
+            ? cornerEdges(cornerSelection, draft.zones[zone])
+            : undefined
+        : undefined,
+      blockedEdge: editing ? blockedEdge : undefined,
+      breachPath,
       route: editing ? route : tour?.path,
       tourView: view,
       gate: gate ?? undefined,
       gateOpening,
       jeep,
       jeepFlipped,
+      barrierOpening: (segment) => {
+        if (segment.kind !== 'gate') return 0;
+        if (segment.open) return 1;
+        const crossing = jeepCrossings.get(getSafariBarrierEdgeKey(segment));
+        if (!traveling || crossing === undefined || !jeepMotion) return 0;
+        return constrain(
+          (GATE_APPROACH_TILES - Math.abs(jeepMotion.pathProgress - crossing)) / GATE_SWING_TILES,
+          0,
+          1,
+        );
+      },
       edit: editing && canEdit,
     });
   }, [
@@ -319,19 +478,36 @@ export default function SafariMap({
     gateOpening,
     images,
     jeep,
+    jeepCrossings,
     jeepFlipped,
+    jeepMotion,
+    barrierSelection,
+    blockedEdge,
+    cornerSelection,
+    breachPath,
     pathTiles,
+    pathEdges,
+    fences,
     safari,
     route,
     size,
     tile,
+    tool,
     tour,
+    traveling,
     view,
     zone,
   ]);
 
-  const inBounds = (p: SafariTile) =>
-    p.x >= 0 && p.x < safari.bounds.width && p.y >= 0 && p.y < safari.bounds.height;
+  const inBounds = ({ x, y }: SafariTile) =>
+    ownsParkTile(
+      safari.bounds.baseWidth ?? safari.bounds.width,
+      safari.bounds.baseHeight ?? safari.bounds.height,
+      safari.bounds.earlyParcel,
+      x,
+      y,
+      safari.bounds.islandParcelIds,
+    );
   const pointerPosition = ({
     clientX,
     clientY,
@@ -376,7 +552,7 @@ export default function SafariMap({
     const dy = point.y - action.start.y;
     const moved = Math.hypot(dx, dy) > 6;
     if (!moved && !action.moved) return;
-    if (action.edit) {
+    if (action.edit && tool !== 'barrier') {
       if (!action.moved && tool !== 'stop') paint(action, action.startTile);
       if (tool !== 'stop') drawCursorPath(action, nextTile, (p) => paint(action, p));
       if (inBounds(nextTile)) setTile(nextTile);
@@ -398,8 +574,34 @@ export default function SafariMap({
     const action = gesture.current;
     if (!action || action.id !== event.pointerId) return;
     gesture.current = null;
-    const nextTile = visibleTile(pointerPosition(event), camera, size);
-    if (action.edit && (!action.moved || tool === 'stop')) paint(action, nextTile);
+    const point = pointerPosition(event);
+    const nextTile = visibleTile(point, camera, size);
+    if (action.edit && tool === 'barrier' && !action.moved) {
+      const edge = visibleBarrier(point, camera, size, inBounds, draft.secondaryBarrier ?? []);
+      if (edge) onBarrierSelect(edge);
+    } else if (action.edit && tool !== 'barrier' && (!action.moved || tool === 'stop')) {
+      const world = toWorld(point, camera, size);
+      const pen = draft.zones[zone];
+      const lift = zone === 'carnivore' ? SAFARI_CARNIVORE_FENCE_HEIGHT : 13;
+      const corner =
+        tool === 'fence'
+          ? (visibleCorner(nextTile, world, pen) ??
+            [lift, lift / 2]
+              .map((height) => {
+                const ground = { x: world.x, y: world.y + height };
+                const cut = visibleCorner(screenToGrid(ground.x, ground.y), ground, pen);
+                return cut &&
+                  cornerEdges(cut, pen).some(
+                    (edge) => barrierDistance(world, edge, height) <= 9 / camera.zoom,
+                  )
+                  ? cut
+                  : undefined;
+              })
+              .find((cut) => cut))
+          : undefined;
+      if (corner) onCornerSelect(corner);
+      else paint(action, nextTile);
+    }
     if (inBounds(nextTile)) setTile(nextTile);
   };
   const mapKeys = (event: KeyboardEvent<HTMLCanvasElement>) => {
@@ -407,7 +609,20 @@ export default function SafariMap({
     const current = tile ?? screenToGrid(camera.x, camera.y);
     if (canEdit && tool && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
-      if (inBounds(current)) onApply(current, canPaintRemove(draft, zone, tool, current));
+      if (!inBounds(current)) return;
+      if (tool === 'barrier') {
+        const existing = draft.secondaryBarrier?.find(
+          ({ from, to }) => sameSafariTile(from, current) || sameSafariTile(to, current),
+        );
+        onBarrierSelect(existing ?? { from: current, to: current, axis: 'horizontal' });
+      } else {
+        const corner =
+          tool === 'fence'
+            ? visibleCorner(current, gridToScreen(current.x, current.y), draft.zones[zone])
+            : undefined;
+        if (corner) onCornerSelect(corner);
+        else onApply(current, canPaintRemove(draft, zone, tool, current));
+      }
       return;
     }
     const directions: Record<string, Point> = {
@@ -419,9 +634,28 @@ export default function SafariMap({
     const direction = directions[event.key];
     if (!direction) return;
     event.preventDefault();
+    if (tool === 'fence' && canEdit && event.shiftKey && inBounds(current)) {
+      const cursorCorner = {
+        ArrowLeft: 'nw',
+        ArrowRight: 'se',
+        ArrowUp: 'ne',
+        ArrowDown: 'sw',
+      } as const;
+      const cut = {
+        tile: current,
+        corner: cursorCorner[event.key as keyof typeof cursorCorner],
+      };
+      if (!getBoundaryCornerCutsIssue([cut], draft.zones[zone].tiles)) onCornerSelect(cut);
+      return;
+    }
+    if (tool === 'barrier' && canEdit && event.shiftKey && inBounds(current)) {
+      const to = { x: current.x + direction.x, y: current.y + direction.y };
+      if (inBounds(to)) onBarrierSelect({ from: current, to });
+      return;
+    }
     const next = {
-      x: constrain(current.x + direction.x, 0, safari.bounds.width - 1),
-      y: constrain(current.y + direction.y, 0, safari.bounds.height - 1),
+      x: constrain(current.x + direction.x, safari.bounds.minX ?? 0, safari.bounds.width - 1),
+      y: constrain(current.y + direction.y, safari.bounds.minY ?? 0, safari.bounds.height - 1),
     };
     const p = gridToScreen(next.x, next.y);
     setTile(next);
@@ -438,7 +672,15 @@ export default function SafariMap({
         ref={canvasRef}
         role="application"
         tabIndex={0}
-        aria-label={editing ? '사파리 지도. 방향키로 칸 선택, Enter로 편집' : '지프 관람 지도'}
+        aria-label={
+          !editing
+            ? '지프 관람 지도'
+            : tool === 'fence'
+              ? '사파리 지도. 방향키로 이동, Enter로 울타리 모서리 선택 또는 편집'
+              : tool === 'barrier'
+                ? '사파리 지도. 방향키로 이동, Enter로 차단선 선택'
+                : '사파리 지도. 방향키로 칸 선택, Enter로 편집'
+        }
         data-camera-x={camera.x}
         data-camera-y={camera.y}
         data-camera-zoom={camera.zoom}

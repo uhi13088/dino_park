@@ -1,3 +1,8 @@
+import { scheduleSupport } from '../great-figure/support-work';
+import { teamInclude, teamOf, shortened, support } from '../great-figure/figure-support';
+import { researchAt, effectOf, expeditionEggHatchSeconds } from '@dino-park/game-data';
+import { collectionBoundary, collectOnce, CollectionDto } from '../park/park-collection';
+import type { Park } from '@prisma/client';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type Exploration, type HatchingQueue } from '@prisma/client';
 import {
@@ -38,7 +43,16 @@ export class FirstExpeditionService {
   private async load(tx: Tx, userId: string) {
     const park = await tx.park.findUnique({
       where: { userId },
-      include: { buildings: true, dinosaurs: true, dinosaurCollections: true },
+      include: {
+        ...teamInclude,
+        buildings: true,
+        dinosaurs: true,
+        dinosaurCollections: true,
+        technologyResearch: {
+          where: { technologyId: { startsWith: 'care-' } },
+          select: { technologyId: true, level: true, completesAt: true },
+        },
+      },
     });
     if (!park) throw new NotFoundException('파크를 찾을 수 없습니다.');
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
@@ -117,7 +131,7 @@ export class FirstExpeditionService {
         ? getHatchingEggState(
             egg,
             egg.speciesId ?? FIRST_EXPEDITION.speciesId,
-            FIRST_EXPEDITION.hatchSeconds,
+            shortened(FIRST_EXPEDITION.hatchSeconds, support(teamOf(park), 'hatch')),
           )
         : null,
       dinosaur: owned
@@ -135,7 +149,11 @@ export class FirstExpeditionService {
             isInPark: owned.isInPark,
           }
         : null,
-      hatchingSlots: getHatchingSlots(park.buildings, world.queue),
+      hatchingSlots: getHatchingSlots(
+        park.buildings,
+        world.queue,
+        effectOf(researchAt(park.technologyResearch), 'care-hatch-capacity'),
+      ),
       reusedExisting,
     };
   }
@@ -188,7 +206,12 @@ export class FirstExpeditionService {
       const egg = await this.ownedEgg(tx, userId, id);
       if (!egg.readyToStart || egg.completed) return this.response(tx, userId);
       const world = await this.load(tx, userId);
-      const slots = getHatchingSlots(world.park.buildings, world.queue);
+      const levels = researchAt(world.park.technologyResearch);
+      const slots = getHatchingSlots(
+        world.park.buildings,
+        world.queue,
+        effectOf(levels, 'care-hatch-capacity'),
+      );
       if (slots.used >= slots.total)
         throw new BadRequestException('부화 슬롯이 가득 찼어요. 먼저 완료된 알을 수령해주세요.');
       let hatchSeconds: number = FIRST_EXPEDITION.hatchSeconds;
@@ -197,15 +220,25 @@ export class FirstExpeditionService {
         const reward = source?.reward as DriveMissionReward | undefined;
         if (reward?.type !== 'egg' || reward.speciesId !== egg.speciesId || !reward.hatchSeconds)
           throw new BadRequestException('이 알의 부화 정보를 확인하지 못했어요.');
-        hatchSeconds = reward.hatchSeconds;
+        hatchSeconds = expeditionEggHatchSeconds(reward.hatchSeconds, levels);
       }
+      const helper = support(teamOf(world.park), 'hatch');
+      const duration = shortened(hatchSeconds, helper);
       const now = new Date();
+      if (duration < hatchSeconds)
+        await scheduleSupport(
+          tx,
+          userId,
+          helper,
+          'hatch:' + id,
+          new Date(now.getTime() + duration * 1000),
+        );
       await tx.hatchingQueue.update({
         where: { id },
         data: {
           readyToStart: false,
           startedAt: now,
-          completesAt: new Date(now.getTime() + hatchSeconds * 1000),
+          completesAt: new Date(now.getTime() + duration * 1000),
         },
       });
       return this.response(tx, userId);
@@ -249,56 +282,115 @@ export class FirstExpeditionService {
       const species = this.legacySpecies(egg);
       if (!species) throw new BadRequestException('등록되지 않은 종의 알입니다. 알은 보존됩니다.');
       const park = await tx.park.findUniqueOrThrow({ where: { userId } });
-      const dinosaur = await tx.dinosaur.create({
-        data: {
-          parkId: park.id,
-          speciesId: species.id,
-          positionX: 9,
-          positionY: 9,
-          isInPark: false,
-          happiness: 100,
-          hunger: 0,
-          intimacy: 0,
-        },
-      });
-      await tx.dinosaurCollection.upsert({
-        where: { parkId_speciesId: { parkId: park.id, speciesId: species.id } },
-        create: { parkId: park.id, speciesId: species.id, firstCollectedAt: dinosaur.createdAt },
-        update: {},
-      });
-      await tx.hatchingQueue.update({
-        where: { id },
-        data: { completed: true, claimedDinosaurId: dinosaur.id },
-      });
-      if (egg.sourceExplorationId) {
-        const source = await this.ownedMission(tx, userId, egg.sourceExplorationId);
-        if (source.missionId === FIRST_EXPEDITION.id) {
-          await grantHatchingExperience(
-            tx,
-            userId,
-            park,
-            IGUANODON_CARE_RECEIPT,
-            FIRST_EXPEDITION.careXp,
-          );
-        }
-      }
-      if (
-        EARLY_DRIVE_MISSIONS.some(
-          ({ reward }) => reward.type === 'egg' && reward.speciesId === species.id,
-        )
-      ) {
-        await grantHatchingExperience(
-          tx,
-          userId,
-          park,
-          parentCareReceipt(species.id),
-          EARLY_PARENT_HATCH_XP,
-        );
-      }
+      const dinosaur = await this.finish(tx, userId, egg, park, species.id);
       return {
         ...(await this.response(tx, userId)),
         hatchedDinosaur: { id: dinosaur.id, speciesId: dinosaur.speciesId },
       };
     });
+  }
+
+  private async finish(tx: Tx, userId: string, egg: HatchingQueue, park: Park, speciesId: string) {
+    const grace = egg.sourceDriveId
+      ? effectOf(researchAt((await this.load(tx, userId)).park.technologyResearch), 'care-nursery')
+      : 0;
+    const born = Date.now();
+    const id = egg.id;
+    const dinosaur = await tx.dinosaur.create({
+      data: {
+        parkId: park.id,
+        speciesId: speciesId,
+        ...(grace ? { careProgress: { nurseryUntil: born + grace * 1000 } } : {}),
+        positionX: 9,
+        positionY: 9,
+        isInPark: false,
+        happiness: 100,
+        hunger: 0,
+        intimacy: 0,
+      },
+    });
+    await tx.dinosaurCollection.upsert({
+      where: { parkId_speciesId: { parkId: park.id, speciesId: speciesId } },
+      create: { parkId: park.id, speciesId: speciesId, firstCollectedAt: dinosaur.createdAt },
+      update: {},
+    });
+    await tx.hatchingQueue.update({
+      where: { id },
+      data: { completed: true, claimedDinosaurId: dinosaur.id },
+    });
+    if (egg.sourceExplorationId) {
+      const source = await this.ownedMission(tx, userId, egg.sourceExplorationId);
+      if (source.missionId === FIRST_EXPEDITION.id) {
+        await grantHatchingExperience(
+          tx,
+          userId,
+          park,
+          IGUANODON_CARE_RECEIPT,
+          FIRST_EXPEDITION.careXp,
+        );
+      }
+    }
+    if (
+      EARLY_DRIVE_MISSIONS.some(
+        ({ reward }) => reward.type === 'egg' && reward.speciesId === speciesId,
+      )
+    ) {
+      await grantHatchingExperience(
+        tx,
+        userId,
+        park,
+        parentCareReceipt(speciesId),
+        EARLY_PARENT_HATCH_XP,
+      );
+    }
+
+    return dinosaur;
+  }
+  async collect(userId: string, input: CollectionDto) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const { settledAt: now } = await this.operations.settleInTransaction(tx, userId, true);
+        const park = await tx.park.findUniqueOrThrow({ where: { userId } });
+        return collectOnce(tx, userId, park.id, 'hatch', input, async () => {
+          const received: string[] = [],
+            held: string[] = [],
+            items: string[] = [];
+          const after = await collectionBoundary(tx, park, now);
+          const known = await tx.hatchingQueue.findMany({
+            where: { userId, completed: true, claimedDinosaurId: { not: null } },
+            distinct: ['speciesId'],
+            select: { speciesId: true },
+          });
+          const eggs = await tx.hatchingQueue.findMany({
+            where: {
+              id: { in: input.ids },
+              completed: false,
+              readyToStart: false,
+              sourceExplorationId: null,
+              userId,
+              completesAt: { lte: now },
+            },
+          });
+          for (const id of input.ids) {
+            const egg = eggs.find((row) => row.id === id);
+            const species = egg?.speciesId && getDinosaurById(egg.speciesId);
+            if (
+              !egg ||
+              !species ||
+              egg.startedAt.getTime() < after ||
+              !known.some((k) => k.speciesId === egg.speciesId)
+            ) {
+              held.push('첫 부화, 주간·레벨 전환 또는 완료 상태를 개별 확인하세요.');
+              continue;
+            }
+            await this.finish(tx, userId, egg, park, species.id);
+            received.push(id);
+            items.push(species.nameKo);
+          }
+          return { received, held, items };
+        });
+      },
+      { timeout: 15000 },
+    );
   }
 }

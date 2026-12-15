@@ -7,6 +7,8 @@ export function useParkMapPin<T extends HTMLElement>(
   x: number,
   y: number,
   minTop = 54,
+  minZoom = 0.2,
+  maxZoom = Infinity,
 ) {
   const pinRef = useRef<T>(null);
 
@@ -21,7 +23,12 @@ export function useParkMapPin<T extends HTMLElement>(
       const left = width / 2 + (x - camera.x) * camera.zoom;
       const top = height / 2 + (y - camera.y) * camera.zoom;
       pin.hidden =
-        camera.zoom < 0.2 || left < 66 || left > width - 66 || top < minTop || top > height - 54;
+        camera.zoom < minZoom ||
+        camera.zoom >= maxZoom ||
+        left < 66 ||
+        left > width - 66 ||
+        top < minTop ||
+        top > height - 54;
       pin.style.left = `${left}px`;
       pin.style.top = `${top}px`;
     };
@@ -38,7 +45,7 @@ export function useParkMapPin<T extends HTMLElement>(
       observer?.disconnect();
       window.removeEventListener('resize', placePin);
     };
-  }, [engine, mapRef, x, y, minTop]);
+  }, [engine, mapRef, x, y, minTop, minZoom, maxZoom]);
 
   return pinRef;
 }

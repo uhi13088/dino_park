@@ -51,7 +51,9 @@ export function describeExhibitPlacement(
       after.visitorsPerMinute <= before.visitorsPerMinute
     ) {
       if (!after.admittingVisitors) explanation = '파크를 개장하면 손님이 들어와요.';
-      else if (after.gateCapacity <= after.exhibitCapacity)
+      else if (after.harbor.visitorsPerMinute === after.visitorsPerMinute)
+        explanation = '선착장 배편이 가득 차서, 관람 수요가 늘어도 입장 속도는 그대로예요.';
+      else if (after.gateCapacity === after.visitorsPerMinute)
         explanation = '관람 수요가 늘어도 입구 처리량이 같으면 입장 속도는 늘지 않아요.';
       else explanation = '관람 수요가 늘어도 동시 수용 인원이 같으면 입장 속도는 늘지 않아요.';
     }
