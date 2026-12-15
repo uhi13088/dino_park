@@ -1,3 +1,4 @@
+import { teamInclude } from '../great-figure/figure-support';
 import { NotFoundException } from '@nestjs/common';
 import {
   EARLY_DRIVE_MISSIONS,
@@ -28,13 +29,18 @@ export async function loadScoutWorld(tx: Tx, userId: string, now: Date) {
   const park = await tx.park.findUnique({
     where: { userId },
     include: {
+      ...teamInclude,
       buildings: { select: { typeId: true, level: true, status: true } },
       dinosaurCollections: { select: { speciesId: true } },
-      dinosaurs: { select: { speciesId: true } },
+      dinosaurs: { where: { isRelief: false }, select: { speciesId: true } },
       firstSynthesis: { select: { claimedAt: true, exhibitedAt: true } },
       technologyResearch: {
         where: { completesAt: { lte: now } },
         select: { technologyId: true, level: true, completesAt: true },
+      },
+      hybridSurveys: {
+        where: { OR: [{ activeSlot: { not: null } }, { refund: { gt: 0 } }] },
+        orderBy: { createdAt: 'asc' },
       },
       scouts: { orderBy: { slot: 'asc' } },
     },
@@ -50,6 +56,8 @@ export async function loadScoutWorld(tx: Tx, userId: string, now: Date) {
     pendingDriveReward,
     flags,
     lastReport,
+    transferHistory,
+    recentGrowth,
   ] = await Promise.all([
     tx.currency.findUniqueOrThrow({ where: { userId } }),
     tx.hatchingQueue.findMany({ where: { userId, completed: false } }),
@@ -59,6 +67,7 @@ export async function loadScoutWorld(tx: Tx, userId: string, now: Date) {
     }),
     tx.scoutAssignment.groupBy({
       by: ['missionId'],
+      _count: { _all: true },
       where: { scout: { parkId: park.id }, claimedAt: { not: null } },
     }),
     tx.driveRun.groupBy({
@@ -79,10 +88,27 @@ export async function loadScoutWorld(tx: Tx, userId: string, now: Date) {
       where: { scout: { parkId: park.id }, claimedAt: { not: null } },
       orderBy: [{ claimedAt: 'desc' }, { id: 'desc' }],
     }),
+    park.level >= 20 && park.leaderId === 'leo'
+      ? tx.scoutAssignment.findMany({
+          where: { scout: { parkId: park.id }, completesAt: { lte: now } },
+          orderBy: [{ completesAt: 'desc' }, { id: 'desc' }],
+          distinct: ['scoutId'],
+          select: { spotId: true, scoutId: true },
+        })
+      : [],
+    park.level >= 20
+      ? tx.parkGrowthClaim.findMany({
+          where: { parkId: park.id, goalId: { startsWith: 'survey-complete:' } },
+          select: { goalId: true },
+        })
+      : [],
   ]);
   const research = completedTechnologyLevels(park.technologyResearch, now);
   return {
     park,
+    transferHistory,
+    recentGrowth,
+    cappedMissions: claimedAssignments.filter((a) => a._count?._all >= 2).map((a) => a.missionId),
     currency,
     assignments,
     lastReport,

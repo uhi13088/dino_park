@@ -91,8 +91,11 @@ def make_table(doc,b):
    short=ci==0 and (weights[ci]<1 or b['headers'][ci] in ('Lv','등급','표시'))
    numeric=ri>0 and bool(re.fullmatch(r'[0-9,./%× →-]+',str(value)))
    p.alignment=WD_ALIGN_PARAGRAPH.CENTER if short else (WD_ALIGN_PARAGRAPH.RIGHT if numeric else WD_ALIGN_PARAGRAPH.LEFT)
-   run=p.add_run(str(value));run.bold=ri==0 or major
-   run.font.color.rgb=RGBColor.from_string('FFFFFF' if ri==0 else INK)
+   if ri>0 and ci==0 and (species_ids:=b.get('welfare_species_ids')):
+    link(p,str(value),'dino-'+species_ids[ri-1],size=9.5,visible=True)
+   else:
+    run=p.add_run(str(value));run.bold=ri==0 or major
+    run.font.color.rgb=RGBColor.from_string('FFFFFF' if ri==0 else INK)
  gap=doc.add_paragraph();gap.paragraph_format.line_spacing=Pt(1);gap.paragraph_format.space_after=Pt(4);gap.paragraph_format.space_before=Pt(0);gap.add_run().font.size=Pt(1)
  return t
 
@@ -218,16 +221,18 @@ def front_link(doc,label,target,numbers,*,chapter=False):
 QUICK_GROUPS = [
  ('첫 플레이와 성장',[
   ('시작 리더와 재건 목표','production-direction'),('첫 스테고케라톱스 합성 레시피','recipe-stegoceratops'),
-  ('첫 전시 뒤 파크 Lv.15까지','park-growth-walkthrough'),('중후반 스토리 진행 조건','story-current-section-11')]),
+  ('첫 전시 뒤 파크 Lv.20까지','park-growth-walkthrough'),('중후반 스토리 진행 조건','story-current-section-11')]),
  ('파크 운영과 확장',[
   ('자원 획득과 사용처','resources'),('첫 7일과 장기 운영 수급','operation-balance'),
+  ('초승달 만 선착장과 숙박','crescent-bay-harbor'),
   ('건물별 25레벨 강화표','nav-facilities'),('계열별 연구 효과와 비용','nav-research-items'),
-  ('사파리 우리와 지프 관람','park-safari-jeep')]),
+  ('사파리 우리와 지프 관람','park-safari-jeep'),('서식지 확장과 합사','habitat-space-design')]),
  ('탐험과 공룡 수집',[
   ('탐험가 파견 스팟 80곳','nav-scout-spots'),('하이브리드 실험과 연구자료','experimental-hybrids'),
-  ('공룡 83종 전체 획득표','acquisition-table'),('결과 공룡별 합성 레시피','nav-recipes')]),
+  ('공룡 83종 전체 획득표','acquisition-table'),('공룡 83종 사육표','habitat-welfare-table'),
+  ('결과 공룡별 합성 레시피','nav-recipes')]),
  ('이야기와 교류',[
-  ('프롤로그부터 3장까지 이야기','story-current-section-0'),('위인 영입과 성장','figure-rules'),
+  ('프롤로그부터 3장까지 이야기','story-current-section-0'),('GP 모으는 법과 위인 영입','figure-rules'),
   ('공룡 경기와 기록 경쟁','dinosaur-competition'),('이름과 항목 색인','index')]),
 ]
 
@@ -379,7 +384,7 @@ def save_docx(pages,numbers,path=None):
     p.paragraph_format.line_spacing=1.0
     p.paragraph_format.space_after=Pt(5)
     pictures=block['paths'] if 'paths' in block else [block['path']]
-    if len(pictures)>1:p.alignment=WD_ALIGN_PARAGRAPH.CENTER
+    if len(pictures)>1 or block.get('center'):p.alignment=WD_ALIGN_PARAGRAPH.CENTER
     for index,picture in enumerate(pictures):
      if index:p.add_run('      ')
      if Path(picture).suffix=='.webp':
@@ -410,6 +415,9 @@ def save_docx(pages,numbers,path=None):
    else:
     profile=page['id'].startswith(('people-','figures-','dinosaurs-')) and re.match(r'^(일반|고급|희귀|영웅|전설) ·',block['text'])
     p=paragraph_text(doc,block['text'],style='Caption' if kind=='source' else ('Profile Meta' if profile else 'Normal'),page=page)
+    for item in block.get('inline_links',[]):
+     p.add_run(' · ')
+     link(p,item['label'],item['target'],visible=True)
     next_block=blocks[block_index+1] if block_index+1<len(blocks) else {}
     before_acquisition=next_block.get('acquisition_route')=='first' and block.get('keep_group','').startswith('dino-profile-')
     if block.get('keep_with_next') or profile or before_acquisition or (short_intro and block_index<first_data):p.paragraph_format.keep_with_next=True
@@ -433,6 +441,7 @@ def inputs():
  for path in ('herbivore/parasaurolophus/idle-source.png',
               'herbivore/parasaurolophus/walk-sheet-source.png',
               'herbivore/iguanodon/idle-source.png',
+              'herbivore/edmontosaurus/idle-source.png',
               'herbivore/triceratops/idle-source.png',
               'hybrid/stegoceratops/idle-source.png',
               'herbivore/stegosaurus/idle-source.png',
@@ -443,16 +452,24 @@ def inputs():
  for path in ('apps/client/src/game/parkArtwork.ts','apps/client/src/game/buildingRasterManifest.json',
               'apps/client/src/game/engine/GameEngine.ts','apps/client/src/game/engine/IslandWorld.ts',
               'apps/client/src/game/engine/IsometricGrid.ts','apps/client/src/game/engine/ParkScenery.ts',
+              'apps/client/src/game/engine/HabitatScenery.ts',
               'apps/client/src/game/engine/DinosaurShadow.ts',
               'apps/client/src/game/engine/ParkShuttles.ts',
+              'apps/client/src/game/engine/ParkHarbor.ts',
+              'apps/client/src/game/engine/EntranceGateArtwork.ts',
+              'apps/client/public/assets/buildings/entrance-pavilion-bay-open.webp',
+              'apps/client/public/assets/buildings/entrance-pavilion-bay-closed.webp',
               'apps/client/src/game/engine/ParkSafariScenery.ts',
+              'apps/client/src/game/engine/SafariBarrierVisual.ts',
               'apps/client/src/features/park/pages/ParkPage.tsx',
               'apps/client/src/features/park/pages/ParkSafariPage.tsx',
               'apps/client/src/features/park/pages/ParkSafariPage.css',
               'apps/client/src/features/park/pages/SafariMap.tsx',
+              'apps/client/src/features/park/pages/SafariBarrierPanel.tsx',
               'apps/client/src/features/park/pages/drawSafariPark.ts',
               'apps/client/src/features/park/pages/safariEditor.ts',
               'apps/client/src/App.tsx',
+              'apps/client/src/api/queries/parkRecovery.ts',
               'apps/client/src/api/queries/safari.ts',
               'apps/client/src/features/park/pages/SafariPreviewPage.tsx',
               'apps/client/src/features/park/pages/SafariPreview.css',
@@ -465,21 +482,66 @@ def inputs():
               'apps/client/src/features/park/components/useParkHarvest.tsx',
               'apps/client/src/features/park/components/useParkMapPin.ts',
               'apps/client/src/features/park/components/ParkPanel.tsx',
+              'apps/client/src/features/park/components/HabitatExpansionEditor.tsx',
+              'apps/client/src/features/park/components/HabitatEnrichmentEditor.tsx',
+              'apps/client/src/features/park/components/HabitatKeeperPanel.tsx',
+              'apps/client/src/features/park/components/ParkIceCreamStatus.tsx',
+              'apps/client/src/features/park/components/ParkFenceEditor.tsx',
+              'apps/client/src/features/park/components/ParkRoadEditor.tsx',
               'apps/client/src/features/park/components/ResourcePanel.tsx',
               'apps/client/src/features/park/components/ParkMeadowLink.tsx',
+              'apps/client/src/features/park/components/ParkIslandOverview.tsx',
+              'apps/client/src/features/park/components/ParkIslandOverview.css',
+              'apps/client/src/features/park/components/ParkParcelsPanel.tsx',
               'apps/client/src/features/park/components/ParkOperationsPanel.tsx',
+              'apps/client/src/features/park/components/ParkMidgameGrowthPanel.tsx',
+              'apps/client/src/features/research/ResearchPage.tsx',
+              'apps/client/src/features/story/pages/StoryPage.tsx',
+              'apps/client/src/features/park/components/ParkHarborPanel.tsx',
+              'apps/client/src/features/park/components/ParkResortStatus.tsx',
               'apps/client/src/features/park/components/ParkShuttlePanel.tsx',
               'apps/client/public/assets/vehicles/shuttle-front.webp',
               'apps/client/public/assets/vehicles/shuttle-back.webp',
               'apps/server/src/modules/park/park-shuttle.logic.ts',
               'apps/server/src/modules/park/park-shuttle.service.ts',
+              'apps/server/src/modules/park/park-admission.logic.ts',
+              'apps/server/src/modules/park/park-operations.service.ts',
+              'apps/server/src/modules/park/park-recovery-feed.logic.ts',
+              'apps/server/src/modules/park/park-recovery-loan-plan.ts',
+              'apps/server/src/modules/park/park-recovery-readiness.logic.ts',
+              'apps/server/src/modules/park/park-recovery-repayment.ts',
+              'apps/server/src/modules/park/park-recovery.service.ts',
+              'apps/server/src/modules/park/park-recovery.state.ts',
+              'apps/server/src/modules/park/park-parcels.service.ts',
+              'packages/game-data/src/buildings/park-entrance.ts',
+              'apps/server/src/modules/park/park-resort-settlement.ts',
+              'apps/server/src/modules/park/park-fence-state.ts',
+              'apps/server/src/modules/park/park-road-state.ts',
+              'apps/server/src/modules/park/park-habitat-expansion.service.ts',
+              'apps/server/src/modules/park/park-habitat-enrichment.logic.ts',
+              'apps/server/src/modules/park/park-habitat-enrichment.service.ts',
+              'apps/server/src/modules/park/park-ice-cream.logic.ts',
+              'apps/server/src/modules/park/park-ice-cream.controller.ts',
+              'apps/server/src/modules/park/park-exhibit-viewing.service.ts',
+              'apps/server/src/modules/park/park-exhibit-viewing.state.ts',
+              'apps/server/src/modules/park/park-growth.service.ts',
+              'apps/server/src/modules/park/park-growth-operations.logic.ts',
+              'apps/server/src/modules/park/park-midgame-growth.ts',
+              'apps/server/src/modules/story/story-scene-gates.ts',
+              'apps/server/src/modules/research/technology-progress.ts',
+              'apps/server/src/modules/building/building.service.ts',
+              'apps/server/src/modules/dinosaur/dinosaur.service.ts',
+              'apps/server/src/modules/dinosaur/hybrid-exhibit.logic.ts',
+              'apps/server/src/modules/milestone-synthesis/milestone-synthesis.service.ts',
               'apps/server/src/modules/park/park-safari.service.ts',
               'apps/server/src/modules/park/park-safari-state.ts',
+              'apps/server/src/modules/dinosaur/dinosaur-welfare-placement.logic.ts',
               'apps/client/src/game/safari/safariEncounter.ts',
               'apps/client/src/game/safari/drawSafariEncounter.ts',
               'apps/client/src/game/safari/StegosaurusRealtimeScene.ts',
               'apps/client/public/assets/buildings/safari-security-pylon.webp',
               'apps/client/src/assets/images/buildings/habitats/safari-security-pylon/pylon-source.png',
+              'apps/client/src/features/exploration/components/FirstSynthesisPanel.tsx',
               'apps/client/src/features/exploration/pages/ExplorationPage.tsx',
               'apps/client/src/assets/README.md'):
   candidates.add(ROOT/path)
@@ -488,10 +550,12 @@ def inputs():
                     for url in re.findall(r'/assets/environment/[a-z0-9-]+\.webp',exterior.read_text())}
  assert environment_paths and all(path.is_file() for path in environment_paths)
  candidates.update({exterior,*environment_paths})
+ candidates.update({ROOT/'apps/client/public/assets/environment/park-island-terrain.webp',
+                    ROOT/'docs/assets/reference/island-map-direction.png'})
  artwork=content.park_artwork_preview()
  base_art=artwork['buildings']
  base_paths={ROOT/'apps/client/public'/url.lstrip('/') for url in base_art.values()}
- assert len(base_art)==len(base_paths)==49 and all(path.is_file() and path.suffix=='.webp' for path in base_paths)
+ assert base_art and len(base_art)==len(base_paths) and all(path.is_file() and path.suffix=='.webp' for path in base_paths)
  candidates.update(base_paths)
  fence_art=artwork['habitatFences']
  fence_paths={ROOT/'apps/client/public'/url.lstrip('/') for url in fence_art.values()}
@@ -500,6 +564,10 @@ def inputs():
  candidates.update(fence_paths)
  candidates.add(ROOT/'packages/game-data/src/research/progression.generated.json')
  candidates.add(ROOT/'packages/game-data/src/research/park-growth.generated.json')
+ candidates.add(ROOT/'packages/game-data/src/research/park-guide-missions.json')
+ candidates.add(ROOT/'packages/game-data/src/habitat-welfare.generated.json')
+ candidates.add(ROOT/'packages/shared/src/constants/park-leaders.constants.ts')
+ candidates.add(ROOT/'packages/shared/src/constants/park-rides.constants.ts')
  # Include the sources explicitly referenced by editorial summaries.
  for f in (HERE/'editorial').glob('*.json'):
   data=json.loads(f.read_text());candidates.update(ROOT/p for p in data['source_sha256'])

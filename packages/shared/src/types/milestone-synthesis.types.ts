@@ -5,6 +5,19 @@ export const FIRST_HYBRID_SPECIES_ID = 'stegoceratops';
 export const FIRST_HYBRID_HABITAT_ID = 'habitat-hybrid-zone';
 export const FIRST_HYBRID_LAB_ID = 'research-dna-lab';
 
+type FirstSynthesisResult = {
+  claimedAt: Date | string | null;
+  resultDinosaurId: string | null;
+  exhibitedAt: Date | string | null;
+};
+
+export function isProtectedFirstSynthesisResult(
+  job: FirstSynthesisResult | null | undefined,
+  dinosaurId: string,
+): boolean {
+  return Boolean(job?.claimedAt && !job.exhibitedAt && job.resultDinosaurId === dinosaurId);
+}
+
 export interface FirstSynthesisParent {
   id: string;
   speciesId: string;
@@ -26,6 +39,7 @@ export interface FirstSynthesisState {
   missing: string[];
   builderSlots: number;
   serverTime: string;
+  firstExhibition?: 'protected' | 'needs-restore' | 'exhibited' | 'restore-unavailable';
   job: {
     status: 'incubating' | 'ready' | 'claimed';
     startedAt: string;

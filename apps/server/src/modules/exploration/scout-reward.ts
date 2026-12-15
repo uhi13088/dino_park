@@ -12,6 +12,8 @@ export async function grantScoutExpeditionReward(
   reward: ScoutReward,
   now: Date,
 ) {
+  // The scout assignment is the sole receipt for a personal story report.
+  if (reward.type === 'report') return;
   if (reward.type === 'egg' && assignment.legacyMissionId === FIRST_EXPEDITION.id) {
     const previous = await tx.exploration.findUnique({
       where: { userId_missionId: { userId, missionId: FIRST_EXPEDITION.id } },

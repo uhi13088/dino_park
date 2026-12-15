@@ -105,6 +105,28 @@
   border-color: #ad5d49;
 }
 
+.park-placement[data-tone='warning'] .park-placement__status {
+  color: #664217;
+  border-color: #9a6220;
+}
+
+.park-placement__detail {
+  display: block;
+  margin-block-start: 3px;
+  font-weight: 500;
+}
+
+.park-placement__welfare {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 16px;
+  color: #69461e;
+  font-size: 12px;
+  line-height: 1.45;
+  list-style: disc;
+}
+
 .park-placement__actions {
   display: flex;
   gap: 8px;
@@ -200,4 +222,154 @@
   .park-placement__keys {
     display: none;
   }
+}
+.park-fence-editor {
+  position: absolute;
+  z-index: 35;
+  inset: auto 0 max(10px, env(safe-area-inset-bottom)) 0;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  margin-inline: auto;
+  color: #fff3d4;
+  background-color: #342a1bdb;
+}
+
+.park-fence-editor button {
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 1px solid #f7d58b5e;
+  border-radius: inherit;
+  white-space: nowrap;
+  color: #402c13;
+  background: #efc97d;
+  font-weight: 800;
+}
+
+.park-fence-editor button span {
+  margin-inline-end: 3px;
+  font-size: 16px;
+}
+
+.park-fence-editor__hint {
+  display: block;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.park-fence-editor button:disabled {
+  opacity: 0.45;
+}
+
+.park-fence-editor p {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 90vw;
+  margin: 0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: #381d18ec;
+  font-size: 12px;
+}
+
+.park-road-editor {
+  position: absolute;
+  z-index: 35;
+  inset: auto 0 max(10px, env(safe-area-inset-bottom)) 0;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  margin-inline: auto;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  color: #fff3d4;
+  background-color: #342a1beb;
+}
+
+.park-road-editor__tools,
+.park-road-editor__actions {
+  display: flex;
+  gap: 3px;
+}
+
+.park-road-editor__actions {
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid #f7d58b4d;
+}
+
+.park-road-editor button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 1px solid #f7d58b44;
+  border-radius: 7px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.park-road-editor button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.park-road-editor button[aria-pressed='true'],
+.park-road-editor button.park-road-editor__save {
+  color: #402c13;
+  background: #efc97d;
+}
+
+.park-road-editor button:disabled {
+  opacity: 0.45;
+}
+
+.park-road-editor p {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 90vw;
+  margin: 0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: #381d18ec;
+  font-size: 12px;
+}
+
+.park-road-editor .park-habitat-editor__status[data-warning='false'] {
+  background: #342a1beb;
+}
+
+.park-enrichment-editor {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.park-enrichment-editor .park-road-editor__tools button {
+  gap: 4px;
+  text-align: start;
+}
+
+.park-enrichment-editor .park-road-editor__tools img {
+  inline-size: 26px;
+  block-size: 26px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.park-enrichment-editor .park-road-editor__tools span {
+  display: grid;
+  gap: 2px;
+  line-height: 1;
+}
+
+.park-enrichment-editor .park-road-editor__tools small {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }

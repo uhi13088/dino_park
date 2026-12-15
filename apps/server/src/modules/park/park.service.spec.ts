@@ -2,7 +2,7 @@ import { ParkService } from './park.service';
 import { ParkOperationsService } from './park-operations.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { STARTER_PARK, getDinosaurById, getBuildingById } from '@dino-park/game-data';
-import { PARK_ADMISSION } from '@dino-park/shared';
+import { PARK_ADMISSION, getParkLevelExperience } from '@dino-park/shared';
 import {
   admissionSnapshot,
   entranceExit,
@@ -18,7 +18,10 @@ function setup(
   const park = { ...contents, id: 'park-1' };
   const transaction = {
     $queryRaw: jest.fn(),
-    park: { findUnique: jest.fn().mockResolvedValue(park) },
+    park: {
+      findUnique: jest.fn().mockResolvedValue(park),
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => Object.assign(park, data)),
+    },
     storyFlag: { createMany: jest.fn().mockResolvedValue({ count: receiptCount }) },
     dinosaur: {
       create: jest.fn().mockResolvedValue({
@@ -121,4 +124,26 @@ describe('starter park grant', () => {
     await expect(service.claimStarter('user-1')).rejects.toThrow('파크를 찾을 수 없습니다.');
     expect(transaction.storyFlag.createMany).not.toHaveBeenCalled();
   });
+});
+
+it('removes only outdated outer fence cuts when the park expands', async () => {
+  const surviving = { tile: { x: 0, y: 0 }, corner: 'nw' };
+  const perimeter = [
+    surviving,
+    { tile: { x: 19, y: 0 }, corner: 'ne' },
+    { tile: { x: 19, y: 19 }, corner: 'se' },
+    { tile: { x: 0, y: 19 }, corner: 'sw' },
+  ];
+  const habitats = { grass: [{ tile: { x: 0, y: 0 }, corner: 'nw' }] };
+  const safariLayout = { revision: 1 };
+  const saved = { ...world(), fenceLayout: { perimeter, habitats }, safariLayout, level: 1 };
+  const { park, service, transaction } = setup(saved);
+  Object.assign(park, { exp: 0 });
+  await expect(service.addExp('park-1', getParkLevelExperience(1))).resolves.toMatchObject({
+    gridExpanded: true,
+    newGridSize: { x: 22, y: 22 },
+  });
+  expect(transaction.$queryRaw).toHaveBeenCalledTimes(1);
+  expect(park.fenceLayout).toEqual({ perimeter: [surviving], habitats });
+  expect(park.safariLayout).toEqual(safariLayout);
 });

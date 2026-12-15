@@ -2,11 +2,18 @@ import {
   PARK_SAFARI,
   SAFARI_ZONES,
   emptySafariLayout,
+  getPathDiagonalShoulders,
+  getSafariBarrierAxisTiles,
+  getSafariBarrierEdgeKey,
+  getSafariBarrierTiles,
   getSafariOccupiedTiles,
+  type SafariBarrierEdge,
+  type SafariBarrierSegment,
   type SafariLayout,
   type SafariTile,
   type SafariZoneKind,
 } from '@dino-park/shared';
+import { readBoundaryCornerCut } from './park-fence-state';
 
 export interface SafariState {
   revision: number;
@@ -39,6 +46,32 @@ function readTiles(value: unknown, max: number) {
   return tiles;
 }
 
+function readSafariBarrier(value: unknown): SafariBarrierSegment[] | null {
+  if (!Array.isArray(value) || value.length > PARK_SAFARI.maxSecondaryBarrierSegments) return null;
+  const segments: SafariBarrierSegment[] = [];
+  for (const item of value) {
+    const segment = record(item);
+    const edge = readTiles([segment?.from, segment?.to], 2);
+    if (!segment || !edge) return null;
+    const [a, b] = edge;
+    const axis = segment.axis;
+    if (axis !== undefined && axis !== 'horizontal' && axis !== 'vertical') return null;
+    const sameTile = a.x === b.x && a.y === b.y;
+    if (sameTile !== (axis !== undefined)) return null;
+    const forward = a.x < b.x || (a.x === b.x && a.y <= b.y);
+    const from = forward ? a : b;
+    const to = forward ? b : a;
+    const coordinates: SafariBarrierEdge = axis ? { from, to, axis } : { from, to };
+    if (segment.kind === 'fence') segments.push({ ...coordinates, kind: 'fence' });
+    else if (segment.kind === 'gate' && typeof segment.open === 'boolean')
+      segments.push({ ...coordinates, kind: 'gate', open: segment.open });
+    else return null;
+  }
+  return segments.sort((a, b) =>
+    getSafariBarrierEdgeKey(a).localeCompare(getSafariBarrierEdgeKey(b)),
+  );
+}
+
 export function readSafariLayout(value: unknown): SafariLayout | null {
   const input = record(value);
   const zones = record(input?.zones);
@@ -46,6 +79,11 @@ export function readSafariLayout(value: unknown): SafariLayout | null {
   if (!zones || !stops) return null;
   const layout = emptySafariLayout();
   layout.stops = stops;
+  if (input?.secondaryBarrier !== undefined) {
+    const secondaryBarrier = readSafariBarrier(input.secondaryBarrier);
+    if (!secondaryBarrier) return null;
+    layout.secondaryBarrier = secondaryBarrier;
+  }
   for (const kind of SAFARI_ZONES) {
     const zone = record(zones[kind]);
     const tiles = readTiles(zone?.tiles, PARK_SAFARI.maxTilesPerZone);
@@ -62,6 +100,15 @@ export function readSafariLayout(value: unknown): SafariLayout | null {
     )
       return null;
     layout.zones[kind] = { tiles, water, brush, dinosaurIds: ids };
+    if (zone?.cornerCuts !== undefined) {
+      if (!Array.isArray(zone.cornerCuts) || zone.cornerCuts.length > PARK_SAFARI.maxTilesPerZone)
+        return null;
+      const cuts = zone.cornerCuts.map(readBoundaryCornerCut);
+      if (cuts.some((cut) => !cut)) return null;
+      layout.zones[kind].cornerCuts = cuts
+        .filter((cut) => cut !== undefined)
+        .sort((a, b) => a.tile.y - b.tile.y || a.tile.x - b.tile.x);
+    }
   }
   return layout;
 }
@@ -89,10 +136,30 @@ export function readSafariState(value: unknown): SafariState {
   };
 }
 
+function safariRouteShoulders(path: SafariTile[]) {
+  return path.slice(1).flatMap((tile, index) => getPathDiagonalShoulders(path[index], tile));
+}
+
+export function safariWalkBlockedTiles({ layout, path }: SafariState) {
+  return [
+    ...getSafariOccupiedTiles(layout, path),
+    ...safariRouteShoulders(path),
+    ...getSafariBarrierAxisTiles(layout),
+  ];
+}
+
 export function safariReservedTiles(value: unknown) {
+  return value ? safariWalkBlockedTiles(readSafariState(value)) : [];
+}
+
+export function safariConstructionReservedTiles(value: unknown) {
   if (!value) return [];
   const { layout, path } = readSafariState(value);
-  return getSafariOccupiedTiles(layout, path);
+  return [
+    ...getSafariOccupiedTiles(layout, path),
+    ...safariRouteShoulders(path),
+    ...getSafariBarrierTiles(layout),
+  ];
 }
 
 export function safariContainsDinosaur(value: unknown, id: string) {

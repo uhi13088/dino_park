@@ -152,14 +152,8 @@ export const SUBSCRIPTIONS: SubscriptionProduct[] = [
     descriptionKo: '30일간 파크 성장 부스트',
     price: 4900,
     rewards: [],
-    dailyRewards: [
-      { type: 'dna', quantity: 50 },
-      { type: 'gold', quantity: 3000 },
-    ],
-    immediateRewards: [
-      { type: 'dna', quantity: 500 },
-      { type: 'item', id: 'exp-boost-7d', quantity: 1 },
-    ],
+    dailyRewards: [{ type: 'gold', quantity: 3000 }],
+    immediateRewards: [{ type: 'item', id: 'exp-boost-7d', quantity: 1 }],
     duration: 'monthly',
     autoRenew: true,
     isLimited: false,
@@ -207,7 +201,6 @@ export const STARTER_PACKS: IAPProduct[] = [
     rewards: [
       { type: 'diamond', quantity: 500 },
       { type: 'gold', quantity: 100000 },
-      { type: 'dna', quantity: 300 },
       { type: 'dinosaur', id: 'triceratops', quantity: 1 },
     ],
     isLimited: true,
@@ -229,7 +222,6 @@ export const STARTER_PACKS: IAPProduct[] = [
     rewards: [
       { type: 'diamond', quantity: 1000 },
       { type: 'gold', quantity: 200000 },
-      { type: 'dna', quantity: 500 },
       { type: 'dinosaur', id: 'stegosaurus', quantity: 1 },
       { type: 'greatFigure', id: 'charles-darwin', quantity: 1 },
     ],
@@ -249,7 +241,6 @@ export const STARTER_PACKS: IAPProduct[] = [
     price: 11000,
     rewards: [
       { type: 'diamond', quantity: 500 },
-      { type: 'dna', quantity: 1000 },
       { type: 'dinosaur', id: 'velociraptor', quantity: 1 },
       { type: 'dinosaur', id: 'allosaurus', quantity: 1 },
       { type: 'dinosaur', id: 'carnotaurus', quantity: 1 },
@@ -269,7 +260,6 @@ export const STARTER_PACKS: IAPProduct[] = [
     price: 15000,
     rewards: [
       { type: 'diamond', quantity: 800 },
-      { type: 'dna', quantity: 1500 },
       { type: 'dinosaur', id: 'mosasaurus', quantity: 1 },
       { type: 'dinosaur', id: 'plesiosaurus', quantity: 1 },
       { type: 'dinosaur', id: 'ichthyosaurus', quantity: 1 },
@@ -314,7 +304,6 @@ export const PREMIUM_CONTENT: IAPProduct[] = [
     price: 19900,
     rewards: [
       { type: 'dinosaur', id: 'indominus-rex', quantity: 1 },
-      { type: 'dna', quantity: 2000 },
       { type: 'diamond', quantity: 500 },
     ],
     isLimited: true,
@@ -404,7 +393,6 @@ export const SPECIAL_PACKAGES: SpecialPackage[] = [
       { type: 'diamond', quantity: 1000 },
       { type: 'gold', quantity: 250000 },
       { type: 'dinosaur', id: 'spinosaurus', quantity: 1 },
-      { type: 'dna', quantity: 500 },
     ],
     isLimited: true,
     limitPerUser: 1,
@@ -446,7 +434,6 @@ export const SPECIAL_PACKAGES: SpecialPackage[] = [
     rewards: [
       { type: 'diamond', quantity: 700 },
       { type: 'gold', quantity: 150000 },
-      { type: 'dna', quantity: 300 },
     ],
     isLimited: true,
     limitPerUser: 1,
@@ -540,18 +527,6 @@ export const GOLD_SHOP_ITEMS: GoldShopItem[] = [
     rewards: [{ type: 'gold', quantity: 50000 }],
     isActive: true,
     sortOrder: 1,
-  },
-  {
-    id: 'goldshop-dna-small',
-    name: 'DNA Bundle',
-    nameKo: 'DNA 번들',
-    category: 'resource',
-    description: '100 DNA',
-    priceType: 'diamond',
-    price: 80,
-    rewards: [{ type: 'dna', quantity: 100 }],
-    isActive: true,
-    sortOrder: 2,
   },
 ];
 

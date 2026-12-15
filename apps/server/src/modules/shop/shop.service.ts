@@ -637,11 +637,6 @@ export class ShopService {
           break;
 
         case 'dna':
-          await tx.currency.update({
-            where: { userId },
-            data: { dna: { increment: quantity } },
-          });
-          granted.push({ type: 'dna', quantity });
           break;
 
         case 'dinosaur':

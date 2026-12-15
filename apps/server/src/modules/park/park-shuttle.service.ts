@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ResourcesService } from '../resources/resources.service';
 import { admissionResearch, admissionSnapshot } from './park-admission.logic';
 import { ParkOperationsService } from './park-operations.service';
+import { assertNormalParkOperation } from './park-recovery.state';
 import { readShuttleService } from './park-shuttle.logic';
 
 type Tx = Prisma.TransactionClient;
@@ -22,6 +23,7 @@ export class ParkShuttleService {
       const { park, shuttle } = await this.readForChange(tx, userId);
       const saved = readShuttleService(park.shuttleService);
       if (!saved.requestIds.includes(requestId)) {
+        assertNormalParkOperation(park);
         if (shuttle.unavailableReason) throw new BadRequestException(shuttle.unavailableReason);
         if (saved.requestIds.length >= PARK_SHUTTLE.maxBuses)
           throw new BadRequestException(

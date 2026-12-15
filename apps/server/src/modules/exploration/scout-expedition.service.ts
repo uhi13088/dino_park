@@ -1,22 +1,60 @@
+import { scoutSupport } from './hybrid-survey';
+import { scheduleSupport, resolveSupport } from '../great-figure/support-work';
+import { shortened, teamOf } from '../great-figure/figure-support';
+import { effectOf } from '@dino-park/game-data';
+import { ExperimentalHybridService } from '../experimental-hybrid/experimental-hybrid.service';
+import type { ExperimentalHybridSelection } from '@dino-park/shared';
+import {
+  previousRegion as transferFrom,
+  surveyStatus,
+  travelTerms,
+  openSurvey,
+  surveyEstimate,
+  createSurvey,
+  advanceSurvey,
+  paySurveyRefunds,
+} from './hybrid-survey';
+import { isGrowthSurvey } from '../park/park-growth-evidence';
+import { surveyHint, priorBundle } from '../park/survey-outcome';
+import { scoutPreparationGold } from '@dino-park/shared';
+import { recordParkActions } from '../park/late-guide-progress';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   getScoutFuelCost,
   getScoutMission,
   getScoutSpot,
   SCOUT_MISSIONS,
+  SCOUT_REGIONS,
 } from '@dino-park/game-data';
 import {
+  leaderDiscountedAmount,
   scoutTravelSeconds,
   type DispatchScoutRequest,
+  type ReserveScoutRequest,
   type ScoutExpeditionState,
+  type ScoutMission,
   type ScoutReport,
   type ScoutReward,
 } from '@dino-park/shared';
 import type { Prisma, ScoutAssignment } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ParkOperationsService } from '../park/park-operations.service';
+import { assertNormalParkOperation, readRecoveryOpening } from '../park/park-recovery.state';
+import { payRecoveryPurchase } from '../park/park-recovery-loan-plan';
 import { getExpeditionEnergy } from './expedition-state';
-import { scoutAbilities, scoutMissionBlock, scoutRewardForDispatch } from './scout-mission.rules';
+import {
+  GLACIER_STORY_CHAPTER_ID,
+  GLACIER_STORY_MISSION,
+  GLACIER_STORY_MISSION_ID,
+  GLACIER_STORY_SPOT_ID,
+} from '../story/personal-story-definitions';
+import {
+  earlyDnaRepeatTerms,
+  scoutAbilities,
+  scoutLeaderDurationReduction,
+  scoutMissionBlock,
+  scoutRewardForDispatch,
+} from './scout-mission.rules';
 import { grantScoutExpeditionReward } from './scout-reward';
 import {
   loadScoutWorld,
@@ -35,6 +73,9 @@ function hireBlock(world: ScoutWorld) {
   return undefined;
 }
 
+import { collectionBoundary, collectOnce, CollectionDto } from '../park/park-collection';
+import { MATERIAL_QUALITY_LABELS, RESEARCH_MATERIAL_LABELS } from '@dino-park/shared';
+
 function scoutReport(assignment: ScoutAssignment): ScoutReport {
   return {
     id: assignment.id,
@@ -45,27 +86,133 @@ function scoutReport(assignment: ScoutAssignment): ScoutReport {
   };
 }
 
+function missionAtSpot(spotId: string, missionId: string) {
+  const mission = getScoutMission(missionId);
+  if (!mission || !getScoutSpot(spotId)?.missionIds.includes(missionId))
+    throw new NotFoundException('이 장소에서 찾을 수 있는 조사 목표가 아니에요.');
+  return mission;
+}
+
+export function scoutFieldNotes(world: Pick<ScoutWorld, 'research'>) {
+  return {
+    risk: effectOf(world.research, 'exp-risk-reading'),
+    compare: effectOf(world.research, 'exp-clue-comparison'),
+    goals: effectOf(world.research, 'exp-objective-choice'),
+  };
+}
 function response(world: ScoutWorld, now: Date): ScoutExpeditionState {
   const scouts = world.park.scouts.map(({ id, slot, experience }) => {
-    const assignment = world.assignments.find(({ scoutId }) => scoutId === id);
+    const assignments = world.assignments.filter(({ scoutId }) => scoutId === id);
+    const assignment = assignments.find(({ activeSlot }) => activeSlot === id);
+    const pending = assignments.find(({ reservedSlot }) => reservedSlot === id);
+    const readyReports = assignments
+      .filter(
+        ({ activeSlot, reservedSlot, completesAt }) =>
+          !activeSlot && !reservedSlot && completesAt <= now,
+      )
+      .map(scoutReport);
     return {
       id,
+      transferFrom: transferFrom(world, id, assignment?.spotId),
       name: `탐험가 ${slot}`,
       experience,
       ...scoutAbilities(experience),
       assignment: assignment ? scoutReport(assignment) : null,
+      ...(pending && {
+        reservation: {
+          spotId: pending.spotId,
+          missionId: pending.missionId,
+          startsAt: pending.startedAt.toISOString(),
+        },
+      }),
+      ...(readyReports.length > 0 && { readyReports }),
     };
   });
   const responseLevel = Math.max(1, ...scouts.map((scout) => scout.responseLevel));
   const missions = Object.fromEntries(
-    SCOUT_MISSIONS.map((mission) => [
-      mission.id,
-      scoutMissionBlock(world, mission, responseLevel) ?? {},
-    ]),
+    SCOUT_MISSIONS.map((mission) => {
+      const leaderDurationReductionPercent = scoutLeaderDurationReduction(world, mission);
+      const repeatTerms = earlyDnaRepeatTerms(world, mission);
+      return [
+        mission.id,
+        {
+          ...scoutMissionBlock(world, mission, responseLevel),
+          ...(leaderDurationReductionPercent ? { leaderDurationReductionPercent } : {}),
+          ...(repeatTerms ? { repeatTerms } : {}),
+        },
+      ];
+    }),
   );
   const hireBlockedReason = hireBlock(world);
   const fuel = getExpeditionEnergy(world.currency, now);
+  const level = world.park.level;
+  const prior = priorBundle(new Set(world.recentGrowth?.map((g) => g.goalId)), level);
+  const available = scouts.filter((s) => s.id !== openSurvey(world)?.scoutId);
+  const scout = available.find((s) => !s.assignment) ?? available.find((s) => !s.reservation);
+  const minStars = level < 30 ? 1 : level < 40 ? 2 : level < 45 ? 3 : 4;
+  const suggested =
+    level >= 20 && level < 50 && scout
+      ? SCOUT_REGIONS.flatMap((region) =>
+          region.spots.flatMap((spot) =>
+            spot.missionIds.flatMap((id) => {
+              const mission = getScoutMission(id);
+              if (
+                !mission ||
+                !isGrowthSurvey(id, spot.id) ||
+                scoutMissionBlock(world, mission, scout.responseLevel)?.blockedReason ||
+                getScoutFuelCost(spot.id, id) > fuel.value ||
+                scout.assignment?.missionId === id
+              )
+                return [];
+              const gold = scoutPreparationGold(mission.gold, scout.transferFrom, region.id);
+              if (gold > world.currency.gold) return [];
+              const terms = earlyDnaRepeatTerms(world, mission);
+              const seconds = shortened(
+                leaderDiscountedAmount(
+                  scoutTravelSeconds(terms?.seconds ?? mission.seconds, scout.mobilityLevel),
+                  scoutLeaderDurationReduction(world, mission),
+                ),
+                scoutSupport(world, spot.id),
+              );
+              const priority =
+                Number(prior.includes(id)) * 16 +
+                Number(world.cappedMissions?.includes(id)) * 8 +
+                (spot.stars >= minStars
+                  ? 0
+                  : level >= 45 && spot.stars >= 3
+                    ? 1
+                    : mission.reward.type === 'materials'
+                      ? 2
+                      : 3);
+              return [
+                {
+                  id,
+                  stars: spot.stars,
+                  spot: spot.id,
+                  title: mission.title,
+                  gold,
+                  seconds,
+                  priority,
+                  scoutId: scout.id,
+                },
+              ];
+            }),
+          ),
+        ).sort((a, b) => a.priority - b.priority || a.seconds - b.seconds || a.gold - b.gold)[0]
+      : undefined;
   return {
+    ...(world.park.level >= 20 &&
+      world.park.level < 50 && {
+        growthHint: surveyHint(world.park.level),
+        repeatTargets: prior,
+        suggested,
+        cappedMissions: world.cappedMissions,
+      }),
+    fieldNotes: scoutFieldNotes(world),
+    repeatedMaterials: SCOUT_MISSIONS.filter(
+      (m) => m.reward.type === 'materials' && world.claimed.has(m.id) && !m.gate?.once,
+    ).map((m) => m.id),
+    ...surveyStatus(world, now),
     serverNow: now.toISOString(),
     gold: world.currency.gold,
     fuel: fuel.value,
@@ -75,6 +222,15 @@ function response(world: ScoutWorld, now: Date): ScoutExpeditionState {
     hireDiamondCost: HIRE_COSTS[scouts.length] ?? null,
     ...(hireBlockedReason ? { hireBlockedReason } : {}),
     missions,
+    ...(teamOf(world.park).length
+      ? {
+          supportBySpot: Object.fromEntries(
+            SCOUT_REGIONS.flatMap((r) =>
+              r.spots.map((s) => [s.id, scoutSupport(world, s.id).percent]),
+            ),
+          ),
+        }
+      : {}),
     ...(world.lastReport ? { lastReport: scoutReport(world.lastReport) } : {}),
   };
 }
@@ -84,6 +240,7 @@ export class ScoutExpeditionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly operations: ParkOperationsService,
+    private readonly hybrids?: ExperimentalHybridService,
   ) {}
 
   private async inPark<T>(
@@ -93,7 +250,79 @@ export class ScoutExpeditionService {
     return this.prisma.$transaction(async (tx) => {
       await this.operations.settleInTransaction(tx, userId, true);
       const now = await scoutClock(tx);
-      return perform(tx, await loadScoutWorld(tx, userId, now), now);
+      let world = await loadScoutWorld(tx, userId, now);
+      world = await this.sync(tx, world, now);
+      // Settlement holds the park lock. Use the scheduled start even after a long absence.
+      for (const pending of world.assignments) {
+        if (!pending.reservedSlot || pending.startedAt > now) continue;
+        const active = world.assignments.find(({ activeSlot }) => activeSlot === pending.scoutId);
+        if (active) {
+          await tx.scoutAssignment.update({ where: { id: active.id }, data: { activeSlot: null } });
+          active.activeSlot = null;
+        }
+        await tx.scoutAssignment.update({
+          where: { id: pending.id },
+          data: { activeSlot: pending.scoutId, reservedSlot: null },
+        });
+        pending.activeSlot = pending.scoutId;
+        pending.reservedSlot = null;
+      }
+      return perform(tx, world, now);
+    });
+  }
+
+  private async sync(
+    tx: Prisma.TransactionClient,
+    world: ScoutWorld,
+    now: Date,
+    cancelId?: string,
+  ) {
+    if (await advanceSurvey(tx, world, now, cancelId))
+      world = await loadScoutWorld(tx, world.park.userId, now);
+    if (await paySurveyRefunds(tx, world, now))
+      world = await loadScoutWorld(tx, world.park.userId, now);
+    return world;
+  }
+  estimate(userId: string, scoutId: string, selection: ExperimentalHybridSelection) {
+    return this.inPark(userId, async (tx, world, now) =>
+      surveyEstimate(world, await this.hybrids!.surveyQuote(tx, userId, selection, now), scoutId),
+    );
+  }
+  startSurvey(
+    userId: string,
+    scoutId: string,
+    selection: ExperimentalHybridSelection,
+    requestId: string,
+    signature: string,
+  ) {
+    return this.inPark(userId, async (tx, world, now) => {
+      const existing = await tx.hybridSurveyPlan.findUnique({
+        where: { parkId_requestId: { parkId: world.park.id, requestId } },
+      });
+      if (existing) return response(world, now);
+      assertNormalParkOperation(world.park);
+      const quote = await this.hybrids!.surveyQuote(tx, userId, selection, now);
+      await createSurvey(tx, world, now, quote, scoutId, requestId, signature);
+      return response(await loadScoutWorld(tx, userId, now), now);
+    });
+  }
+  cancelSurvey(userId: string, id: string) {
+    return this.inPark(userId, async (tx, world, now) =>
+      response(await this.sync(tx, world, now, id), now),
+    );
+  }
+  receiveSurvey(userId: string, id: string) {
+    return this.inPark(userId, async (tx, world, now) => {
+      const plan = openSurvey(world);
+      if (!plan || plan.id !== id) return response(world, now);
+      const due = world.assignments
+        .filter((a) => a.scoutId === plan.scoutId && a.completesAt <= now)
+        .sort((a, b) => a.completesAt.getTime() - b.completesAt.getTime());
+      for (const a of due) {
+        await this.grant(tx, world, now, userId, a);
+        world = await loadScoutWorld(tx, userId, now);
+      }
+      return response(await this.sync(tx, world, now), now);
     });
   }
 
@@ -114,6 +343,7 @@ export class ScoutExpeditionService {
         throw new BadRequestException('다음 탐험가부터 순서대로 고용해주세요.');
       const cost = HIRE_COSTS[index];
       if (cost > 0) {
+        assertNormalParkOperation(world.park);
         const currency = await tx.currency.update({
           where: { userId },
           data: { diamond: { decrement: cost } },
@@ -135,71 +365,188 @@ export class ScoutExpeditionService {
   }
 
   dispatch(userId: string, { scoutId, spotId, missionId }: DispatchScoutRequest) {
-    const mission = getScoutMission(missionId);
-    if (!mission || !getScoutSpot(spotId)?.missionIds.includes(missionId))
-      throw new NotFoundException('이 장소에서 찾을 수 있는 조사 목표가 아니에요.');
+    return this.dispatchMission(userId, scoutId, spotId, missionAtSpot(spotId, missionId));
+  }
 
+  reserve(userId: string, { scoutId, spotId, missionId, afterAssignmentId }: ReserveScoutRequest) {
+    return this.dispatchMission(
+      userId,
+      scoutId,
+      spotId,
+      missionAtSpot(spotId, missionId),
+      afterAssignmentId,
+    );
+  }
+
+  dispatchPersonalGlacier(userId: string, scoutId: string) {
+    return this.dispatchMission(userId, scoutId, GLACIER_STORY_SPOT_ID, GLACIER_STORY_MISSION);
+  }
+
+  private dispatchMission(
+    userId: string,
+    scoutId: string,
+    spotId: string,
+    mission: ScoutMission,
+    afterAssignmentId?: string,
+  ) {
+    const missionId = mission.id;
     return this.inPark(userId, async (tx, world, now) => {
       const scout = world.park.scouts.find(({ id }) => id === scoutId);
       if (!scout) throw new NotFoundException('고용한 탐험가를 찾을 수 없어요.');
-      const active = world.assignments.find((assignment) => assignment.scoutId === scoutId);
-      if (active) {
+      if (openSurvey(world)?.scoutId === scoutId)
+        throw new BadRequestException('연속 조사 보고서를 먼저 받아주세요.');
+      const active = world.assignments.find(({ activeSlot }) => activeSlot === scoutId);
+      if (afterAssignmentId) {
+        if (!active || active.id !== afterAssignmentId || active.completesAt <= now)
+          throw new BadRequestException('이미 파견 상태가 바뀌었어요. 탐험가 목록을 확인하세요.');
+        const pending = world.assignments.find(({ reservedSlot }) => reservedSlot === scoutId);
+        if (pending) {
+          if (pending.spotId === spotId && pending.missionId === missionId)
+            return response(world, now);
+          throw new BadRequestException('이 탐험가는 다음 파견을 이미 예약했어요.');
+        }
+        assertNormalParkOperation(world.park);
+      } else if (active) {
         if (active.spotId === spotId && active.missionId === missionId) return response(world, now);
         throw new BadRequestException('이 탐험가의 보고서를 먼저 수령해주세요.');
+      }
+      if (mission.reward.type !== 'egg') assertNormalParkOperation(world.park);
+      if (missionId === GLACIER_STORY_MISSION_ID) {
+        const progress = await tx.storyProgress.findUnique({
+          where: { userId_chapterId: { userId, chapterId: GLACIER_STORY_CHAPTER_ID } },
+          select: { id: true },
+        });
+        if (!progress) throw new BadRequestException('시즌 3 이상 기온 장면을 먼저 시작하세요.');
+        if (world.assignments.some((assignment) => assignment.missionId === missionId))
+          throw new BadRequestException('진행 중인 빙하 조사의 귀환 보고서를 먼저 받으세요.');
+        const completed = await tx.scoutAssignment.findFirst({
+          where: { scout: { parkId: world.park.id }, missionId, claimedAt: { not: null } },
+          select: { id: true },
+        });
+        if (completed) throw new BadRequestException('빙하 동굴 조사 보고서를 이미 받았어요.');
       }
       const abilities = scoutAbilities(scout.experience);
       const reason = scoutMissionBlock(world, mission, abilities.responseLevel);
       if (reason?.blockedReason) throw new BadRequestException(reason.blockedReason);
-      if (world.currency.gold < mission.gold)
-        throw new BadRequestException('탐험 준비비가 부족해요.');
       const fuelCost = getScoutFuelCost(spotId, missionId);
       const fuel = fuelCost > 0 ? getExpeditionEnergy(world.currency, now) : null;
+      const { gold: fee, seconds } = travelTerms(world, mission, spotId, scout, active?.spotId);
+      const needsLoan = world.currency.gold < fee;
+      if (needsLoan && (afterAssignmentId || !readRecoveryOpening(world.park.recoveryOpening)))
+        throw new BadRequestException('탐험 준비비가 부족해요.');
       if (fuel && fuel.value < fuelCost) throw new BadRequestException('탐험 연료가 부족해요.');
-      if (fuel || mission.gold > 0) {
+      const walletSpent = needsLoan
+        ? (
+            await payRecoveryPurchase(
+              tx,
+              userId,
+              now,
+              { kind: 'dispatch', id: missionId, spotId },
+              fee,
+            )
+          ).walletSpent
+        : fee;
+      let balanceAfter = world.currency.gold - walletSpent;
+      if (fuel || (!needsLoan && fee > 0)) {
         const currency = await tx.currency.update({
           where: { userId },
           data: {
-            gold: { decrement: mission.gold },
+            ...(!needsLoan && { gold: { decrement: fee } }),
             ...(fuel && {
               explorationEnergy: fuel.value - fuelCost,
               energyLastRechargedAt: fuel.last,
             }),
           },
         });
-        if (mission.gold > 0) {
-          await tx.transaction.create({
-            data: {
-              userId,
-              type: 'SPEND',
-              currencyType: 'gold',
-              amount: -mission.gold,
-              reason: `${mission.title} 준비`,
-              balanceAfter: currency.gold,
-            },
-          });
-        }
+        balanceAfter = currency.gold;
       }
-      const seconds = scoutTravelSeconds(mission.seconds, abilities.mobilityLevel);
-      await tx.scoutAssignment.create({
+      if (walletSpent > 0)
+        await tx.transaction.create({
+          data: {
+            userId,
+            type: 'SPEND',
+            currencyType: 'gold',
+            amount: -walletSpent,
+            reason: `${mission.title} 준비`,
+            balanceAfter,
+          },
+        });
+      const startsAt = afterAssignmentId && active ? active.completesAt : now;
+      const sent = await tx.scoutAssignment.create({
         data: {
           scoutId,
-          activeSlot: scoutId,
+          ...(afterAssignmentId ? { reservedSlot: scoutId } : { activeSlot: scoutId }),
           spotId,
           missionId,
           legacyMissionId: mission.legacyMissionId,
           reward: scoutRewardForDispatch(world, mission, abilities.searchLevel),
-          startedAt: now,
-          completesAt: new Date(now.getTime() + seconds * 1000),
+          startedAt: startsAt,
+          completesAt: new Date(startsAt.getTime() + seconds * 1000),
         },
       });
+      await scheduleSupport(tx, userId, scoutSupport(world, spotId), 'scout:' + sent?.id);
       return response(await loadScoutWorld(tx, userId, now), now);
     });
   }
 
-  claim(userId: string, id: string) {
+  collect(userId: string, input: CollectionDto) {
+    return this.inPark(userId, async (tx, world, now) =>
+      collectOnce(tx, userId, world.park.id, 'reports', input, async () => {
+        const received: string[] = [],
+          held: string[] = [],
+          items: string[] = [];
+        const after = await collectionBoundary(tx, world.park, now);
+        const known = new Set(world.claimed);
+        const reserved = openSurvey(world)?.scoutId;
+        for (const id of input.ids) {
+          const a = world.assignments.find((x) => x.id === id);
+          if (!a || a.completesAt > now) {
+            held.push('이미 받은 보고서 또는 조사 중');
+            continue;
+          }
+          const reward = a.reward as ScoutReward;
+          const mission = getScoutMission(a.missionId);
+          if (
+            !mission ||
+            !known.has(a.missionId) ||
+            mission.gate?.once ||
+            reward.type !== 'materials' ||
+            a.scoutId === reserved ||
+            a.startedAt.getTime() < after
+          ) {
+            held.push(
+              (mission?.title ?? '조사') + ' · 첫 수령, 연속 조사 또는 주간·레벨 변경은 개별 확인',
+            );
+            continue;
+          }
+          await this.grant(tx, world, now, userId, a);
+          received.push(id);
+          items.push(
+            '탐험가 ' +
+              (world.park.scouts.find((s) => s.id === a.scoutId)?.slot ?? '') +
+              ' · ' +
+              reward.items
+                .map(
+                  (i) =>
+                    MATERIAL_QUALITY_LABELS[i.quality] +
+                    ' ' +
+                    RESEARCH_MATERIAL_LABELS[i.material] +
+                    ' +' +
+                    i.amount,
+                )
+                .join(' · '),
+          );
+          world = await loadScoutWorld(tx, userId, now);
+        }
+        if (received.length) await this.sync(tx, world, now);
+        return { received, held, items };
+      }),
+    );
+  }
+  claim(userId: string, id: string, missionId?: string) {
     return this.inPark(userId, async (tx, world, now) => {
       const assignment = await tx.scoutAssignment.findFirst({
-        where: { id, scout: { parkId: world.park.id } },
+        where: { id, missionId, scout: { parkId: world.park.id } },
       });
       if (!assignment) throw new NotFoundException('탐험 보고서를 찾을 수 없어요.');
       const lastReport = scoutReport(assignment);
@@ -207,25 +554,73 @@ export class ScoutExpeditionService {
       if (assignment.completesAt > now)
         throw new BadRequestException('탐험가가 아직 조사 중이에요.');
 
-      const taken = await tx.scoutAssignment.updateMany({
-        where: { id, claimedAt: null },
-        data: { claimedAt: now, activeSlot: null },
-      });
-      if (!taken.count)
-        return { ...response(await loadScoutWorld(tx, userId, now), now), lastReport };
-      await grantScoutExpeditionReward(
-        tx,
-        userId,
-        world.park.id,
-        assignment,
-        assignment.reward as ScoutReward,
-        now,
-      );
-      await tx.scout.update({
-        where: { id: assignment.scoutId },
-        data: { experience: { increment: 1 } },
-      });
-      return { ...response(await loadScoutWorld(tx, userId, now), now), lastReport };
+      await this.grant(tx, world, now, userId, assignment);
+      return {
+        ...response(await this.sync(tx, await loadScoutWorld(tx, userId, now), now), now),
+        lastReport,
+      };
+    });
+  }
+
+  private async grant(
+    tx: Prisma.TransactionClient,
+    world: ScoutWorld,
+    now: Date,
+    userId: string,
+    assignment: ScoutAssignment,
+  ) {
+    const taken = await tx.scoutAssignment.updateMany({
+      where: { id: assignment.id, claimedAt: null },
+      data: { claimedAt: now, activeSlot: null },
+    });
+    if (!taken.count) return;
+    await resolveSupport(tx, userId, 'scout:' + assignment.id, true);
+    const gate = getScoutMission(assignment.missionId)?.gate?.research;
+    const received = assignment.reward as ScoutReward;
+    await recordParkActions(tx, world.park, [
+      {
+        kind: 'report',
+        spot: assignment.spotId,
+        mission: assignment.missionId,
+        completedAt: assignment.completesAt,
+        items: received.type === 'materials' ? received.items : undefined,
+        available:
+          world.park.level >= 20
+            ? SCOUT_MISSIONS.filter(
+                (m) =>
+                  !scoutMissionBlock(
+                    world,
+                    m,
+                    Math.max(
+                      1,
+                      ...world.park.scouts.map((s) => scoutAbilities(s.experience).responseLevel),
+                    ),
+                  )?.blockedReason,
+              ).map((m) => m.id)
+            : undefined,
+      },
+      ...(gate
+        ? [
+            {
+              kind: 'application' as const,
+              proofs: [gate.id + ':' + gate.level],
+              label: '해금한 탐사 기술 첫 활용',
+              at: assignment.completesAt.getTime(),
+            },
+          ]
+        : []),
+    ]);
+    await grantScoutExpeditionReward(
+      tx,
+      userId,
+      world.park.id,
+      assignment,
+      assignment.reward as ScoutReward,
+      now,
+    );
+    await tx.scout.update({
+      where: { id: assignment.scoutId },
+      data: { experience: { increment: 1 } },
     });
   }
 }

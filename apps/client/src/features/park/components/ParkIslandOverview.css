@@ -1,0 +1,100 @@
+.park-world[data-view='island'] > :not(.park-page__map, .park-world__drawer--parcels) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.park-world[data-view='island'] > .park-world__drawer--parcels {
+  width: clamp(208px, 30vw, 282px);
+  inset-block-end: calc(var(--park-hud-bottom) + 48px);
+  max-block-size: min(100% - 88px, 290px);
+}
+
+@media (max-height: 340px) {
+  .park-world[data-view='island'] > .park-world__drawer--parcels {
+    padding: 7px 9px;
+  }
+}
+
+.park-island-overview__pin,
+.park-island-overview__parcels {
+  touch-action: manipulation;
+}
+
+.park-island-overview__pin {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, calc(-100% - 7px));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 5px 9px;
+  border-color: #dcbb7f;
+  color: #ffedc2;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.park-island-overview__pin[hidden] {
+  display: none;
+}
+
+.park-island-overview__pin::after {
+  position: absolute;
+  inset-block-end: -5px;
+  inset-inline-start: calc(50% - 5px);
+  width: 9px;
+  height: 9px;
+  border-inline-end: 1px solid #dcbb7f;
+  border-block-end: 1px solid #dcbb7f;
+  background: #473722;
+  transform: rotate(45deg);
+  content: '';
+}
+
+.park-island-overview__pin > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: #f5ca82;
+}
+
+.park-island-overview__title,
+.park-island-overview__parcels {
+  position: absolute;
+  z-index: 5;
+  left: var(--park-hud-left);
+  margin: 0;
+  padding: 7px 10px;
+}
+
+.park-island-overview__title {
+  top: var(--park-hud-top);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.park-island-overview__parcels {
+  bottom: var(--park-hud-bottom);
+  display: grid;
+  gap: 1px;
+  min-height: 44px;
+  text-align: start;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.park-island-overview__parcels > small {
+  color: var(--park-hud-muted);
+  font-size: 11px;
+}
+
+.park-island-overview__pin:hover,
+.park-island-overview__parcels:hover {
+  background: #624a2d;
+}
+
+.park-world[data-view='island'] .park-hud__zoom {
+  inset-block-end: var(--park-hud-bottom);
+}

@@ -1,6 +1,7 @@
+import { PARK_MIDGAME_GROWTH } from '@dino-park/game-data';
 import type { ParkGrowthStage, ParkMidgameGrowthStage } from '@dino-park/shared';
 
-export const LAST_PARK_GROWTH_STAGE = 14;
+export const LAST_PARK_GROWTH_STAGE = PARK_MIDGAME_GROWTH[PARK_MIDGAME_GROWTH.length - 1].stage;
 
 export function isMidgameGrowthStage(stage: ParkGrowthStage): stage is ParkMidgameGrowthStage {
   return stage >= 8;

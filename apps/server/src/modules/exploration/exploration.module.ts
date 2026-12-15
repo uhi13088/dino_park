@@ -1,3 +1,4 @@
+import { ExperimentalHybridModule } from '../experimental-hybrid/experimental-hybrid.module';
 import { Module } from '@nestjs/common';
 import { ExplorationController } from './exploration.controller';
 import { ExplorationService } from './exploration.service';
@@ -10,7 +11,7 @@ import { ScoutExpeditionController } from './scout-expedition.controller';
 import { ScoutExpeditionService } from './scout-expedition.service';
 
 @Module({
-  imports: [ParkOperationsModule],
+  imports: [ParkOperationsModule, ExperimentalHybridModule],
   controllers: [
     FirstExpeditionController,
     DriveExpeditionController,
@@ -23,6 +24,6 @@ import { ScoutExpeditionService } from './scout-expedition.service';
     ScoutExpeditionService,
     ExplorationService,
   ],
-  exports: [FirstExpeditionService, ExplorationService],
+  exports: [FirstExpeditionService, ExplorationService, ScoutExpeditionService],
 })
 export class ExplorationModule {}

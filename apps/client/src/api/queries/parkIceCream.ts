@@ -1,0 +1,23 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ParkIceCreamServiceResponse, ParkOperationsResponse } from '@dino-park/shared';
+import { api } from '../client';
+import { queryKeys } from './index';
+import { cancelResourceReads, resourcesQueryKey } from './resources';
+
+export function useAssignParkCleaner() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: { buildingId: string; revision: number }) =>
+      api.post<ParkIceCreamServiceResponse>('/parks/me/ice-cream/cleaner', request),
+    onMutate: () => cancelResourceReads(client),
+    onSuccess: (iceCream) => {
+      client.setQueryData<ParkOperationsResponse>(
+        queryKeys.parkOperations(),
+        (previous) => previous && { ...previous, iceCream },
+      );
+      void client.invalidateQueries({ queryKey: queryKeys.currency() });
+      void client.invalidateQueries({ queryKey: resourcesQueryKey });
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: queryKeys.parkOperations() }),
+  });
+}

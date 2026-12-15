@@ -1,0 +1,7 @@
+BEGIN;
+ALTER TABLE "parks" ADD COLUMN IF NOT EXISTS "growthJournal" JSONB;
+ALTER TABLE "park_ride_venues" ADD COLUMN IF NOT EXISTS "waitingUntil" TIMESTAMP(3);
+ALTER TABLE "park_ride_venues" ADD COLUMN IF NOT EXISTS "waitingDinosaurId" TEXT;
+ALTER TABLE "passive_production" ADD COLUMN IF NOT EXISTS "remaining" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "resource_inventory" ADD COLUMN IF NOT EXISTS "produced" INTEGER NOT NULL DEFAULT 0;
+COMMIT;

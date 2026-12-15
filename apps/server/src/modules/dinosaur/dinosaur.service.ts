@@ -1,3 +1,11 @@
+import { recoveryShift } from '../great-figure/field-training';
+import { teamInclude, teamOf, support } from '../great-figure/figure-support';
+import { earnSupport } from '../great-figure/support-work';
+import { effectOf, researchAt, groupCareLimits } from '@dino-park/game-data';
+import { ResourcesService } from '../resources/resources.service';
+import { keeperRoundAt, readHabitatEnrichment } from '../park/park-habitat-enrichment.logic';
+import { giantPastureLevel, habitatMatchesSpecies } from '@dino-park/game-data';
+import { recordParkActions } from '../park/late-guide-progress';
 import {
   Injectable,
   NotFoundException,
@@ -14,30 +22,53 @@ import {
   FEEDING_GOLD_COST,
   FEEDING_INTIMACY_GAIN,
   BuildingCategory,
-  FIRST_HYBRID_HABITAT_ID,
+  DinosaurCategory,
   FIRST_HYBRID_SPECIES_ID,
-  RARITY_REVENUE_MULTIPLIER,
+  isProtectedFirstSynthesisResult,
+  ownsParkTile,
   type HybridExhibitSelection,
 } from '@dino-park/shared';
 import {
+  STARTER_PARK,
   getBuildingById,
+  getChapterById,
   getSynthesisRecipe,
   readExperimentalHybridIdentity,
   resolveDinosaurSpecies,
 } from '@dino-park/game-data';
 import { Prisma, type Dinosaur as PersistedDinosaur, type Building } from '@prisma/client';
-import { ParkOperationsService } from '../park/park-operations.service';
+import { getParkOccupancy, ParkOperationsService } from '../park/park-operations.service';
+import {
+  redistributedCrowdingImprovements,
+  viewingImprovementGrowthFlag,
+} from '../park/park-growth-operations.logic';
+import { assertNormalParkOperation } from '../park/park-recovery.state';
+import { payRecoveryPurchase } from '../park/park-recovery-loan-plan';
+import { consumeFeed } from '../resources/feed-stock';
+import {
+  STARTER_RECOVERY_FEED_FLAG,
+  starterRecoveryFeedDinosaur,
+} from '../park/park-recovery-feed.logic';
+import { FIGURE_ACTIVITY, recordFigureActivities } from '../great-figure/great-figure-activity';
+import { priorCareActivitiesBeforeRelease } from '../great-figure/great-figure-career-gp';
+import { syncFigureQualifications } from '../great-figure/great-figure-qualification';
 import {
   activeAt,
   admissionResearch,
+  giantPastureIssue,
   admissionSnapshot,
+  authoredRoadReservedTiles,
   careResearch,
   contains,
   currentDinosaurState,
+  dinosaurCareCheckpoint,
   exhibitSafetyIssue,
+  firstExhibitionSelection,
+  type AdmissionDinosaur,
   type AdmissionWorld,
   type DinosaurCareWorld,
   type Tile,
+  localBuildingFootprint,
 } from '../park/park-admission.logic';
 import { dinosaurCompetitiveStats } from './dinosaur-competitive-stats';
 import {
@@ -51,25 +82,44 @@ import {
   projectedExhibitDinosaur,
 } from '../park/exhibit-placement.logic';
 import { safariContainsDinosaur, safariReservedTiles } from '../park/park-safari-state';
+import { habitatFenceCuts, parkFenceCutTiles } from '../park/park-fence-state';
+import { worldEnrichment } from '../park/park-habitat-enrichment.logic';
+import {
+  blockedDinosaurPlacement,
+  habitatAt,
+  habitatPlacementWelfare,
+  welfareBlockReason,
+} from './dinosaur-welfare-placement.logic';
 
-const careContext = { buildings: true, technologyResearch: careResearch } as const;
+const careContext = {
+  ...teamInclude,
+  buildings: true,
+  technologyResearch: careResearch,
+  firstSynthesis: firstExhibitionSelection,
+} as const;
 
-function isParkTile(tile: Tile, park: { gridSizeX: number; gridSizeY: number }) {
-  return (
-    Number.isInteger(tile.x) &&
-    Number.isInteger(tile.y) &&
-    tile.x >= 0 &&
-    tile.y >= 0 &&
-    tile.x < park.gridSizeX &&
-    tile.y < park.gridSizeY
-  );
+function parkFencePlacementIssue(value: unknown, habitat: Building | undefined, tile: Tile) {
+  if (parkFenceCutTiles(value).some(({ x, y }) => x === tile.x && y === tile.y))
+    return '파크 울타리 바깥에 공룡을 배치할 수 없어요.';
+  if (
+    habitat &&
+    habitatFenceCuts(value, habitat.id).some(
+      ({ tile: point }) =>
+        point.x + habitat.positionX === tile.x && point.y + habitat.positionY === tile.y,
+    )
+  )
+    return '울타리가 지나는 칸은 피해주세요.';
+  return null;
 }
 
-function buildingPlacementObstacle(
-  buildings: Building[],
-  tile: Tile,
-  allowsHybridHabitat: boolean,
+function isParkTile(
+  { x, y }: Tile,
+  park: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY' | 'earlyParcel' | 'islandParcelIds'>,
 ) {
+  return ownsParkTile(park.gridSizeX, park.gridSizeY, park.earlyParcel, x, y, park.islandParcelIds);
+}
+
+function buildingPlacementObstacle(buildings: Building[], tile: Tile) {
   if (
     buildings.some(
       (building) =>
@@ -78,26 +128,35 @@ function buildingPlacementObstacle(
     )
   )
     return '건물이 있는 칸에는 배치할 수 없습니다.';
-  if (
-    !allowsHybridHabitat &&
-    buildings.some(
-      (building) => building.typeId === FIRST_HYBRID_HABITAT_ID && contains(building, tile),
-    )
-  )
-    return '이 서식지는 초식 하이브리드를 위한 공간이에요.';
   return null;
 }
 
-function dinosaurPlacementIssue(
+function naturalHabitatIssue(
+  buildings: readonly Building[],
+  dinosaur: Pick<PersistedDinosaur, 'speciesId'>,
+  tile: Tile,
+) {
+  const habitat = habitatAt(buildings, tile);
+  if (!habitat) return null;
+  const species = resolveDinosaurSpecies(dinosaur);
+  return species && !habitatMatchesSpecies(species, habitat)
+    ? '이 공룡과 맞는 서식지를 선택해주세요.'
+    : null;
+}
+
+export function assessPlacement(
   world: AdmissionWorld,
-  dinosaur: PersistedDinosaur,
+  dinosaur: AdmissionDinosaur,
   tile: Tile,
   at: number,
 ) {
+  if (dinosaur.isRelief) return blockedDinosaurPlacement('구호 파라는 복구 전시에 머물러요.');
   if (safariContainsDinosaur(world.safariLayout, dinosaur.id))
-    return '사파리에서 이 공룡을 대기로 옮긴 뒤 배치해주세요.';
+    return blockedDinosaurPlacement('사파리에서 이 공룡을 대기로 옮긴 뒤 배치해주세요.');
   if (safariReservedTiles(world.safariLayout).some(({ x, y }) => x === tile.x && y === tile.y))
-    return '사파리 울타리와 지프길 바깥에 배치해주세요.';
+    return blockedDinosaurPlacement('사파리 울타리와 지프길 바깥에 배치해주세요.');
+  if (authoredRoadReservedTiles(world, at).some(({ x, y }) => x === tile.x && y === tile.y))
+    return blockedDinosaurPlacement('관람길이 지나는 칸을 비워주세요.');
   if (
     world.dinosaurs.some(
       (other) =>
@@ -107,16 +166,40 @@ function dinosaurPlacementIssue(
         other.positionY === tile.y,
     )
   )
-    return '다른 공룡이 있는 칸입니다.';
+    return blockedDinosaurPlacement('다른 공룡이 있는 칸입니다.');
   const firstHybrid = dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID;
   const hybrid = readExperimentalHybridIdentity(dinosaur.hybridSpecies);
-  return (
-    buildingPlacementObstacle(world.buildings, tile, firstHybrid || !!hybrid) ??
+  const habitat = habitatAt(world.buildings, tile);
+  if (habitat && worldEnrichment(habitat).some(({ x, y }) => x === tile.x && y === tile.y))
+    return blockedDinosaurPlacement('환경 오브젝트가 없는 칸을 골라주세요.');
+  const issue =
+    parkFencePlacementIssue(world.fenceLayout, habitat, tile) ??
+    buildingPlacementObstacle(world.buildings, tile) ??
     (firstHybrid
-      ? hybridPlacementIssue(world, dinosaur.id, tile, at)
-      : hybrid && experimentalPlacementIssue(world, dinosaur.id, hybrid, tile, at)) ??
-    exhibitSafetyIssue(world, dinosaur, tile, at)
+      ? hybridPlacementIssue(world, tile, at)
+      : hybrid
+        ? experimentalPlacementIssue(world, hybrid, tile, at)
+        : (giantPastureIssue(world, resolveDinosaurSpecies(dinosaur), habitat, at) ??
+          naturalHabitatIssue(world.buildings, dinosaur, tile))) ??
+    exhibitSafetyIssue(world, dinosaur, tile, at);
+  if (issue) return blockedDinosaurPlacement(issue);
+  const welfare = habitatPlacementWelfare(
+    habitat,
+    world.dinosaurs.filter((resident) => !resident.isRelief),
+    dinosaur,
+    at,
+    habitat ? habitatFenceCuts(world.fenceLayout, habitat.id) : [],
   );
+  if (
+    welfare?.status === 'warning' &&
+    isProtectedFirstSynthesisResult(world.firstSynthesis, dinosaur.id)
+  ) {
+    const issue = welfare.issues.find(
+      ({ code, speciesId }) => code === 'adequate-space' || speciesId === dinosaur.speciesId,
+    );
+    if (issue) return { ...welfare, status: 'blocked' as const, issues: [issue] };
+  }
+  return welfare;
 }
 
 /**
@@ -127,11 +210,49 @@ function getExpForDinoLevel(level: number): number {
   return Math.floor(50 * Math.pow(level, 1.5));
 }
 
+async function claimStarterRecoveryFeed(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  dinosaur: AdmissionDinosaur,
+  at: number,
+) {
+  if (dinosaur.speciesId !== STARTER_PARK.dinosaur.speciesId || !dinosaur.isInPark) return false;
+  const park = await tx.park.findUniqueOrThrow({
+    where: { userId },
+    include: { ...careContext, dinosaurs: true },
+  });
+  if (starterRecoveryFeedDinosaur(park, at)?.id !== dinosaur.id) return false;
+  const receipt = await tx.storyFlag.createMany({
+    data: { userId, flagId: STARTER_RECOVERY_FEED_FLAG, value: true },
+    skipDuplicates: true,
+  });
+  return receipt.count === 1;
+}
+
+function remainingNursery(state: Prisma.JsonValue, now: Date) {
+  const until = state && typeof state === 'object' && !Array.isArray(state) && state.nurseryUntil;
+  return typeof until === 'number' && until > now.getTime()
+    ? { nurseryUntil: until }
+    : Prisma.DbNull;
+}
+export function happinessAfterCare(
+  current: number,
+  action: 'feed' | 'interact',
+  levels: ReadonlyMap<string, number>,
+) {
+  const gain =
+    action === 'feed'
+      ? FEEDING_HAPPINESS_GAIN + effectOf(levels, 'care-nutrition')
+      : 5 + effectOf(levels, 'care-interaction');
+  return Math.min(MAX_HAPPINESS, current + gain);
+}
+
 @Injectable()
 export class DinosaurService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly operations: ParkOperationsService,
+    private readonly resources?: ResourcesService,
   ) {}
 
   /**
@@ -154,7 +275,16 @@ export class DinosaurService {
 
     // 상태 계산 후 반환 (실제 DB 업데이트는 하지 않음 - 조회 성능)
     const at = Date.now();
-    return dinosaurs.map((dino) => this.calculateCurrentState(dino, park, at));
+    return dinosaurs.map((dino) => {
+      const habitat =
+        dino.isInPark && habitatAt(park.buildings ?? [], { x: dino.positionX, y: dino.positionY });
+      const state = habitat && readHabitatEnrichment(habitat);
+      const round = state && !state.keeper?.report && keeperRoundAt(state);
+      return {
+        ...this.calculateCurrentState(dino, park, at),
+        ...(round && round > at && { keeperRound: round }),
+      };
+    });
   }
 
   /**
@@ -165,7 +295,7 @@ export class DinosaurService {
       where: { id },
       include: {
         park: {
-          select: { userId: true, ...careContext },
+          select: { userId: true, leaderId: true, leaderSelectedAt: true, ...careContext },
         },
       },
     });
@@ -205,6 +335,54 @@ export class DinosaurService {
         )
       )
         throw new BadRequestException('사파리 울타리와 지프길 바깥에 배치해주세요.');
+      const buildings = await tx.building.findMany({ where: { parkId: park.id } });
+      const tile = { x: positionX, y: positionY };
+      if (Array.isArray(park.roadLayout) && park.roadLayout.length) {
+        const dinosaurs = await tx.dinosaur.findMany({
+          where: { parkId: park.id, isInPark: true },
+        });
+        if (
+          authoredRoadReservedTiles({ ...park, buildings, dinosaurs }).some(
+            ({ x, y }) => x === tile.x && y === tile.y,
+          )
+        )
+          throw new BadRequestException('관람길이 지나는 칸을 비워주세요.');
+      }
+      const fenceIssue = parkFencePlacementIssue(
+        park.fenceLayout,
+        habitatAt(buildings, tile),
+        tile,
+      );
+      if (fenceIssue) throw new BadRequestException(fenceIssue);
+      const species = resolveDinosaurSpecies({ speciesId });
+      if (giantPastureLevel(species)) {
+        const loaded = await tx.park.findUniqueOrThrow({
+          where: { id: park.id },
+          include: { dinosaurs: true, technologyResearch: admissionResearch },
+        });
+        const now = Date.now();
+        const target = habitatAt(buildings, tile);
+        const issue = giantPastureIssue(loaded, species, target, now);
+        if (issue || !target) throw new BadRequestException(issue ?? '초원 서식지를 골라주세요.');
+        const welfare = habitatPlacementWelfare(
+          target,
+          loaded.dinosaurs,
+          { id: 'pending', speciesId, hybridSpecies: null },
+          now,
+          habitatFenceCuts(loaded.fenceLayout, target.id),
+        );
+        const blocked = welfareBlockReason(welfare);
+        if (blocked) throw new BadRequestException(blocked);
+      }
+      const habitatIssue = naturalHabitatIssue(
+        buildings,
+        { speciesId },
+        {
+          x: positionX,
+          y: positionY,
+        },
+      );
+      if (habitatIssue) throw new BadRequestException(habitatIssue);
       const dinosaur = await tx.dinosaur.create({
         data: {
           parkId: park.id,
@@ -251,68 +429,464 @@ export class DinosaurService {
 
   /**
    * 공룡에게 먹이주기
-   * - 골드 차감
+   * - 사료 우선 사용
    * - 행복도 증가, 배고픔 감소
    * - 친밀도 소량 증가
    */
   async feed(dinosaurId: string, userId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const { settledAt: now } = await this.operations.settleInTransaction(tx, userId);
-      // Lock the owned dinosaur before reading hunger, so two requests cannot feed it twice.
-      const locked = await tx.dinosaur.updateMany({
-        where: { id: dinosaurId, park: { userId } },
-        data: { updatedAt: new Date() },
-      });
-      if (!locked.count) {
-        const existing = await tx.dinosaur.findUnique({ where: { id: dinosaurId } });
-        if (!existing) throw new NotFoundException('공룡을 찾을 수 없습니다.');
-        throw new ForbiddenException('이 공룡에 접근할 권한이 없습니다.');
-      }
-      const dinosaur = await tx.dinosaur.findUniqueOrThrow({
-        where: { id: dinosaurId },
-        include: { park: { select: careContext } },
-      });
-      const currentState = this.calculateCurrentState(dinosaur, dinosaur.park, now.getTime());
-      if (currentState.hunger === 0) {
-        throw new BadRequestException('이미 배부른 상태입니다.');
-      }
+      const { settledAt: now, recoveryOpening } = await this.operations.settleInTransaction(
+        tx,
+        userId,
+      );
+      return this.feedOnce(tx, userId, dinosaurId, now, recoveryOpening);
+    });
+  }
 
-      // A conditional debit also protects the balance when feeding different dinosaurs.
+  private async positionOnce(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    dinosaurId: string,
+    positionX: number,
+    positionY: number,
+    place: boolean,
+    now: Date,
+    recoveryId?: string,
+  ) {
+    const park = await tx.park.findUnique({
+      where: { userId },
+      include: {
+        technologyResearch: admissionResearch,
+        firstSynthesis: firstExhibitionSelection,
+      },
+    });
+    if (!park) throw new NotFoundException('파크를 찾을 수 없습니다.');
+    // Serialize placement in the same park before checking occupied cells.
+    await tx.park.update({ where: { id: park.id }, data: { updatedAt: new Date() } });
+    const dinosaur = await tx.dinosaur.findUnique({ where: { id: dinosaurId } });
+    if (!dinosaur) throw new NotFoundException('공룡을 찾을 수 없습니다.');
+    if (dinosaur.parkId !== park.id) {
+      throw new ForbiddenException('이 공룡에 접근할 권한이 없습니다.');
+    }
+    if (dinosaur.isRelief) throw new BadRequestException('구호 파라는 복구 전시에 머물러요.');
+    if (dinosaurId === recoveryId)
+      throw new BadRequestException('복구 전시의 공룡은 일반 운영을 재개한 뒤 옮길 수 있어요.');
+    const tile = { x: positionX, y: positionY };
+    if (!isParkTile(tile, park)) throw new BadRequestException('파크 안의 잔디 칸을 선택해주세요.');
+
+    const willBeInPark = place || dinosaur.isInPark;
+    const firstExhibit =
+      willBeInPark &&
+      dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID &&
+      isProtectedFirstSynthesisResult(park.firstSynthesis, dinosaurId);
+    let buildings: Building[] = [];
+    let exhibited: PersistedDinosaur[] = [];
+    let targetStress: number | undefined;
+    if (willBeInPark) {
+      const [parkBuildings, dinosaurs] = await Promise.all([
+        tx.building.findMany({ where: { parkId: park.id } }),
+        tx.dinosaur.findMany({ where: { parkId: park.id, isInPark: true } }),
+      ]);
+      buildings = parkBuildings;
+      exhibited = dinosaurs;
+      const welfare = assessPlacement(
+        { ...park, buildings, dinosaurs },
+        dinosaur,
+        tile,
+        now.getTime(),
+      );
+      const issue = welfareBlockReason(welfare);
+      if (issue) throw new BadRequestException(issue);
+      targetStress = welfare?.occupants.find(
+        ({ speciesId }) => speciesId === dinosaur.speciesId,
+      )?.targetStress;
+    }
+    // Resume the care clock from this placement without counting the wait as a feeding.
+    const careProgress = firstExhibit
+      ? dinosaurCareCheckpoint(dinosaur, { ...park, buildings }, now.getTime())
+      : undefined;
+    const updated = await tx.dinosaur.update({
+      where: { id: dinosaurId },
+      data: {
+        positionX,
+        positionY,
+        ...(place ? { isInPark: true } : {}),
+        ...(careProgress && { careProgress }),
+      },
+    });
+    if (willBeInPark)
+      await this.recordRedistribution(
+        tx,
+        userId,
+        { ...park, buildings, dinosaurs: exhibited },
+        [updated],
+        now,
+      );
+    if (updated.isInPark && targetStress === 0)
+      await recordFigureActivities(tx, userId, [
+        { key: FIGURE_ACTIVITY.stressFree, subjectId: dinosaurId },
+        { key: FIGURE_ACTIVITY.careerStressFreeSpecies, subjectId: dinosaur.speciesId },
+      ]);
+    if (firstExhibit) {
+      await tx.firstSynthesisJob.update({
+        where: { parkId: park.id },
+        data: { exhibitedAt: now },
+      });
+      const chapterId = 'chapter-3';
+      const finalScene = getChapterById(chapterId)?.scenes.at(-1);
+      if (finalScene)
+        await tx.storyProgress.updateMany({
+          where: { userId, chapterId, sceneId: finalScene.id, completed: false },
+          data: { completed: true, sceneId: null },
+        });
+    }
+    return this.calculateCurrentState(
+      updated,
+      { ...park, buildings, firstSynthesis: firstExhibit ? undefined : park.firstSynthesis },
+      now.getTime(),
+    );
+  }
+  private async interactOnce(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    dinosaurId: string,
+    now: Date,
+  ) {
+    const dinosaur = await tx.dinosaur.findUnique({
+      where: { id: dinosaurId },
+      include: { park: { select: { userId: true, ...careContext } } },
+    });
+    if (!dinosaur) throw new NotFoundException('공룡을 찾을 수 없습니다.');
+    if (dinosaur.park.userId !== userId)
+      throw new ForbiddenException('이 공룡에 접근할 권한이 없습니다.');
+    if (dinosaur.isRelief) throw new BadRequestException('구호 파라는 구조팀이 돌봐요.');
+    const minutesSinceInteraction = (now.getTime() - dinosaur.lastFedAt.getTime()) / 60000;
+    if (minutesSinceInteraction < 5)
+      throw new BadRequestException(
+        `아직 쿨타임 중입니다. ${Math.ceil((5 - minutesSinceInteraction) * 60)}초 후에 다시 시도해주세요.`,
+      );
+    const current = this.calculateCurrentState(dinosaur, dinosaur.park, now.getTime());
+    const newHappiness = happinessAfterCare(
+      current.happiness,
+      'interact',
+      researchAt(dinosaur.park.technologyResearch, now.getTime()),
+    );
+    const placed = dinosaur.isInPark
+      ? habitatAt(dinosaur.park.buildings ?? [], { x: dinosaur.positionX, y: dinosaur.positionY })
+      : undefined;
+    const bond = support(teamOf(dinosaur.park), 'bond', {
+      typeId: placed?.typeId,
+      habitatId: placed?.id,
+    });
+    const newIntimacy = Math.min(
+      MAX_INTIMACY,
+      current.intimacy + 10 + Math.ceil((10 * bond.percent) / 100),
+    );
+    const expGain = Math.floor(10 + current.intimacy / 100);
+    const updated = await tx.dinosaur.update({
+      where: { id: dinosaurId },
+      data: {
+        happiness: newHappiness,
+        hunger: current.hunger,
+        intimacy: newIntimacy,
+        exp: { increment: expGain },
+        lastFedAt: now,
+        careProgress: remainingNursery(dinosaur.careProgress, now),
+      },
+    });
+    if (newIntimacy > current.intimacy) await earnSupport(tx, userId, bond.figureId, 10);
+    if (newHappiness > current.happiness || newIntimacy > current.intimacy)
+      await recordFigureActivities(tx, userId, [
+        { key: FIGURE_ACTIVITY.interact, subjectId: dinosaurId },
+        { key: FIGURE_ACTIVITY.careerInteractedSpecies, subjectId: dinosaur.speciesId },
+      ]);
+    return {
+      updated: this.calculateCurrentState(updated, dinosaur.park, now.getTime()),
+      expGain,
+      happinessGain: newHappiness - current.happiness,
+      intimacyGain: newIntimacy - current.intimacy,
+    };
+  }
+  async groupCare(
+    userId: string,
+    input: { kind: 'feed' | 'interact' | 'transfer'; ids: string[]; habitatId?: string },
+  ) {
+    const { kind, ids, habitatId } = input;
+    await this.prisma.$transaction(
+      async (tx) => {
+        const { settledAt: now, recoveryOpening } = await this.operations.settleInTransaction(
+          tx,
+          userId,
+          false,
+          undefined,
+          { dinosaurIds: ids },
+        );
+        assertNormalParkOperation({ recoveryOpening });
+        const park = await tx.park.findUniqueOrThrow({
+          where: { userId },
+          include: {
+            technologyResearch: admissionResearch,
+            buildings: true,
+            dinosaurs: { where: { isInPark: true } },
+            firstSynthesis: firstExhibitionSelection,
+          },
+        });
+        const limit = groupCareLimits(researchAt(park.technologyResearch, now.getTime()))[kind];
+        if (!ids.length || ids.length > limit || new Set(ids).size !== ids.length)
+          throw new BadRequestException(
+            '현재 연구로 한 번에 ' + limit + '마리까지 선택할 수 있어요.',
+          );
+        const destination = park.buildings.find((row) => row.id === habitatId);
+        for (const id of ids) {
+          const animal = park.dinosaurs.find((row) => row.id === id && !row.isRelief);
+          if (!animal) throw new BadRequestException('직접 전시한 공룡을 선택하세요.');
+          if (kind === 'feed') await this.feedOnce(tx, userId, id, now, null, 'stock');
+          else if (kind === 'interact') await this.interactOnce(tx, userId, id, now);
+          else {
+            if (
+              !destination ||
+              !activeAt(destination, now.getTime()) ||
+              habitatAt(park.buildings, { x: animal.positionX, y: animal.positionY })?.id ===
+                habitatId
+            )
+              throw new BadRequestException('완공된 다른 서식지를 선택하세요.');
+            const tile = localBuildingFootprint(destination)
+              .map(({ x, y }) => ({ x: x + destination.positionX, y: y + destination.positionY }))
+              .find(
+                (point) =>
+                  habitatAt(park.buildings, point)?.id === destination.id &&
+                  habitatMatchesSpecies(resolveDinosaurSpecies(animal), destination) &&
+                  !welfareBlockReason(assessPlacement(park, animal, point, now.getTime())),
+              );
+            if (!tile)
+              throw new BadRequestException(
+                '이 무리가 함께 지낼 수 있는 빈자리가 부족해요. 모두 원래 자리에 있어요.',
+              );
+            await this.positionOnce(tx, userId, id, tile.x, tile.y, true, now);
+            animal.positionX = tile.x;
+            animal.positionY = tile.y;
+          }
+        }
+      },
+      { timeout: 15000 },
+    );
+    if (kind === 'interact') for (const id of ids) await this.checkLevelUp(id);
+    return { count: ids.length };
+  }
+  async routine(
+    userId: string,
+    input: {
+      requestId: string;
+      kind: 'stock' | 'extra' | 'harvest';
+      targets: string[];
+      jobs: string[];
+      maxGold: number;
+    },
+  ) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const { settledAt: now, recoveryOpening } = await this.operations.settleInTransaction(
+          tx,
+          userId,
+          true,
+        );
+        const park = await tx.park.findUniqueOrThrow({
+          where: { userId },
+          include: { ...careContext, dinosaurs: true },
+        });
+        const flagId = 'park-routine:' + park.id + ':' + input.requestId;
+        const receipt = await tx.storyFlag.findUnique({
+          where: { userId_flagId: { userId, flagId } },
+        });
+        const signature = JSON.stringify([input.kind, input.targets, input.jobs, input.maxGold]);
+        if (receipt) {
+          const saved = receipt.value as { signature: string; result: Prisma.JsonValue };
+          if (saved.signature !== signature)
+            throw new BadRequestException('요청한 대상이 달라졌어요.');
+          return saved.result;
+        }
+        if (recoveryOpening || !this.resources)
+          throw new BadRequestException('일반 운영에서 사용할 수 있어요.');
+        const extra = input.kind === 'extra';
+        const harvest = input.kind === 'harvest';
+        if (
+          extra &&
+          (input.maxGold !== input.targets.length * FEEDING_GOLD_COST || input.jobs.length)
+        )
+          throw new BadRequestException('급식 견적을 다시 확인해주세요.');
+        const targets = new Set(input.targets);
+        const eligible = park.dinosaurs
+          .filter(
+            (animal) =>
+              animal.isInPark &&
+              !animal.isRelief &&
+              targets.has(animal.id + ':' + animal.lastFedAt.getTime()) &&
+              this.calculateCurrentState(animal, park, now.getTime()).hunger >= 20,
+          )
+          .sort(
+            (a, b) =>
+              input.targets.indexOf(a.id + ':' + a.lastFedAt.getTime()) -
+              input.targets.indexOf(b.id + ':' + b.lastFedAt.getTime()),
+          );
+        if (
+          !harvest &&
+          (!park.admissionCareCompleted ||
+            !eligible.length ||
+            (extra && eligible.length !== input.targets.length))
+        )
+          throw new BadRequestException('급식 대상이 바뀌었어요. 다시 확인해주세요.');
+        const gains = await this.resources.harvestSelected(tx, userId, input.jobs, !harvest);
+        const fed: string[] = [];
+        let gold = 0;
+        if (!harvest) {
+          const stock = await tx.resourceInventory.findFirst({
+            where: { parkId: park.id, material: 'feed', quality: 0 },
+          });
+          if (extra && stock?.amount)
+            throw new BadRequestException('창고에 사료가 있어요. 사료로 먼저 급식하세요.');
+          for (const animal of eligible.slice(0, extra ? eligible.length : (stock?.amount ?? 0))) {
+            const meal = await this.feedOnce(
+              tx,
+              userId,
+              animal.id,
+              now,
+              null,
+              extra ? 'extra' : 'stock',
+            );
+            fed.push(animal.id);
+            gold += meal.goldSpent;
+          }
+        }
+        const result = { gains, fed, gold, waiting: harvest ? 0 : eligible.length - fed.length };
+        await tx.storyFlag.create({ data: { userId, flagId, value: { signature, result } } });
+        return result;
+      },
+      { timeout: 15000 },
+    );
+  }
+
+  private async feedOnce(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    dinosaurId: string,
+    now: Date,
+    recoveryOpening: unknown,
+    mode?: 'stock' | 'extra',
+  ) {
+    // Lock the owned dinosaur before reading hunger, so two requests cannot feed it twice.
+    const locked = await tx.dinosaur.updateMany({
+      where: { id: dinosaurId, park: { userId } },
+      data: { updatedAt: new Date() },
+    });
+    if (!locked.count) {
+      const existing = await tx.dinosaur.findUnique({ where: { id: dinosaurId } });
+      if (!existing) throw new NotFoundException('공룡을 찾을 수 없습니다.');
+      throw new ForbiddenException('이 공룡에 접근할 권한이 없습니다.');
+    }
+    const dinosaur = await tx.dinosaur.findUniqueOrThrow({
+      where: { id: dinosaurId },
+      include: { park: { select: careContext } },
+    });
+    if (dinosaur.isRelief) throw new BadRequestException('구호 파라는 구조팀이 돌봐요.');
+    const currentState = this.calculateCurrentState(dinosaur, dinosaur.park, now.getTime());
+    if (currentState.hunger === 0) {
+      throw new BadRequestException('이미 배부른 상태입니다.');
+    }
+
+    const usedFeed = await consumeFeed(tx, dinosaur.parkId);
+    let goldSpent = 0;
+    let loanSpent = 0;
+    if (!usedFeed) {
+      if (mode === 'stock') throw new BadRequestException('사료 재고가 바뀌었어요.');
       const debit = await tx.currency.updateMany({
         where: { userId, gold: { gte: FEEDING_GOLD_COST } },
         data: { gold: { decrement: FEEDING_GOLD_COST } },
       });
-      if (!debit.count) throw new BadRequestException('골드가 부족합니다.');
+      goldSpent = debit.count ? FEEDING_GOLD_COST : 0;
+      if (!goldSpent && mode) throw new BadRequestException('급식비가 부족해요.');
+      if (!goldSpent && !(await claimStarterRecoveryFeed(tx, userId, dinosaur, now.getTime()))) {
+        if (!recoveryOpening) throw new BadRequestException('골드가 부족합니다.');
+        ({ walletSpent: goldSpent, loanSpent } = await payRecoveryPurchase(
+          tx,
+          userId,
+          now,
+          { kind: 'feed', id: dinosaurId },
+          FEEDING_GOLD_COST,
+        ));
+      }
+    }
 
-      const updated = await tx.dinosaur.update({
-        where: { id: dinosaurId },
-        data: {
-          happiness: Math.min(MAX_HAPPINESS, currentState.happiness + FEEDING_HAPPINESS_GAIN),
-          hunger: Math.max(0, currentState.hunger - FEEDING_HUNGER_REDUCE),
-          intimacy: Math.min(MAX_INTIMACY, currentState.intimacy + FEEDING_INTIMACY_GAIN),
-          lastFedAt: now,
-          careProgress: Prisma.DbNull,
-        },
-      });
+    const placed = dinosaur.isInPark
+      ? habitatAt(dinosaur.park.buildings ?? [], { x: dinosaur.positionX, y: dinosaur.positionY })
+      : undefined;
+    const subject = { typeId: placed?.typeId, habitatId: placed?.id };
+    const team = teamOf(dinosaur.park);
+    const care = support(team, 'feed', subject);
+    const medical = currentState.happiness <= 50 ? support(team, 'medical', subject) : undefined;
+    const specialist = medical && medical.percent > care.percent ? medical : care;
+    const base = happinessAfterCare(
+      currentState.happiness,
+      'feed',
+      researchAt(dinosaur.park.technologyResearch, now.getTime()),
+    );
+    const happiness = Math.min(
+      MAX_HAPPINESS,
+      base + Math.ceil(((base - currentState.happiness) * specialist.percent) / 100),
+    );
+    if (happiness > currentState.happiness) {
+      if (
+        specialist.figureId &&
+        (specialist !== medical || (await recoveryShift(tx, userId, now.getTime())))
+      ) {
+        await earnSupport(tx, userId, specialist.figureId, 10);
+      }
+    }
+    const updated = await tx.dinosaur.update({
+      where: { id: dinosaurId },
+      data: {
+        happiness,
+        hunger: Math.max(0, currentState.hunger - FEEDING_HUNGER_REDUCE),
+        intimacy: Math.min(MAX_INTIMACY, currentState.intimacy + FEEDING_INTIMACY_GAIN),
+        lastFedAt: now,
+        careProgress: remainingNursery(dinosaur.careProgress, now),
+      },
+    });
+    const species = resolveDinosaurSpecies(dinosaur);
+    const habitat = dinosaur.isInPark
+      ? habitatAt(dinosaur.park.buildings, { x: dinosaur.positionX, y: dinosaur.positionY })
+      : undefined;
+    const fedHerbivore =
+      species?.category === DinosaurCategory.HERBIVORE &&
+      habitat &&
+      activeAt(habitat, now.getTime()) &&
+      habitatMatchesSpecies(species, habitat);
+    await recordFigureActivities(tx, userId, [
+      { key: FIGURE_ACTIVITY.feed, subjectId: dinosaurId },
+      { key: FIGURE_ACTIVITY.careerFedSpecies, subjectId: dinosaur.speciesId },
+      ...(fedHerbivore ? [{ key: FIGURE_ACTIVITY.herbivoreFeed, subjectId: dinosaurId }] : []),
+    ]);
+    if (goldSpent) {
       const currency = await tx.currency.findUniqueOrThrow({ where: { userId } });
       await tx.transaction.create({
         data: {
           userId,
           type: 'SPEND',
           currencyType: 'gold',
-          amount: FEEDING_GOLD_COST,
+          amount: goldSpent,
           reason: `공룡 먹이주기: ${dinosaur.nickname || dinosaur.speciesId}`,
           balanceAfter: currency.gold,
         },
       });
-      return {
-        ...this.calculateCurrentState(updated, dinosaur.park, now.getTime()),
-        goldSpent: FEEDING_GOLD_COST,
-        happinessGain: updated.happiness - currentState.happiness,
-        hungerReduce: currentState.hunger - updated.hunger,
-        intimacyGain: updated.intimacy - currentState.intimacy,
-      };
-    });
+    }
+    return {
+      ...this.calculateCurrentState(updated, dinosaur.park, now.getTime()),
+      goldSpent,
+      ...(usedFeed && { feedSpent: 1 }),
+      ...(loanSpent > 0 && { loanSpent }),
+      happinessGain: updated.happiness - currentState.happiness,
+      hungerReduce: currentState.hunger - updated.hunger,
+      intimacyGain: updated.intimacy - currentState.intimacy,
+    };
   }
 
   /**
@@ -324,39 +898,7 @@ export class DinosaurService {
   async interact(dinosaurId: string, userId: string) {
     const result = await this.prisma.$transaction(async (tx) => {
       const { settledAt: now } = await this.operations.settleInTransaction(tx, userId);
-      const dinosaur = await tx.dinosaur.findUnique({
-        where: { id: dinosaurId },
-        include: { park: { select: { userId: true, ...careContext } } },
-      });
-      if (!dinosaur) throw new NotFoundException('공룡을 찾을 수 없습니다.');
-      if (dinosaur.park.userId !== userId)
-        throw new ForbiddenException('이 공룡에 접근할 권한이 없습니다.');
-      const minutesSinceInteraction = (now.getTime() - dinosaur.lastFedAt.getTime()) / 60000;
-      if (minutesSinceInteraction < 5)
-        throw new BadRequestException(
-          `아직 쿨타임 중입니다. ${Math.ceil((5 - minutesSinceInteraction) * 60)}초 후에 다시 시도해주세요.`,
-        );
-      const current = this.calculateCurrentState(dinosaur, dinosaur.park, now.getTime());
-      const newHappiness = Math.min(MAX_HAPPINESS, current.happiness + 5);
-      const newIntimacy = Math.min(MAX_INTIMACY, current.intimacy + 10);
-      const expGain = Math.floor(10 + current.intimacy / 100);
-      const updated = await tx.dinosaur.update({
-        where: { id: dinosaurId },
-        data: {
-          happiness: newHappiness,
-          hunger: current.hunger,
-          intimacy: newIntimacy,
-          exp: { increment: expGain },
-          lastFedAt: now,
-          careProgress: Prisma.DbNull,
-        },
-      });
-      return {
-        updated: this.calculateCurrentState(updated, dinosaur.park, now.getTime()),
-        expGain,
-        happinessGain: newHappiness - current.happiness,
-        intimacyGain: newIntimacy - current.intimacy,
-      };
+      return this.interactOnce(tx, userId, dinosaurId, now);
     });
     const levelUp = await this.checkLevelUp(dinosaurId);
     return {
@@ -414,7 +956,7 @@ export class DinosaurService {
    */
   async removeFromPark(dinosaurId: string, userId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const { settledAt: now } = await this.operations.settleInTransaction(
+      const { settledAt: now, recoveryOpening } = await this.operations.settleInTransaction(
         tx,
         userId,
         false,
@@ -423,18 +965,21 @@ export class DinosaurService {
       );
       const dinosaur = await tx.dinosaur.findUnique({
         where: { id: dinosaurId },
-        include: { park: { select: { userId: true, safariLayout: true } } },
+        include: { park: { select: { userId: true, safariLayout: true, ...careContext } } },
       });
       if (!dinosaur) throw new NotFoundException('공룡을 찾을 수 없습니다.');
       if (dinosaur.park.userId !== userId)
         throw new ForbiddenException('이 공룡에 접근할 권한이 없습니다.');
+      if (dinosaur.isRelief) throw new BadRequestException('구호 파라는 복구 전시에 머물러요.');
+      if (dinosaurId === recoveryOpening?.dinosaurId)
+        throw new BadRequestException('복구 전시의 공룡은 일반 운영을 재개한 뒤 옮길 수 있어요.');
       if (safariContainsDinosaur(dinosaur.park.safariLayout, dinosaurId))
         throw new BadRequestException('사파리 관리에서 이 공룡을 대기로 옮겨주세요.');
       const updated = await tx.dinosaur.update({
         where: { id: dinosaurId },
         data: { isInPark: false },
       });
-      return this.calculateCurrentState(updated, undefined, now.getTime());
+      return this.calculateCurrentState(updated, dinosaur.park, now.getTime());
     });
   }
 
@@ -452,7 +997,7 @@ export class DinosaurService {
         buildings: true,
         dinosaurs: true,
         technologyResearch: admissionResearch,
-        firstSynthesis: { select: { exhibitedAt: true } },
+        firstSynthesis: firstExhibitionSelection,
       },
     });
     if (!park) throw new NotFoundException('파크를 찾을 수 없습니다.');
@@ -464,33 +1009,33 @@ export class DinosaurService {
   async getExhibitPlacementPreview(userId: string, dinosaurId: string, tile: Tile) {
     const park = await this.prisma.park.findUniqueOrThrow({
       where: { userId },
-      include: { buildings: true, dinosaurs: true, technologyResearch: admissionResearch },
+      include: {
+        buildings: true,
+        dinosaurs: true,
+        technologyResearch: admissionResearch,
+        firstSynthesis: firstExhibitionSelection,
+      },
     });
     const dinosaur = park.dinosaurs.find(({ id }) => id === dinosaurId);
     if (!dinosaur) throw new NotFoundException('보유한 공룡을 찾을 수 없어요.');
     const at = Date.now();
-    const before = admissionSnapshot(park, at);
-    if (!isParkTile(tile, park))
-      return describeExhibitPlacement(before, null, '파크 안의 잔디 칸을 선택해주세요.');
-    const issue = dinosaurPlacementIssue(park, dinosaur, tile, at);
-    if (issue) return describeExhibitPlacement(before, null, issue);
+    const world = { ...park, recoveryOpening: null };
+    const before = admissionSnapshot(world, at);
+    const welfare = isParkTile(tile, world)
+      ? assessPlacement(world, dinosaur, tile, at)
+      : blockedDinosaurPlacement('파크 안의 잔디 칸을 선택해주세요.');
+    const issue = welfareBlockReason(welfare);
+    if (issue) return { ...describeExhibitPlacement(before, null, issue), welfare };
 
     const dinosaurs = park.dinosaurs.map((other) =>
       other.id === dinosaurId ? projectedExhibitDinosaur(dinosaur, park, tile, at) : other,
     );
-    const after = admissionSnapshot({ ...park, dinosaurs }, at);
-    const habitat = park.buildings.find(
-      (building) =>
-        contains(building, tile) &&
-        getBuildingById(building.typeId)?.category === BuildingCategory.DINOSAUR,
-    );
+    const after = admissionSnapshot({ ...world, dinosaurs }, at);
+    const habitat = habitatAt(park.buildings, tile);
     let explanation: string | null = null;
     if (!after.exhibitedDinosaurIds.includes(dinosaurId)) {
       const compatible =
-        habitat &&
-        resolveDinosaurSpecies(dinosaur)?.habitat.some(
-          (tag) => habitat.typeId === `habitat-${tag}`,
-        );
+        habitat && habitatMatchesSpecies(resolveDinosaurSpecies(dinosaur), habitat);
       if (!habitat || !compatible)
         explanation = '이 공룡과 맞는 서식지에 배치해야 손님이 볼 수 있어요.';
       else if (!activeAt(habitat, at))
@@ -501,12 +1046,13 @@ export class DinosaurService {
     return {
       ...describeExhibitPlacement(before, after, explanation),
       exhibit: habitat ? projectExhibitCrowd(before, after, habitat.id, at) : undefined,
+      welfare,
     };
   }
 
   async replaceHybridExhibit(userId: string, selection: HybridExhibitSelection) {
     return this.prisma.$transaction(async (tx) => {
-      const { settledAt: now } = await this.operations.settleInTransaction(
+      const { settledAt: now, recoveryOpening } = await this.operations.settleInTransaction(
         tx,
         userId,
         false,
@@ -515,13 +1061,14 @@ export class DinosaurService {
           dinosaurIds: [selection.currentId, selection.candidateId],
         },
       );
+      assertNormalParkOperation({ recoveryOpening });
       const park = await tx.park.findUnique({
         where: { userId },
         include: {
           buildings: true,
           dinosaurs: true,
           technologyResearch: admissionResearch,
-          firstSynthesis: { select: { exhibitedAt: true } },
+          firstSynthesis: firstExhibitionSelection,
         },
       });
       if (!park) throw new NotFoundException('파크를 찾을 수 없습니다.');
@@ -530,16 +1077,49 @@ export class DinosaurService {
       const { preview, destination } = previewHybridExhibit(park, selection, now.getTime());
       if (!destination)
         throw new BadRequestException(preview.unavailableReason ?? '전시를 교체할 수 없어요.');
-      await tx.dinosaur.update({
+      const withdrawn = await tx.dinosaur.update({
         where: { id: selection.currentId },
         data: { isInPark: false },
       });
-      await tx.dinosaur.update({
+      const placed = await tx.dinosaur.update({
         where: { id: selection.candidateId },
         data: { positionX: destination.x, positionY: destination.y, isInPark: true },
       });
+      await this.recordRedistribution(tx, userId, park, [withdrawn, placed], now);
       return preview;
     });
+  }
+
+  private async recordRedistribution(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    park: AdmissionWorld & { id: string; level: number; visitorDepartures: Prisma.JsonValue },
+    changed: readonly PersistedDinosaur[],
+    now: Date,
+  ) {
+    if (!park.isOpen || (park.level ?? 0) < 10) return;
+    const at = now.getTime();
+    const occupancy = getParkOccupancy(park.visitorDepartures, at);
+    if (!occupancy) return;
+    const after = new Map(park.dinosaurs.map((dinosaur) => [dinosaur.id, dinosaur]));
+    for (const dinosaur of changed) after.set(dinosaur.id, dinosaur);
+    const improvements = redistributedCrowdingImprovements(
+      admissionSnapshot(park, at),
+      admissionSnapshot({ ...park, dinosaurs: [...after.values()] }, at),
+      at,
+      occupancy,
+    );
+    if (improvements.length) {
+      await recordParkActions(tx, park, [{ kind: 'redistribution' }]);
+      await tx.storyFlag.createMany({
+        data: improvements.map((id) => ({
+          userId,
+          flagId: viewingImprovementGrowthFlag(id),
+          value: true,
+        })),
+        skipDuplicates: true,
+      });
+    }
   }
 
   private async updatePosition(
@@ -550,90 +1130,49 @@ export class DinosaurService {
     place: boolean,
   ) {
     return this.prisma.$transaction(async (tx) => {
-      const { settledAt: now } = await this.operations.settleInTransaction(
+      const { settledAt: now, recoveryOpening } = await this.operations.settleInTransaction(
         tx,
         userId,
         false,
         undefined,
         { dinosaurIds: [dinosaurId] },
       );
-      const park = await tx.park.findUnique({
-        where: { userId },
-        include: { technologyResearch: careResearch },
-      });
-      if (!park) throw new NotFoundException('파크를 찾을 수 없습니다.');
-      // Serialize placement in the same park before checking occupied cells.
-      await tx.park.update({ where: { id: park.id }, data: { updatedAt: new Date() } });
-      const dinosaur = await tx.dinosaur.findUnique({ where: { id: dinosaurId } });
-      if (!dinosaur) throw new NotFoundException('공룡을 찾을 수 없습니다.');
-      if (dinosaur.parkId !== park.id) {
-        throw new ForbiddenException('이 공룡에 접근할 권한이 없습니다.');
-      }
-      const tile = { x: positionX, y: positionY };
-      if (!isParkTile(tile, park))
-        throw new BadRequestException('파크 안의 잔디 칸을 선택해주세요.');
-
-      const firstHybrid = dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID;
-      let buildings: Building[] = [];
-      if (place || dinosaur.isInPark) {
-        const [parkBuildings, dinosaurs] = await Promise.all([
-          tx.building.findMany({ where: { parkId: park.id } }),
-          tx.dinosaur.findMany({ where: { parkId: park.id, isInPark: true } }),
-        ]);
-        buildings = parkBuildings;
-        const issue = dinosaurPlacementIssue(
-          { ...park, buildings, dinosaurs },
-          dinosaur,
-          tile,
-          now.getTime(),
-        );
-        if (issue) throw new BadRequestException(issue);
-      }
-      const updated = await tx.dinosaur.update({
-        where: { id: dinosaurId },
-        data: { positionX, positionY, ...(place ? { isInPark: true } : {}) },
-      });
-      if (firstHybrid && updated.isInPark) {
-        const exhibited = await tx.firstSynthesisJob.updateMany({
-          where: { parkId: park.id, resultDinosaurId: dinosaurId, exhibitedAt: null },
-          data: { exhibitedAt: new Date() },
-        });
-        if (exhibited.count)
-          await tx.storyProgress.update({
-            where: { userId_chapterId: { userId, chapterId: 'chapter-3' } },
-            data: { completed: true, sceneId: null },
-          });
-      }
-      return this.calculateCurrentState(
-        updated,
-        { buildings, technologyResearch: park.technologyResearch },
-        now.getTime(),
+      return this.positionOnce(
+        tx,
+        userId,
+        dinosaurId,
+        positionX,
+        positionY,
+        place,
+        now,
+        recoveryOpening?.dinosaurId,
       );
     });
   }
 
   /**
    * 공룡 삭제 (방생)
-   * - DNA 획득
    */
   async release(dinosaurId: string, userId: string) {
     const dinosaur = await this.getById(dinosaurId, userId);
 
-    // 방생 시 DNA 획득 (레벨과 희귀도에 따라)
-    const speciesData = resolveDinosaurSpecies(dinosaur);
-    const rarityMultiplier = RARITY_REVENUE_MULTIPLIER[speciesData?.rarity || 'common'] || 1;
-    const dnaReward = Math.floor(dinosaur.level * 5 * rarityMultiplier);
-
     await this.prisma.$transaction(async (tx) => {
-      await this.operations.settleInTransaction(tx, userId);
+      const { recoveryOpening } = await this.operations.settleInTransaction(tx, userId);
       const stillOwned = await tx.dinosaur.findUnique({
         where: { id: dinosaurId },
         include: { park: { select: { safariLayout: true } } },
       });
       if (!stillOwned || stillOwned.parkId !== dinosaur.parkId)
         throw new BadRequestException('이미 방생한 공룡입니다.');
+      if (stillOwned.isRelief)
+        throw new BadRequestException('구호 파라는 일반 운영을 재개하면 구조팀에 돌아가요.');
+      if (dinosaurId === recoveryOpening?.dinosaurId)
+        throw new BadRequestException('복구 전시의 공룡은 일반 운영을 재개한 뒤 옮길 수 있어요.');
       if (safariContainsDinosaur(stillOwned.park?.safariLayout, dinosaurId))
         throw new BadRequestException('사파리에서 이 공룡을 대기로 옮긴 뒤 방생해주세요.');
+      const category = resolveDinosaurSpecies(stillOwned)?.category;
+      if (category && category !== DinosaurCategory.HERBIVORE)
+        await syncFigureQualifications(tx, userId);
       if (
         getSynthesisRecipe(FIRST_HYBRID_SPECIES_ID)?.parentSpeciesIds.includes(stillOwned.speciesId)
       ) {
@@ -672,11 +1211,15 @@ export class DinosaurService {
         },
         update: {},
       });
+      await recordFigureActivities(
+        tx,
+        userId,
+        await priorCareActivitiesBeforeRelease(tx, userId, stillOwned),
+      );
       await tx.dinosaur.delete({ where: { id: dinosaurId } });
-      await tx.currency.update({ where: { userId }, data: { dna: { increment: dnaReward } } });
     });
 
-    return { released: true, dnaReward };
+    return { released: true, dnaReward: 0 };
   }
 
   /**

@@ -5,14 +5,16 @@
  */
 
 import { GreatFigureType, GreatFigureJob, Rarity } from '@dino-park/shared';
+import { FIGURE_REQUIREMENT_LABELS } from './recruitment';
+export * from './recruitment';
 
 // === 영입 비용 ===
 const RECRUIT_COST = {
-  [Rarity.COMMON]: 300, // 노멀
-  [Rarity.UNCOMMON]: 500, // 언커먼 (마르코 등 특수 케이스)
-  [Rarity.RARE]: 800, // 레어
-  [Rarity.EPIC]: 2000, // 에픽
-  [Rarity.LEGENDARY]: 5000, // 레전더리
+  [Rarity.COMMON]: 100,
+  [Rarity.UNCOMMON]: 300,
+  [Rarity.RARE]: 300,
+  [Rarity.EPIC]: 1200,
+  [Rarity.LEGENDARY]: 3000,
 } as const;
 
 // === 과학자 (10명) ===
@@ -47,7 +49,7 @@ const SCIENTISTS: GreatFigureType[] = [
       value: 'complete',
       description: '튜토리얼 완료 시 자동 획득',
     },
-    recruitCost: 0,
+    recruitCost: RECRUIT_COST[Rarity.RARE],
     description:
       '30대 남성, 안경, 흰 연구복, DNA 모형. 열정적이며 미친 과학자 기질을 가진 유전공학 천재.',
     quote: '불가능? 그건 아직 시도 안 한 거야!',
@@ -310,7 +312,7 @@ const ARCHITECTS: GreatFigureType[] = [
       },
     ],
     unlockCondition: { type: 'tutorial', value: 'complete', description: '튜토리얼' },
-    recruitCost: 500,
+    recruitCost: RECRUIT_COST[Rarity.RARE],
     description:
       '40대 이탈리아 남성, 콧수염, 안전모, 청사진. 장인정신과 완벽주의를 가진 천재 건축가.',
     quote: '건물은 영혼을 담는 그릇이야!',
@@ -1175,7 +1177,7 @@ const SPECIAL: GreatFigureType[] = [
       value: 'rex-secret',
       description: '특별 이벤트 "렉스의 비밀"',
     },
-    recruitCost: 0,
+    recruitCost: RECRUIT_COST[Rarity.LEGENDARY],
     description:
       '정체불명, 후드+마스크, 공룡 발톱 목걸이. 말이 적고 신비로우며 공룡과 소통하는 미스터리한 존재.',
     quote: '...그들이 말하고 있어.',
@@ -1200,7 +1202,7 @@ const SPECIAL: GreatFigureType[] = [
       },
     ],
     unlockCondition: { type: 'story', value: 'ending', description: '파크 완전 복원 (엔딩)' },
-    recruitCost: 0,
+    recruitCost: RECRUIT_COST[Rarity.LEGENDARY],
     description:
       '40대 남성, 현대적 정장, 아버지를 닮은 인상. 아버지의 꿈을 계승하며 현실적이면서도 이상적인 해먼드 재단 후계자.',
     quote: '아버지의 꿈을 완성하겠습니다.',
@@ -1217,7 +1219,13 @@ export const GREAT_FIGURE_DATA: GreatFigureType[] = [
   ...VETS,
   ...SECURITY,
   ...SPECIAL,
-];
+].map((figure) => ({
+  ...figure,
+  unlockCondition: {
+    ...figure.unlockCondition,
+    description: FIGURE_REQUIREMENT_LABELS[figure.id],
+  },
+}));
 
 // === 헬퍼 함수 ===
 export function getGreatFigureById(id: string): GreatFigureType | undefined {

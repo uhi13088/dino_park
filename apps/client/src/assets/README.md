@@ -38,6 +38,7 @@
 
 | 게임 에셋 | 배포 해상도(px) | 지도 역할 |
 | --- | ---: | --- |
+| [파크 섬 지형](../../public/assets/environment/park-island-terrain.webp) | 1,816×866 | 파크 지도 바닥의 초승달 만, 숲 공터, 중앙 평원, 암릉과 폭포 물목 |
 | [평원](../../public/assets/environment/park-meadow.webp) | 512×512 | 부지와 바깥 평원에 이어지는 저대비 잔디결 |
 | [해수면](../../public/assets/environment/coastal-water.webp) | 768×768 | 해안 아래에 반복되는 낮은 대비의 물결 |
 | [연안](../../public/assets/environment/coastal-shore.webp) | 1024×256 | 모래·얕은 물·잔물결을 잇는 투명 해안 띠 |
@@ -45,11 +46,18 @@
 | [해안 소나무](../../public/assets/environment/woodland-pine.webp) | 384×266 | 바람에 기운 수관과 드러난 가지 |
 | [암석 언덕](../../public/assets/environment/woodland-ridge.webp) | 576×171 | 뒤쪽 지역에서 눈에 띄는 낮은 암반층 |
 | [내륙 암석](../../public/assets/environment/woodland-rocks.webp) | 384×229 | 암석 언덕과 숲 가장자리의 작은 바위 |
+| [초원 연못](../../public/assets/environment/habitat-pond.webp) | 384×162 | 초원 꾸미기에서 한 칸에 놓는 낮은 연못 |
 | [해안 암석](../../public/assets/environment/coastal-boulders.webp) | 384×121 | 물가에 닿는 낮고 둥근 바위 |
+| [소형 여객선](../../public/assets/environment/crescent-ferry.webp) | 512×229 | 초승달 만 선착장 Lv.1~2의 단층 여객선 |
+| [대형 여객선](../../public/assets/environment/crescent-ferry-large.webp) | 640×281 | 선착장 Lv.3 완공 뒤 운항하는 복층 여객선 |
 
-위 파일의 원본은 내장 ImageGen으로 제작했다. 지면과 물은 화면에 반복할 소재로 쓰고, 해안·나무·바위는 투명 WebP로 내보낸다. [숲 하층 식생](../../public/assets/environment/forest-understory.webp)은 새 숲의 아래층에 함께 쓴다. 권역 방향과 추후 확장 설계는 [공통 아트 기준](../../../../docs/current/production-and-services.md#1-화면과-아트-방향)을 따른다.
+파크 섬 지형은 승인 시안에서 예시 시설과 길을 비워 둔 기존 지형 이미지를 재사용한다. 지형을 건설 격자에 맞추고, 현재 파크의 시설과 공룡·관람길·울타리를 같은 지도에서 별도로 그린다. 평원과 해안에 쓰는 반복 지면·물과 투명 나무·바위 에셋은 내장 ImageGen에서 제작했다. [승인한 섬 시안](../../../../docs/assets/reference/island-map-direction.png) · [공통 아트 기준](../../../../docs/current/production-and-services.md#1-화면과-아트-방향)
+
+초원 꾸미기는 활엽수와 내륙 암석을 다시 쓰고, 연못은 같은 시점과 조명으로 내장 ImageGen에서 제작한 투명 WebP를 읽는다. 설치 견적과 확정 상태를 같은 지도 에셋으로 표시한다.
 
 파크 뒤 초원의 바위턱·고사리·풀길은 2:1 직교 카메라로 Blender에서 제작했다. [편집 원본](../../../../docs/assets/reference/first-expedition-meadow.blend)에서 [게임용 투명 WebP](../../public/assets/environment/first-expedition-meadow.webp)를 출력한다. 바위 턱이 정문 진입로와 겹치는 방향에서는 길의 가독성을 우선한다.
+
+내장 ImageGen에서 단층선과 복층선을 제작했다. 따뜻한 크림색 선실, 벽돌색 선체와 구릿빛 지붕, 좌상단 햇빛을 사용한다. 선수는 오른쪽 위를 향하고 선미는 왼쪽 아래에 둔다. 직교 2.5D 시점의 배만 투명 WebP로 저장하고 물결과 항로는 게임에서 그린다.
 
 <details>
 <summary>평원·해안·숲 제작 프롬프트</summary>
@@ -129,20 +137,16 @@
 
 ## 입구·연구소·생산 시설
 
-정문은 사암 기둥과 참나무 아치, 황동 발자국 표식으로 구성한다. 오른쪽 아래를 향할 때는 원본을 쓰고, 왼쪽 아래를 향할 때는 두 기둥의 가운데를 기준으로 같은 그림을 좌우 반전한다. 개장과 휴장 이미지는 접지점을 공유한다.
+정문은 넓은 아치와 돌기둥, 사암 벽의 검표창으로 구성한다. Lv.1은 한 통로와 검표창을 쓰고, 강화할 때마다 입장 구획을 하나 늘린다. 지도에서는 입구 양끝, 문턱, 기둥, 측벽과 처마를 타일 좌표로 만들어 같은 2:1 아이소메트릭 투영을 적용한다. 정문을 돌리면 새 경계에 맞춰 건물 깊이 방향을 다시 계산한다.
 
 <details>
-<summary>정문 제작 프롬프트</summary>
+<summary>정문 재질·시설 상세 이미지 제작 프롬프트</summary>
 
-내장 ImageGen으로 제작했다.
+내장 ImageGen에서 에버랜드 입구 사진 두 장과 2:1 아이소메트릭 도면을 참고했다. 게임 지도에서는 개장 이미지에서 지붕과 사암 재질을 가져오고, 두 이미지는 시설 상세에 사용한다.
 
-**열린 정문**
+> Open. Render one repeatable arched bay of the Dino Park entrance. Use the provided 2:1 orthographic layout for the ground contacts and eaves. Use the Everland photos as a structural reference for a tall semicircular passage, a validation window built into the adjacent masonry, a continuous layered cornice and a small turret. Use warm sandstone, an amber-bronze cornice, clay-brown shingles and subdued blue-green accents. Keep the center of the arch and the exterior on true alpha. Omit background, guests, lettering and floor art.
 
-> Use case: precise-object-edit. Re-render an ORIGINAL Dino Park gate sprite in true orthographic 2:1 isometric. OUTPUT THE OPEN GATE ONLY. Reference 1 defines the canvas, camera and physical placement only: LEFT stone pier is clearly closer and lower on the screen, RIGHT stone pier farther and higher, at the same existing positions, with both shafts exactly vertical. Maintain the exact same approximately negative-one-half slope between the left and right floor contact points. Put the piers and central badge in the same frame locations as reference 1. Reference 2 is the exact object identity, material and architecture to model from this other camera angle: beveled squat ASH-SANDSTONE pyramidal upper caps with a flat top, thin band of muted riveted brass halfway up the cap above a broader stone collar, pale clean stacked rectangular masonry courses on square-column shaft, slim lower projecting brass molding above tapered chamfered stepping base, small inset sage-green plaques on the projecting visible faces of both piers with narrow brass rim and amber footprint. Replace the solid copper arch of Reference 1 with Reference 2's warm smooth curved oak beam in the camera's natural gate plane, simple large brass brackets with small bolts, muted sage shield with a small amber three-toe dinosaur footprint emblem. Match the wood, stone and metal palette and the thickness/scale of masonry as actually seen in reference 2. Open matching oak gate leaves with simple dark straps recessed and swung behind the piers; empty center passage. Keep both fitted bases separate and align all original ground contacts. Render real independent volumes of the two piers in the genuine up-right isometric view. True alpha where ground and backdrop would be; no pavement, no shared plinth or slab, no baked shadows, text, guide marks, plants or other architecture. Preserve complete silhouettes, ample margin, antialiased clean alpha.
-
-**닫힌 정문**
-
-> Use case: precise-object-edit. Fully close the two oak gate leaves in this exact approved Dino Park isometric gate sprite. ONLY replace the positions of the doors, without moving, scaling, reframing, rotating or redrawing any other feature. Keep the original left-lower and right-higher stone pier floor contours exactly matching the supplied image pixel positions, and retain exactly the original camera projection, overall asset scale and true-alpha padding. Preserve the original doorway arch, sage badge, stone pyramidal caps, brass bands and inset sage plaques. In the passage between the piers, show the two fully shut oak leaves with vertical boards, dark iron straps, subtle wood frame and a centered small fixture. Their bottom edges are in this genuine gate plane, thus slanting toward the upper right parallel with the line between the column bases. Keep the whole passage physically blocked and unmistakably closed at small scale. Use the same shading, amber wood tone and isometric depth as the reference. No stone slab between piers, no floor, no cast shadows, no new ornament, no text, no background. True alpha around the sprite. Open or closed are two states of the exact same mesh and framing.
+> Closed. Use the open arched bay as the edit target. Preserve the framing, roof, turret, sandstone wall, validation window and piers. Fit two closed amber-oak leaves with dark metal hardware within the original arched opening. Keep the rest unchanged on transparent alpha.
 
 </details>
 
@@ -150,10 +154,11 @@
 
 | 시설 | 지도 면적 | 실루엣과 이미지 |
 | --- | --- | --- |
-| 입구 게이트 | 4×4칸 | 사암 기둥, 참나무 아치와 황동 발자국 표식. 512×476px [개장](../../public/assets/buildings/entrance-isometric-up-open.webp) · [휴장](../../public/assets/buildings/entrance-isometric-up.webp) |
+| 정문 | 4×4칸 | 이어진 처마 아래의 아치형 통로와 사암 검표 창구. [개장](../../public/assets/buildings/entrance-pavilion-bay-open.webp) · [휴장](../../public/assets/buildings/entrance-pavilion-bay-closed.webp). 완공 단계에 따라 검표 구획을 1개에서 5개로 늘린다. |
 | DNA 연구소 | 2×2칸 | 둥근 청록 지붕, 유리 표본 용기. [연구소](../../public/assets/buildings/research-dna-lab.webp) |
 | 벌목장 | 2×2칸 | 올리브색 목재 지붕, 둥근 통나무 단면. [벌목장](../../public/assets/buildings/production-lumberyard.webp) |
 | 채석장 | 2×2칸 | 밝은 석재 계단, 구릿빛 윈치. [채석장](../../public/assets/buildings/production-quarry.webp) |
+| 제철소 | 2×2칸 | 사암 받침, 구릿빛 띠를 두른 제련로, 목재 차양과 금속 주괴. 384×342px 투명 WebP. [제철소](../../public/assets/buildings/production-metal-workshop.webp) |
 | 탐험 연료 보급소 | 2×2칸 | 황토색 탱크, 목재 받침대와 수동 펌프. 채석장과 같은 시점의 2.5D 이미지. [탐험 연료 보급소](../../public/assets/buildings/production-fuel-depot.webp) |
 | 육식 서식지 | 3×3칸 | 사암 기둥, 전기철망과 낮은 앞쪽 난간. [육식 서식지](../../public/assets/buildings/habitat-carnivore-electric.webp) |
 | 보안센터 | 2×2칸 | 적갈색 지붕, 황동 방패와 감시창. [보안센터](../../public/assets/buildings/operation-security-center.webp) |
@@ -291,7 +296,7 @@
 
 ## 초반 공룡 2.5D 이미지
 
-[승인된 스테고사우루스 조형 시안](../../../../docs/assets/reference/stegosaurus-character-direction.webp)의 둥근 몸체, 표정이 또렷한 얼굴, 큼직한 무늬와 따뜻한 좌상단 빛을 따른다. 아래 네 종의 대기 이미지는 파크 지도와 도감에서 함께 사용한다. 대기 이미지와 파라 걷기는 384×256 투명 WebP이며, 발밑 기준선은 아래에서 28픽셀 위다. 지도에서는 이동 방향에 맞춰 그림을 좌우 반전하고 발밑 그림자를 따로 그린다.
+[승인된 스테고사우루스 조형 시안](../../../../docs/assets/reference/stegosaurus-character-direction.webp)의 둥근 몸체, 표정이 또렷한 얼굴, 큼직한 무늬와 따뜻한 좌상단 빛을 따른다. 아래 공룡의 대기 이미지는 파크 지도와 도감에서 함께 사용한다. 대기 이미지와 파라 걷기는 384×256 투명 WebP이며, 발밑 기준선은 아래에서 28픽셀 위다. 지도에서는 이동 방향에 맞춰 그림을 좌우 반전하고 발밑 그림자를 따로 그린다.
 
 ### 파라사우롤로푸스 대기와 걷기
 
@@ -308,6 +313,10 @@
 ### 이구아노돈
 
 앞발의 짧은 엄지 가시와 완만히 올라간 목, 옆구리의 적갈색 줄무늬로 구별한다. [대기 원본](images/dinosaurs/herbivore/iguanodon/idle-source.png)과 [게임 이미지](../../public/assets/dinosaurs/iguanodon/idle.webp)를 연결한다. 지도 기준 그림 폭은 76픽셀이다.
+
+### 에드몬토사우루스
+
+볏 없는 낮은 머리, 넓고 납작한 황갈색 오리부리, 묵직한 올리브색 몸통과 밝은 황록색 배가 특징이다. 이구아노돈과 같은 시점에서 네 발을 딛는 낮은 자세로 보인다. 승인된 스테고사우루스 조형과 인게임 이구아노돈을 참고해 ImageGen으로 제작했다. 지도 기준 그림 폭은 90픽셀이다. [대기 원본 PNG](images/dinosaurs/herbivore/edmontosaurus/idle-source.png) · [게임 WebP](../../public/assets/dinosaurs/edmontosaurus/idle.webp)
 
 ### 사파리의 스테고사우루스와 티라노사우루스
 

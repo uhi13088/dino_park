@@ -1,4 +1,10 @@
 import {
+  effectOf,
+  reduceCost,
+  getResearchFacilityUpgrade,
+  RESEARCH_LAB_ID,
+} from './research/progression';
+import {
   DinosaurCategory,
   DinosaurOrigin,
   DinosaurSize,
@@ -14,6 +20,7 @@ import {
   type SynthesisRecipe,
 } from '@dino-park/shared';
 import { getDinosaurById } from './dinosaurs';
+import { experimentalHybridWelfareTraits } from './habitat-welfare';
 
 const rarityPoints = {
   [Rarity.COMMON]: 0,
@@ -54,12 +61,43 @@ export function canUseExperimentalHybridParent(species: DinosaurSpecies): boolea
   );
 }
 
+export function synthesisTerms(
+  cost: ExperimentalHybridDesign['cost'],
+  levels: ReadonlyMap<string, number>,
+  labLevel = 1,
+  experiment?: { legendary: boolean; registered: boolean },
+) {
+  const labDiscount = getResearchFacilityUpgrade(RESEARCH_LAB_ID, labLevel)?.effect ?? 0;
+  const speed =
+    effectOf(levels, 'gene-culture') +
+    (experiment && !experiment.legendary ? effectOf(levels, 'gene-combination-foundation') : 0);
+  const dna =
+    effectOf(levels, 'gene-dna-quantification') +
+    (experiment?.legendary ? effectOf(levels, 'gene-combination-legendary') : 0);
+  const saving =
+    effectOf(levels, 'gene-synthesis-budget') +
+    (experiment && !experiment.registered ? effectOf(levels, 'gene-combination-special') : 0);
+  return {
+    gold: reduceCost(cost.gold, saving),
+    durationSeconds: Math.ceil(
+      (cost.durationSeconds * (100 - speed) * (100 - labDiscount)) / 10000,
+    ),
+    ingredients: cost.ingredients.map((item) =>
+      item.material === ResearchMaterial.DNA
+        ? { ...item, amount: reduceCost(item.amount, dna) }
+        : item,
+    ),
+  };
+}
+
 export function getExperimentalHybridDesign(
   speciesA: DinosaurSpecies,
   speciesB: DinosaurSpecies,
   focus: RepeatSynthesisFocus,
   tier: ExperimentalHybridTier,
   registered: boolean,
+  levels: ReadonlyMap<string, number> = new Map(),
+  labLevel = 1,
 ): ExperimentalHybridDesign | null {
   if (
     speciesA.id === speciesB.id ||
@@ -114,6 +152,7 @@ export function getExperimentalHybridDesign(
       category: DinosaurCategory.HYBRID,
       origin: DinosaurOrigin.HYBRID,
       size,
+      welfare: experimentalHybridWelfareTraits(speciesA, speciesB),
       stats: {
         baseRevenue: 0,
         popularity,
@@ -130,28 +169,33 @@ export function getExperimentalHybridDesign(
       description: `${parents.map((parent) => parent.nameKo).join('와 ')}의 특징이 드러나는 ${focusNames[focus]} 하이브리드.`,
     },
     artworkWidth,
-    cost: {
-      ingredients: [
-        { material: ResearchMaterial.DNA, quality, amount: (legendary ? 80 : 20) + rarityCost },
-        {
-          material: ResearchMaterial.CATALYST,
-          quality,
-          amount: (legendary ? 3 : 1) + Number(predator) + Number(sizeGap),
-        },
-        {
-          material: ResearchMaterial.CULTURE,
-          quality,
-          amount:
-            (legendary ? 5 : 2) +
-            Number(size === DinosaurSize.GIANT) -
-            Number(size === DinosaurSize.SMALL),
-        },
-      ],
-      gold:
-        (legendary ? (registered ? 100_000 : 120_000) : registered ? 4_000 : 6_000) +
-        rarityCost * (legendary ? 350 : 150),
-      durationSeconds: 60 * 60 * (legendary ? (registered ? 12 : 16) : registered ? 1 : 2),
-    },
+    cost: synthesisTerms(
+      {
+        ingredients: [
+          { material: ResearchMaterial.DNA, quality, amount: (legendary ? 80 : 20) + rarityCost },
+          {
+            material: ResearchMaterial.CATALYST,
+            quality,
+            amount: (legendary ? 3 : 1) + Number(predator) + Number(sizeGap),
+          },
+          {
+            material: ResearchMaterial.CULTURE,
+            quality,
+            amount:
+              (legendary ? 5 : 2) +
+              Number(size === DinosaurSize.GIANT) -
+              Number(size === DinosaurSize.SMALL),
+          },
+        ],
+        gold:
+          (legendary ? (registered ? 100_000 : 120_000) : registered ? 4_000 : 6_000) +
+          rarityCost * (legendary ? 350 : 150),
+        durationSeconds: 60 * 60 * (legendary ? (registered ? 12 : 16) : registered ? 1 : 2),
+      },
+      levels,
+      labLevel,
+      { legendary, registered },
+    ),
     reasons,
   };
 }

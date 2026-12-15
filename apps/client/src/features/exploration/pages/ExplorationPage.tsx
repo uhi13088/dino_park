@@ -20,6 +20,8 @@ import {
   useFirstSynthesis,
   useLegacyDriveReward,
 } from '@/api/queries/hybridMilestone';
+import { useParkRides } from '@/api/queries/parkRides';
+import { useParkParcels } from '@/api/queries/parkParcels';
 import { useAuthStore, useGameStore, useUIStore } from '@/stores';
 import { Button } from '@/components/ui';
 import {
@@ -30,6 +32,7 @@ import {
 import FirstHatchingPanel from '../components/FirstHatchingPanel';
 import FirstSynthesisPanel from '../components/FirstSynthesisPanel';
 import RepeatSynthesisPanel from '../components/RepeatSynthesisPanel';
+import { CollectResults } from '../components/CollectResults';
 import ScoutDispatchPanel from '../components/ScoutDispatchPanel';
 import './FirstExpedition.css';
 import './HybridMilestone.css';
@@ -41,6 +44,8 @@ const eggName = (type: string) =>
 export default function ExplorationPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const requestedTab = params.get('tab');
+  const requestedSynthesis = requestedTab === 'synthesis' || requestedTab === 'repeat';
   const requestedMission = params.get('mission');
   const requestedSpot = params.get('spot');
   const requestedStage = params.get('stage');
@@ -59,6 +64,7 @@ export default function ExplorationPage() {
   const { startPlacement } = useGameStore();
   const { closeModal, closeSidePanel, showToast } = useUIStore();
   const first = useFirstExpedition();
+  const { data: rides } = useParkRides();
   const history = useExplorations();
   const hatching = useHatchingQueue();
   const claimEgg = useClaimFirstExpedition();
@@ -72,8 +78,11 @@ export default function ExplorationPage() {
     NonNullable<FirstExpeditionStateResponse['hatchedDinosaur']>[]
   >([]);
   const state = first.data;
+  const { data: parcels } = useParkParcels(
+    state?.stage === 'placement' && rides?.leaderId === 'yujin',
+  );
   const hatchReceived = state?.stage === 'complete' || state?.stage === 'placement';
-  const synthesis = useFirstSynthesis(hatchReceived);
+  const synthesis = useFirstSynthesis(hatchReceived || requestedSynthesis);
   const requestedEggId = requestedHatch
     ? hatching.data?.queue.find(({ speciesId }) => speciesId === requestedHatch)?.id
     : undefined;
@@ -117,15 +126,31 @@ export default function ExplorationPage() {
         </Button>
       </div>
     );
+  if (requestedSynthesis && !hatchReceived && !synthesis.data) {
+    if (synthesis.isPending)
+      return (
+        <div role="status" className="first-expedition__loading">
+          합성·전시 기록을 확인하고 있어요…
+        </div>
+      );
+    if (synthesis.isError)
+      return (
+        <div className="first-expedition__loading">
+          <p role="alert">합성·전시 기록을 불러오지 못했어요. {synthesis.error.message}</p>
+          <Button onClick={() => void synthesis.refetch()}>다시 시도</Button>
+        </div>
+      );
+  }
   const legacyTrips = (history.data?.explorations ?? []).filter(
     ({ id, status }) => id !== state.mission?.id && status.toUpperCase() === 'COMPLETED',
   );
   const legacyDrive = drive.data?.run;
   const driveReward = legacyDrive?.reward;
   const otherEggs = (hatching.data?.queue ?? []).filter(({ id }) => id !== state.egg?.id);
-  const showSynthesis = hatchReceived && params.get('tab') === 'synthesis';
+  const canSynthesize = hatchReceived || !!synthesis.data?.job;
+  const showSynthesis = canSynthesize && requestedTab === 'synthesis';
   const canRepeat = !!synthesis.data?.job?.exhibitedAt;
-  const showRepeat = canRepeat && params.get('tab') === 'repeat';
+  const showRepeat = canRepeat && requestedTab === 'repeat';
   const showMap = !showSynthesis && !showRepeat;
   const showHatching = (!!state.egg && state.egg.status !== 'claimed') || otherEggs.length > 0;
   const pendingLegacy =
@@ -148,7 +173,7 @@ export default function ExplorationPage() {
         ) : (
           <header className="first-expedition__header">
             <h1>탐험 기지</h1>
-            {hatchReceived && (
+            {canSynthesize && (
               <nav className="hybrid-tabs" aria-label="탐험과 합성">
                 <Link to="/exploration" aria-current={showMap ? 'page' : undefined}>
                   탐험 지도
@@ -185,15 +210,15 @@ export default function ExplorationPage() {
           </div>
         )}
         {showRepeat ? (
-          <RepeatSynthesisPanel />
+          <RepeatSynthesisPanel growthReturnPath={growthReturnPath} />
         ) : showSynthesis ? (
-          <FirstSynthesisPanel />
+          <FirstSynthesisPanel returnChapter={returnChapter} returnStage={growthStage} />
         ) : (
           <ScoutDispatchPanel
             requestedMission={requestedMission}
             requestedSpot={requestedSpot}
             stage={requestedStage}
-            canSynthesize={hatchReceived}
+            canSynthesize={canSynthesize}
             canRepeat={canRepeat}
             showHatching={showHatching}
             growthReturnPath={growthReturnPath}
@@ -205,6 +230,13 @@ export default function ExplorationPage() {
           />
         )}
         <div id="expedition-hatching" className="expedition-hatching">
+          <CollectResults
+            path="/explorations/hatching/collect"
+            ids={otherEggs
+              .filter((egg) => !egg.readyToStart && egg.remainingSeconds === 0 && egg.speciesId)
+              .map((egg) => egg.id)}
+            label="부화 완료"
+          />
           <FirstHatchingPanel
             state={state}
             busy={busy}
@@ -220,6 +252,11 @@ export default function ExplorationPage() {
             onPlace={() => {
               if (state.dinosaur) place(state.dinosaur.id, state.dinosaur.speciesId);
             }}
+            onShowFirstParcel={
+              parcels?.firstParcel?.status === 'available'
+                ? () => navigate('/park?panel=parcels')
+                : undefined
+            }
             onRefresh={() => void first.refetch()}
           />
           <details className="first-expedition__history" open={pendingLegacy}>

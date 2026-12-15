@@ -4,7 +4,7 @@ import type { BuildingResponse, EarlyResourceMaterial, ResourcesResponse } from 
 import type { GameEngine } from '@/game/engine/GameEngine';
 import { ISO_CONFIG, gridToScreen } from '@/game/engine/IsometricGrid';
 import { useUIStore } from '@/stores';
-import { ParkHudArt } from './ParkHud';
+import { ParkHudArt, ParkIcon } from './ParkHud';
 import { useParkHarvest } from './useParkHarvest';
 import { useParkMapPin } from './useParkMapPin';
 
@@ -30,7 +30,7 @@ function HarvestMarker({
   x: number;
   y: number;
   name: string;
-  material: EarlyResourceMaterial;
+  material: EarlyResourceMaterial | 'feed';
   quantity: number;
   blocked: boolean;
   pending: boolean;
@@ -52,7 +52,7 @@ function HarvestMarker({
       onClick={({ currentTarget }) => onCollect(currentTarget)}
       hidden
     >
-      <ParkHudArt name={material} />
+      {material === 'feed' ? <ParkIcon name={material} /> : <ParkHudArt name={material} />}
       <span>{quantities.format(quantity)}</span>
     </button>
   );

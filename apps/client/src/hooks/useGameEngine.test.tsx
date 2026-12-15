@@ -5,10 +5,11 @@ import {
   PARK_ADMISSION,
   type BuildingResponse,
   type DinosaurResponse,
+  type DinosaurWelfareAssessment,
   type ParkEntranceSide,
   type ParkOperationsResponse,
 } from '@dino-park/shared';
-import { gameEngine, type GameEngineEvents } from '@/game';
+import { gameEngine, gridToScreen, type GameEngineEvents } from '@/game';
 import { useGameEngine } from './useGameEngine';
 
 const state = vi.hoisted(() => ({
@@ -21,8 +22,13 @@ const state = vi.hoisted(() => ({
   dinosaurs: undefined as { dinosaurs: DinosaurResponse[] } | undefined,
   buildings: undefined as { buildings: BuildingResponse[] } | undefined,
   park: undefined as { gridSizeX: number; gridSizeY: number } | undefined,
-  operations: undefined as Pick<ParkOperationsResponse, 'isOpen' | 'entrance'> | undefined,
+  operations: undefined as
+    | (Pick<ParkOperationsResponse, 'isOpen' | 'entrance'> &
+        Partial<Pick<ParkOperationsResponse, 'pathTiles'>>)
+    | undefined,
   placeDinosaur: vi.fn(),
+  dinosaurPlacementPreview: vi.fn(),
+  refreshDinosaurPlacementPreview: vi.fn(),
   createBuilding: vi.fn(),
   moveBuilding: vi.fn(),
   moveEntrance: vi.fn(),
@@ -31,7 +37,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('@/game', () => ({
-  gridToScreen: (x: number, y: number) => ({ x: (x - y) * 32, y: (x + y) * 16 }),
+  gridToScreen: (x: number, y: number) => ({ x: (x + y) * 32, y: (y - x) * 16 }),
   gameEngine: {
     initialize: vi.fn(),
     destroy: vi.fn(),
@@ -63,7 +69,19 @@ vi.mock('@/api', () => ({
   useMoveBuilding: () => ({ mutateAsync: state.moveBuilding, isPending: false }),
   useMoveParkEntrance: () => ({ mutateAsync: state.moveEntrance, isPending: false }),
   usePlaceDinosaur: () => ({ mutateAsync: state.placeDinosaur, isPending: false }),
+  useDinosaurPlacementPreview: (id: string | undefined, tile: { x: number; y: number }) =>
+    state.dinosaurPlacementPreview(id, tile),
 }));
+
+function dinosaurPlacementPreview(welfare?: DinosaurWelfareAssessment, isPending = false) {
+  return {
+    data: welfare ? { welfare } : undefined,
+    isPending,
+    isFetching: isPending,
+    isError: false,
+    refetch: state.refreshDinosaurPlacementPreview,
+  };
+}
 
 function deferredInitialization() {
   let resolve!: () => void;
@@ -162,6 +180,7 @@ function PlacementHarness() {
     handleMapKeyDown,
     isPlacementReady,
     placementData,
+    placementIssue,
     rotateEntrance,
     rotateBuilding,
     regularBuildingPlacement,
@@ -178,6 +197,7 @@ function PlacementHarness() {
           시설 방향 회전
         </button>
       )}
+      {placementIssue && <p role="status">{placementIssue}</p>}
       <button disabled={!canConfirmPlacement} onClick={() => void confirmPlacement()}>
         배치 확정
       </button>
@@ -194,6 +214,7 @@ describe('useGameEngine mount ownership', () => {
     state.buildings = undefined;
     state.park = undefined;
     state.operations = undefined;
+    state.dinosaurPlacementPreview.mockReset().mockReturnValue(dinosaurPlacementPreview());
   });
 
   it('ignores a previous StrictMode initialization until the current mount is ready', async () => {
@@ -264,16 +285,34 @@ describe('useGameEngine mount ownership', () => {
     expect(screen.getByRole('button', { name: '배치 확정' })).toBeDisabled();
 
     const { igua } = seedPlacementPark();
-    state.placeDinosaur.mockResolvedValue({ ...igua, isInPark: true, positionX: 10, positionY: 8 });
+    state.placeDinosaur.mockResolvedValue({ ...igua, isInPark: true, positionX: 8, positionY: 8 });
     rerender(<PlacementHarness />);
     expect(screen.getByRole('button', { name: '배치 확정' })).toBeEnabled();
     await act(async () => fireEvent.keyDown(map, { key: 'Enter' }));
     expect(state.placeDinosaur).toHaveBeenCalledExactlyOnceWith({
       id: 'igua',
-      positionX: 10,
+      positionX: 8,
       positionY: 8,
     });
     expect(state.cancelPlacement).toHaveBeenCalledOnce();
+    unmount();
+  });
+
+  it('suggests a roadside viewing platform and blocks an unconnected location before saving', async () => {
+    const initialization = deferredInitialization();
+    vi.mocked(gameEngine.initialize).mockReturnValueOnce(initialization.promise);
+    seedPlacementPark();
+    state.mode = 'place_building';
+    state.placementData = { type: 'building', typeId: PARK_ADMISSION.platformTypeId };
+    state.operations = { isOpen: true, entrance: null, pathTiles: [{ x: 8, y: 11 }] };
+    const { unmount } = render(<PlacementHarness />);
+    await act(async () => initialization.resolve());
+
+    expect(screen.getByRole('button', { name: '배치 확정' })).toBeEnabled();
+    selectPointerTile(16, 14);
+    expect(screen.getByRole('button', { name: '배치 확정' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('관람길 옆');
+    expect(state.createBuilding).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -321,9 +360,77 @@ describe('useGameEngine mount ownership', () => {
     unmount();
   });
 
+  it('uses the server verdict to block pointer and keyboard confirmation for an incompatible habitat', async () => {
+    vi.mocked(gameEngine.initialize).mockResolvedValueOnce(undefined);
+    const { igua } = seedPlacementPark();
+    const rex = { ...igua, id: 'rex', speciesId: 'tyrannosaurus-rex' };
+    state.dinosaurs!.dinosaurs.push(rex);
+    state.mode = 'place_dinosaur';
+    state.placementData = { type: 'dinosaur', id: rex.id, speciesId: rex.speciesId };
+    state.dinosaurPlacementPreview.mockImplementation(
+      (id: string, tile: { x: number; y: number }) =>
+        dinosaurPlacementPreview(
+          id === rex.id && tile.x === 10
+            ? {
+                status: 'blocked',
+                issues: [{ code: 'placement', message: '이 공룡과 맞는 서식지를 선택해주세요.' }],
+                occupants: [],
+              }
+            : undefined,
+        ),
+    );
+    const { unmount } = render(<PlacementHarness />);
+    await act(async () => {});
+
+    selectPointerTile(10, 10);
+    expect(screen.getByRole('status')).toHaveTextContent('이 공룡과 맞는 서식지를 선택해주세요.');
+    expect(screen.getByRole('button', { name: '배치 확정' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('region', { name: '지도' }), { key: 'Enter' });
+    expect(state.placeDinosaur).not.toHaveBeenCalled();
+
+    selectPointerTile(11, 10);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '배치 확정' })).toBeEnabled();
+    unmount();
+  });
+
+  it('waits for the selected tile estimate and permits a stress warning after explicit confirmation', async () => {
+    vi.mocked(gameEngine.initialize).mockResolvedValueOnce(undefined);
+    const { igua } = seedPlacementPark();
+    state.mode = 'place_dinosaur';
+    state.placementData = { type: 'dinosaur', id: igua.id, speciesId: igua.speciesId };
+    state.dinosaurPlacementPreview.mockReturnValue(dinosaurPlacementPreview(undefined, true));
+    const { rerender, unmount } = render(<PlacementHarness />);
+    await act(async () => {});
+    const map = screen.getByRole('region', { name: '지도' });
+    const confirm = screen.getByRole('button', { name: '배치 확정' });
+    selectPointerTile(10, 9);
+    expect(confirm).toBeDisabled();
+    fireEvent.keyDown(map, { key: 'Enter' });
+    expect(state.placeDinosaur).not.toHaveBeenCalled();
+
+    state.dinosaurPlacementPreview.mockReturnValue(
+      dinosaurPlacementPreview({
+        status: 'warning',
+        issues: [{ code: 'adequate-space', amount: 1 }],
+        occupants: [],
+      }),
+    );
+    state.placeDinosaur.mockResolvedValue({ ...igua, positionX: 10, positionY: 9, isInPark: true });
+    rerender(<PlacementHarness />);
+    expect(confirm).toBeEnabled();
+    await act(async () => fireEvent.keyDown(map, { key: 'Enter' }));
+    expect(state.placeDinosaur).toHaveBeenCalledExactlyOnceWith({
+      id: igua.id,
+      positionX: 10,
+      positionY: 9,
+    });
+    unmount();
+  });
+
   it('previews a corner rotation on the same tiles and commits the side only on confirmation', async () => {
     vi.mocked(gameEngine.initialize).mockResolvedValueOnce(undefined);
-    seedEntrance(16, 16, 'bottom');
+    seedEntrance(0, 16, 'bottom');
     const { unmount } = render(<PlacementHarness />);
     const confirm = screen.getByRole('button', { name: '배치 확정' });
     await act(async () => {});
@@ -332,17 +439,17 @@ describe('useGameEngine mount ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: '입구 방향 회전' }));
     expect(gameEngine.previewBuilding).toHaveBeenLastCalledWith(
       PARK_ADMISSION.entranceTypeId,
-      { x: 16, y: 16, side: 'right' },
+      { x: 0, y: 16, side: 'left' },
       true,
-      'right',
+      'left',
     );
     expect(state.moveEntrance).not.toHaveBeenCalled();
     expect(confirm).toBeEnabled();
     await act(async () => fireEvent.click(confirm));
     expect(state.moveEntrance).toHaveBeenCalledExactlyOnceWith({
-      positionX: 16,
+      positionX: 0,
       positionY: 16,
-      side: 'right',
+      side: 'left',
     });
     unmount();
   });
@@ -353,7 +460,7 @@ describe('useGameEngine mount ownership', () => {
     state.buildings!.buildings.push({
       ...state.buildings!.buildings[0],
       id: 'obstruction',
-      positionX: 16,
+      positionX: 0,
       positionY: 16,
     });
     const { unmount } = render(<PlacementHarness />);
@@ -362,18 +469,19 @@ describe('useGameEngine mount ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: '입구 방향 회전' }));
     expect(gameEngine.previewBuilding).toHaveBeenLastCalledWith(
       PARK_ADMISSION.entranceTypeId,
-      { x: 16, y: 12, side: 'right' },
+      { x: 0, y: 12, side: 'left' },
       true,
-      'right',
+      'left',
     );
-    expect(gameEngine.moveCamera).toHaveBeenLastCalledWith(128, 496);
+    const center = gridToScreen(1.5, 13.5);
+    expect(gameEngine.moveCamera).toHaveBeenLastCalledWith(center.x, center.y);
 
-    selectPointerTile(16, 16, 'placement:move');
+    selectPointerTile(0, 16, 'placement:move');
     expect(gameEngine.previewBuilding).toHaveBeenLastCalledWith(
       PARK_ADMISSION.entranceTypeId,
-      { x: 16, y: 16, side: 'right' },
+      { x: 0, y: 16, side: 'left' },
       false,
-      'right',
+      'left',
     );
     selectPointerTile(12, 16, 'placement:move');
     expect(gameEngine.previewBuilding).toHaveBeenLastCalledWith(
@@ -394,7 +502,7 @@ describe('useGameEngine mount ownership', () => {
       ...Array.from({ length: 7 }, (_, index) => ({
         ...building,
         id: `obstruction-${index}`,
-        positionX: 16,
+        positionX: 0,
         positionY: index * 3,
       })),
     );
@@ -410,7 +518,7 @@ describe('useGameEngine mount ownership', () => {
     );
     expect(state.showToast).toHaveBeenCalledWith({
       type: 'info',
-      message: '오른쪽 테두리에 입구를 놓을 빈자리가 없어요.',
+      message: '왼쪽 아래 테두리에 입구를 놓을 빈자리가 없어요.',
     });
     expect(screen.getByRole('button', { name: '배치 확정' })).toBeDisabled();
     expect(state.moveEntrance).not.toHaveBeenCalled();

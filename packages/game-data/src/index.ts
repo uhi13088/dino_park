@@ -28,6 +28,7 @@ export * from './shop';
 export * from './social';
 
 export * from './starter';
+export * from './starter/park-rides';
 export * from './research';
 export * from './codex';
 
@@ -36,3 +37,6 @@ export * from './expedition';
 export * from './production';
 
 export * from './experimental-hybrid';
+export * from './habitat-welfare';
+export * from './park-projects';
+export * from './habitat-compatibility';

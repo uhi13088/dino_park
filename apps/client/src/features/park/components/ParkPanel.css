@@ -252,3 +252,75 @@
     block-size: 55px;
   }
 }
+.park-context__habitat-tools {
+  display: grid;
+  align-items: start;
+  gap: 6px;
+  margin-block: 8px;
+}
+
+.park-context__habitat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.park-context__habitat-actions button {
+  flex: 1;
+}
+
+.park-context__viewing {
+  border: 1px solid var(--park-panel-line);
+  border-radius: 8px;
+  padding-inline: 10px;
+}
+
+.park-context__viewing summary {
+  cursor: pointer;
+  min-block-size: 44px;
+  padding-block: 13px;
+  font-weight: 725;
+}
+
+.park-context__viewing[open] {
+  padding-block-end: 8px;
+}
+
+.park-context__viewing p {
+  margin-block: 0 6px;
+}
+
+.park-context__keeper-time {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.park-context__stall {
+  display: grid;
+  gap: 7px;
+}
+
+.park-context__stall-summary {
+  display: grid;
+  gap: 1px;
+  color: var(--park-panel-muted);
+  line-height: 1.35;
+}
+
+.park-context__stall-summary p {
+  margin: 0;
+}
+
+.park-context__stall-summary strong {
+  color: var(--park-panel-ink);
+}
+
+.park-context__stall-summary button {
+  justify-self: start;
+  margin-block-start: 4px;
+}
+
+.park-world .park-context__stall .park-context__viewing button {
+  min-block-size: 44px;
+}

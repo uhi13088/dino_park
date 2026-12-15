@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import {
   REPEAT_SYNTHESIS_FOCI,
+  STEGO_BASE_COMPETITIVE_STATS,
   type DinosaurCompetitiveStats,
   type RepeatStatOutcome,
   type RepeatSynthesisFocus,
@@ -48,8 +49,31 @@ const FOCI: Record<RepeatSynthesisFocus, RepeatSynthesisFocusOption> = {
 
 export const repeatSynthesisFocusOptions = REPEAT_SYNTHESIS_FOCI.map((id) => FOCI[id]);
 
-export function rollCompetitiveStats(focus: RepeatSynthesisFocus): DinosaurCompetitiveStats {
-  const options = FOCI[focus].outcomes;
+export function getRepeatSynthesisFocusOptions(base: DinosaurCompetitiveStats) {
+  const shift = (stat: keyof DinosaurCompetitiveStats, options: RepeatStatOutcome[]) =>
+    options.map((option) => ({
+      ...option,
+      value: Math.max(
+        1,
+        Math.min(100, option.value + base[stat] - STEGO_BASE_COMPETITIVE_STATS[stat]),
+      ),
+    }));
+  return repeatSynthesisFocusOptions.map(({ id, label, outcomes }) => ({
+    id,
+    label,
+    outcomes: {
+      appeal: shift('appeal', outcomes.appeal),
+      speed: shift('speed', outcomes.speed),
+      stamina: shift('stamina', outcomes.stamina),
+      aggression: shift('aggression', outcomes.aggression),
+    },
+  }));
+}
+
+export function rollCompetitiveStats(
+  focus: RepeatSynthesisFocus,
+  options = FOCI[focus].outcomes,
+): DinosaurCompetitiveStats {
   const roll = (stat: keyof DinosaurCompetitiveStats) => {
     let number = randomInt(100);
     for (const outcome of options[stat]) {

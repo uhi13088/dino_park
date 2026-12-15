@@ -1,7 +1,11 @@
 import {
+  getBoundaryCornerCutShape,
   getSafariDinosaurPositions,
+  ownsParkTile,
   type BuildingResponse,
   type ParkSafariResponse,
+  type ParkOperationsResponse,
+  type SafariBarrierSegment,
   type SafariGate,
   type SafariTile,
   type SafariView,
@@ -9,15 +13,34 @@ import {
 } from '@dino-park/shared';
 import { getBuildingById } from '@dino-park/game-data';
 import { gridToScreen, ISO_CONFIG } from '@game/engine/IsometricGrid';
-import { islandScreenCoast } from '@game/engine/IslandWorld';
+import {
+  getIslandArtFrame,
+  getIslandScreenCoast,
+  PARK_ISLAND_TERRAIN_PATH,
+} from '@game/engine/IslandWorld';
+import {
+  rectangleFenceOutline,
+  safariBarrierGeometry,
+  safariCornerTriangle,
+  SECONDARY_FENCE_COLOR,
+  SECONDARY_FENCE_HEIGHT,
+} from '@game/engine/SafariBarrierVisual';
 import {
   dinosaurRasterArtwork,
+  getBuildingArtworkSpan,
+  getBuildingGroundAnchor,
   getBuildingRasterArtwork,
   getCompletedBuildingArtworkLevel,
   safariGatePylonArtwork,
   SAFARI_CARNIVORE_FENCE_HEIGHT,
 } from '@game/parkArtwork';
-import { sameSafariTile, safariTileKey, safariZones, type SafariDraft } from './safariEditor';
+import {
+  sameSafariTile,
+  safariTileKey,
+  safariZones,
+  type SafariBarrierEdge,
+  type SafariDraft,
+} from './safariEditor';
 
 type ScreenPoint = { x: number; y: number };
 export type SafariCamera = ScreenPoint & { zoom: number };
@@ -26,6 +49,7 @@ type MapLayer = { depth: number; draw: () => void };
 type Images = ReadonlyMap<string, HTMLImageElement>;
 
 export const safariMapArt = {
+  island: PARK_ISLAND_TERRAIN_PATH,
   meadow: '/assets/environment/park-meadow.webp',
   sea: '/assets/environment/coastal-water.webp',
   shrub: '/assets/environment/forest-understory.webp',
@@ -38,11 +62,11 @@ export function safariDinosaurArt(speciesId: string): string | undefined {
 }
 
 const edges = [
-  { across: { x: 0, y: -1 }, from: [-0.5, -0.5], to: [0.5, -0.5], front: false },
-  { across: { x: -1, y: 0 }, from: [-0.5, -0.5], to: [-0.5, 0.5], front: false },
-  { across: { x: 1, y: 0 }, from: [0.5, -0.5], to: [0.5, 0.5], front: true },
-  { across: { x: 0, y: 1 }, from: [-0.5, 0.5], to: [0.5, 0.5], front: true },
-] satisfies { across: SafariTile; from: PathCorner; to: PathCorner; front: boolean }[];
+  { across: { x: 0, y: -1 }, from: [-0.5, -0.5], to: [0.5, -0.5] },
+  { across: { x: -1, y: 0 }, from: [-0.5, -0.5], to: [-0.5, 0.5] },
+  { across: { x: 1, y: 0 }, from: [0.5, -0.5], to: [0.5, 0.5] },
+  { across: { x: 0, y: 1 }, from: [-0.5, 0.5], to: [0.5, 0.5] },
+] satisfies { across: SafariTile; from: PathCorner; to: PathCorner }[];
 
 function polygon(ctx: CanvasRenderingContext2D, points: ScreenPoint[]) {
   ctx.beginPath();
@@ -363,21 +387,69 @@ function marker(
   ctx.restore();
 }
 
+function drawSecondaryBarrier(
+  ctx: CanvasRenderingContext2D,
+  { left, right }: ReturnType<typeof safariBarrierGeometry>,
+  gate: boolean,
+  opening: number,
+) {
+  const { base, rail, post, cap } = SECONDARY_FENCE_COLOR;
+  const color = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
+  const height = SECONDARY_FENCE_HEIGHT;
+  const lift = opening * height;
+  if (opening < 1) {
+    polygon(ctx, [
+      { x: left.x, y: left.y - lift },
+      { x: right.x, y: right.y - lift },
+      { x: right.x, y: right.y - height },
+      { x: left.x, y: left.y - height },
+    ]);
+    ctx.fillStyle = '#343b32a6';
+    ctx.fill();
+    for (const level of [0, 0.48, 1]) {
+      const offset = lift + (height - lift) * level;
+      line(ctx, left, right, color(base), 3.5, offset);
+      line(ctx, left, right, color(rail), 1.2, offset + 1);
+    }
+    for (const fraction of [0.2, 0.4, 0.6, 0.8]) {
+      const x = left.x + (right.x - left.x) * fraction;
+      const y = left.y + (right.y - left.y) * fraction;
+      line(ctx, { x, y: y - lift }, { x, y: y - height }, '#aaa688ae', 1);
+    }
+  }
+  if (gate) line(ctx, left, right, color(base), 4, height + 3);
+  for (const foot of [left, right]) {
+    const width = gate ? 7 : 4;
+    const top = height + (gate ? 5 : 2);
+    ellipse(ctx, { x: foot.x + 1, y: foot.y + 2 }, 5, 2.8, '#30362255');
+    ctx.fillStyle = color(post);
+    ctx.fillRect(foot.x - width / 2, foot.y - top, width, top + 1);
+    ctx.fillStyle = color(cap);
+    ctx.fillRect(foot.x - width / 2, foot.y - top, width, 2.7);
+  }
+}
+
 type Viewport = { width: number; height: number };
 type Scene = {
   draft: SafariDraft;
   safari: ParkSafariResponse;
   buildings: readonly BuildingResponse[];
   pathTiles: readonly SafariTile[];
+  pathEdges?: ParkOperationsResponse['pathEdges'];
+  fences?: ParkOperationsResponse['fenceLayout'];
   camera: SafariCamera;
   viewport: Viewport;
   images: Images;
   activeZone: SafariZoneKind;
   selectedTile?: SafariTile;
+  selectedEdges?: readonly SafariBarrierEdge[];
+  blockedEdge?: SafariBarrierEdge;
+  breachPath?: readonly SafariTile[];
   route?: SafariTile[];
   tourView?: SafariView;
   gate?: SafariGate;
   gateOpening: number;
+  barrierOpening: (segment: SafariBarrierSegment) => number;
   jeep?: SafariTile;
   jeepFlipped: boolean;
   edit: boolean;
@@ -388,6 +460,7 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
     scene;
   const layers: MapLayer[] = [];
   const bounds = safari.bounds;
+  const layout = safari.islandLayout ?? 'legacy';
   const half = { x: viewport.width / 2 / camera.zoom, y: viewport.height / 2 / camera.zoom };
   const visible = (p: ScreenPoint, pad = 64) =>
     Math.abs(p.x - camera.x) < half.x + pad && Math.abs(p.y - camera.y) < half.y + pad;
@@ -399,29 +472,46 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
   ctx.translate(viewport.width / 2, viewport.height / 2);
   ctx.scale(camera.zoom, camera.zoom);
   ctx.translate(-camera.x, -camera.y);
+  const island = images.get(safariMapArt.island);
   const sea = images.get(safariMapArt.sea);
-  ctx.fillStyle = (sea && ctx.createPattern(sea, 'repeat')) || '#53979e';
+  ctx.fillStyle = island ? '#03456d' : (sea && ctx.createPattern(sea, 'repeat')) || '#53979e';
   ctx.fillRect(paintExtent.x, paintExtent.y, paintExtent.w, paintExtent.h);
-  const meadow = images.get(safariMapArt.meadow);
-  const grass = (meadow && ctx.createPattern(meadow, 'repeat')) || '#9cb365';
-  polygon(ctx, islandScreenCoast);
-  ctx.strokeStyle = '#cfbb83';
-  ctx.lineWidth = 14;
-  ctx.stroke();
-  ctx.fillStyle = grass;
-  ctx.fill();
+  if (island) {
+    const { x, y, width, height } = getIslandArtFrame(layout);
+    ctx.drawImage(island, x, y, width, height);
+  } else {
+    const meadow = images.get(safariMapArt.meadow);
+    const grass = (meadow && ctx.createPattern(meadow, 'repeat')) || '#9cb365';
+    polygon(ctx, getIslandScreenCoast(layout));
+    ctx.strokeStyle = '#cfbb83';
+    ctx.lineWidth = 14;
+    ctx.stroke();
+    ctx.fillStyle = grass;
+    ctx.fill();
+  }
 
-  for (let y = 0; y < bounds.height; y++) {
-    for (let x = 0; x < bounds.width; x++) {
+  for (let y = bounds.minY ?? 0; y < bounds.height; y++) {
+    for (let x = bounds.minX ?? 0; x < bounds.width; x++) {
       const tile = { x, y };
       const point = gridToScreen(x, y);
       if (!visible(point, 40)) continue;
+      if (
+        !ownsParkTile(
+          bounds.baseWidth ?? bounds.width,
+          bounds.baseHeight ?? bounds.height,
+          bounds.earlyParcel,
+          x,
+          y,
+          bounds.islandParcelIds,
+        )
+      )
+        continue;
       const key = safariTileKey(tile);
       tileDiamond(ctx, tile);
       ctx.fillStyle = terrainTint[Math.abs(x * 51 + y * 27 + x * y * 13) % terrainTint.length];
       ctx.fill();
       if (blocked.has(key)) {
-        ctx.fillStyle = publicPaths.has(key) ? '#d4b786' : '#39342118';
+        ctx.fillStyle = publicPaths.has(key) && !scene.pathEdges?.length ? '#d4b786' : '#39342118';
         ctx.fill();
       }
       if (edit) {
@@ -432,14 +522,37 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
     }
   }
 
+  for (const { from, to } of scene.pathEdges ?? []) {
+    line(ctx, gridToScreen(from.x, from.y), gridToScreen(to.x, to.y), '#d4b786', 15);
+  }
+
   for (const kind of safariZones) {
-    const { tiles, water, brush } = draft.zones[kind];
+    const { tiles, water, brush, cornerCuts = [] } = draft.zones[kind];
+    const corners = new Map(
+      cornerCuts.map((cut) => [safariTileKey(cut.tile), getBoundaryCornerCutShape(cut)]),
+    );
     const zoneKeys = new Set(tiles.map(safariTileKey));
     const heavy = kind === 'carnivore';
     for (const tile of tiles) {
       const point = gridToScreen(tile.x, tile.y);
       if (!visible(point)) continue;
-      tileDiamond(ctx, tile);
+      const cut = corners.get(safariTileKey(tile));
+      if (cut) {
+        const points = safariCornerTriangle(tile, cut).map(({ x, y }) => gridToScreen(x, y));
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        points.slice(1).forEach(({ x, y }) => ctx.lineTo(x, y));
+        ctx.closePath();
+        const depth = (points[0].y + points[1].y) / 2;
+        const front = depth > point.y;
+        layers.push({
+          depth,
+          draw: () => {
+            const fence = heavy ? carnivoreFence : herbivoreFence;
+            fence(ctx, points[0], points[1], front);
+          },
+        });
+      } else tileDiamond(ctx, tile);
       ctx.fillStyle = heavy ? '#a4753d66' : '#afc76d86';
       ctx.fill();
       if (edit && kind === activeZone) {
@@ -448,9 +561,14 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
         ctx.stroke();
       }
       for (const edge of edges) {
-        const { across, from, to, front } = edge;
+        const { across, from, to } = edge;
+        const front = gridToScreen(across.x, across.y).y > 0;
         const neighbor = { x: tile.x + across.x, y: tile.y + across.y };
-        if (zoneKeys.has(safariTileKey(neighbor))) continue;
+        if (
+          zoneKeys.has(safariTileKey(neighbor)) ||
+          cut?.sides.some((side) => sameSafariTile(side, neighbor))
+        )
+          continue;
         const a = { x: tile.x + from[0], y: tile.y + from[1] };
         const b = { x: tile.x + to[0], y: tile.y + to[1] };
         const depth = point.y + (front ? 10 : -10);
@@ -563,6 +681,26 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  if (scene.breachPath?.length) {
+    ctx.save();
+    ctx.setLineDash([5, 6]);
+    for (let index = 1; index < scene.breachPath.length; index++) {
+      const from = scene.breachPath[index - 1];
+      const to = scene.breachPath[index];
+      line(ctx, gridToScreen(from.x, from.y), gridToScreen(to.x, to.y), '#a53225', 3.5);
+    }
+    ctx.restore();
+  }
+  for (const segment of draft.secondaryBarrier ?? []) {
+    const geometry = safariBarrierGeometry(segment);
+    const midpoint = gridToScreen(geometry.midpoint.x, geometry.midpoint.y);
+    if (!visible(midpoint)) continue;
+    layers.push({
+      depth: midpoint.y + 0.2,
+      draw: () =>
+        drawSecondaryBarrier(ctx, geometry, segment.kind === 'gate', scene.barrierOpening(segment)),
+    });
+  }
   if (tourView) {
     const start = gridToScreen(tourView.tile.x, tourView.tile.y);
     ctx.setLineDash([5, 6]);
@@ -579,7 +717,6 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
     ctx.lineWidth = 2 / camera.zoom;
     ctx.stroke();
   }
-
   for (const building of scene.buildings) {
     const size = getBuildingById(building.typeId)?.size ?? { width: 1, height: 1 };
     const at = gridToScreen(
@@ -587,29 +724,46 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
       building.positionY + (size.height - 1) / 2,
     );
     if (!visible(at, 180)) continue;
+    const cuts = scene.fences?.habitats?.[building.id];
+    if (cuts?.length) {
+      const outline = rectangleFenceOutline({ x: 0, y: 0, ...size }, cuts).map(({ x, y }) =>
+        gridToScreen(x + building.positionX, y + building.positionY),
+      );
+      const heavy = building.typeId === 'habitat-carnivore';
+      polygon(ctx, outline);
+      ctx.fillStyle = heavy ? '#879c55' : '#a5bb67';
+      ctx.fill();
+      outline.forEach((start, index) => {
+        const end = outline[(index + 1) % outline.length];
+        const depth = (start.y + end.y) / 2;
+        const fence = heavy ? carnivoreFence : herbivoreFence;
+        layers.push({ depth, draw: () => fence(ctx, start, end, depth > at.y) });
+      });
+      continue;
+    }
     const art = getBuildingRasterArtwork(
       building.typeId,
       getCompletedBuildingArtworkLevel(building),
     );
-    const width = ISO_CONFIG.TILE_WIDTH * size.width * 0.95;
+    const image = art && images.get(art.path);
+    if (!art || !image) continue;
+    const width = ISO_CONFIG.TILE_WIDTH * getBuildingArtworkSpan(size);
+    const anchor = getBuildingGroundAnchor(image.naturalWidth, image.naturalHeight, art);
     layers.push({
       depth: at.y,
       draw: () => {
         ctx.save();
         ctx.globalAlpha = 0.82;
-        sprite(ctx, images, art?.path, at, width, art?.groundAnchorY ?? 0.65, building.isMirrored);
+        sprite(ctx, images, art.path, at, width, anchor, building.isMirrored);
         ctx.restore();
       },
     });
   }
 
   // Keep the existing park boundary legible on the plot overlay.
-  const outer = [
-    gridToScreen(-0.5, -0.5),
-    gridToScreen(bounds.width - 0.5, -0.5),
-    gridToScreen(bounds.width - 0.5, bounds.height - 0.5),
-    gridToScreen(-0.5, bounds.height - 0.5),
-  ];
+  const outer = rectangleFenceOutline({ x: 0, y: 0, ...bounds }, scene.fences?.perimeter ?? []).map(
+    ({ x, y }) => gridToScreen(x, y),
+  );
   polygon(ctx, outer);
   ctx.strokeStyle = '#304b3288';
   ctx.lineWidth = 2.75;
@@ -645,5 +799,17 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
 
   layers.sort((a, b) => a.depth - b.depth);
   for (const layer of layers) layer.draw();
+  if (edit) {
+    for (const edge of scene.selectedEdges ?? []) {
+      const { left, right } = safariBarrierGeometry(edge);
+      line(ctx, left, right, '#513924', 6 / camera.zoom);
+      line(ctx, left, right, '#ffe6a4', 3 / camera.zoom);
+    }
+  }
+  if (edit && scene.blockedEdge) {
+    const { left, right } = safariBarrierGeometry(scene.blockedEdge);
+    line(ctx, left, right, '#45251d', 7 / camera.zoom);
+    line(ctx, left, right, '#f26951', 4 / camera.zoom);
+  }
   ctx.restore();
 }

@@ -28,10 +28,6 @@ export const FEEDING_HUNGER_REDUCE = 100;
 export const FEEDING_GOLD_COST = 100;
 export const FEEDING_INTIMACY_GAIN = 5;
 
-// === 오프라인 수익 ===
-export const MAX_OFFLINE_HOURS = 8;
-export const OFFLINE_REVENUE_RATE = 0.5;
-
 // === 그리드 ===
 export const INITIAL_GRID_SIZE = 20;
 export const GRID_SIZE_PER_LEVEL = 2;

@@ -1,4 +1,4 @@
-import { FIRST_EXPEDITION } from '@dino-park/game-data';
+import { FIRST_EXPEDITION, getScoutMission, SCOUT_REGIONS } from '@dino-park/game-data';
 import {
   EARLY_SYNTHESIS_SAFETY_FLAG,
   MaterialQuality,
@@ -9,10 +9,17 @@ import {
 import type { Prisma, ScoutAssignment } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { ParkOperationsService } from '../park/park-operations.service';
+import { GLACIER_STORY_MISSION_ID } from '../story/personal-story-definitions';
 import { ScoutExpeditionService } from './scout-expedition.service';
-import { scoutAbilities, scoutMissionBlock, scoutRewardForDispatch } from './scout-mission.rules';
-import { FIRST_EXPEDITION_RECEIPT_STEPS } from './expedition-state';
+import {
+  scoutAbilities,
+  scoutLeaderDurationReduction,
+  scoutMissionBlock,
+  scoutRewardForDispatch,
+} from './scout-mission.rules';
+import { FIRST_EXPEDITION_RECEIPT_STEPS, IGUANODON_CARE_RECEIPT } from './expedition-state';
 import { grantScoutExpeditionReward } from './scout-reward';
+import * as scoutReward from './scout-reward';
 import type { ScoutWorld } from './scout-world';
 import * as scoutWorld from './scout-world';
 
@@ -69,13 +76,29 @@ describe('scout fuel by destination', () => {
         explorationEnergy,
         energyLastRechargedAt: now,
         gold: 10_000,
+        greatFigurePoints: 0,
+        researchGreatFigurePoints: 0,
+        constructionGreatFigurePoints: 0,
+        managementGreatFigurePoints: 0,
+        explorationGreatFigurePoints: 0,
+        husbandryGreatFigurePoints: 0,
+        medicalGreatFigurePoints: 0,
+        securityGreatFigurePoints: 0,
+        legacyGreatFigurePoints: 0,
         diamond: 0,
         dna: 0,
         updatedAt: now,
       },
     };
     let clock = now;
+    const guideKeys = new Set<string>();
     const tx = {
+      parkGrowthClaim: {
+        findMany: jest.fn(async () => [...guideKeys].map((goalId) => ({ goalId }))),
+        createMany: jest.fn(async ({ data }: { data: { goalId: string }[] }) => {
+          for (const { goalId } of data) guideKeys.add(goalId);
+        }),
+      },
       $queryRaw: jest.fn(async () => [{ now: clock }]),
       currency: {
         update: jest.fn(async ({ data }: Prisma.CurrencyUpdateArgs) => {
@@ -89,13 +112,42 @@ describe('scout fuel by destination', () => {
         }),
       },
       transaction: { create: jest.fn() },
+      storyProgress: { findUnique: jest.fn() },
+      scout: { update: jest.fn() },
       scoutAssignment: {
-        create: jest.fn(async ({ data }: { data: ScoutAssignment }) => {
-          state.assignments.push({ ...data, id: 'report' });
+        findFirst: jest.fn(
+          async ({ where }: { where: { id?: string } }): Promise<{ id: string } | undefined> =>
+            state.assignments.find(({ id }) => id === where.id),
+        ),
+        create: jest.fn(async ({ data }: { data: Omit<ScoutAssignment, 'id'> }) => {
+          state.assignments.push({
+            ...data,
+            activeSlot: data.activeSlot ?? null,
+            reservedSlot: data.reservedSlot ?? null,
+            claimedAt: null,
+            id: `report-${state.assignments.length + 1}`,
+          });
         }),
+        update: jest.fn(
+          async ({ where, data }: { where: { id: string }; data: Partial<ScoutAssignment> }) => {
+            Object.assign(state.assignments.find(({ id }) => id === where.id)!, data);
+          },
+        ),
+        updateMany: jest.fn(
+          async ({ where, data }: { where: { id: string }; data: Partial<ScoutAssignment> }) => {
+            const assignment = state.assignments.find(({ id }) => id === where.id);
+            if (!assignment || assignment.claimedAt) return { count: 0 };
+            Object.assign(assignment, data);
+            state.claimed.add(assignment.missionId);
+            return { count: 1 };
+          },
+        ),
       },
     };
-    jest.spyOn(scoutWorld, 'loadScoutWorld').mockResolvedValue(state);
+    jest.spyOn(scoutWorld, 'loadScoutWorld').mockImplementation(async () => ({
+      ...state,
+      assignments: state.assignments.filter(({ claimedAt }) => !claimedAt),
+    }));
     const prisma = { $transaction: (run: (context: typeof tx) => unknown) => run(tx) };
     const operations = { settleInTransaction: jest.fn() };
     const service = new ScoutExpeditionService(
@@ -112,6 +164,45 @@ describe('scout fuel by destination', () => {
     };
   }
 
+  it.each(['dna1', 'dna2'])(
+    'quotes and stores only post-exhibition repeat terms for %s',
+    async (id) => {
+      const { service, state } = setup();
+      state.park.scouts[0].experience = 0;
+      state.owned.add(FIRST_EXPEDITION.speciesId);
+      state.flags.add(EARLY_SYNTHESIS_SAFETY_FLAG);
+      state.flags.add(IGUANODON_CARE_RECEIPT);
+      if (id === 'dna2') state.claimed.add('dna1');
+      const spot = SCOUT_REGIONS.flatMap(({ spots }) => spots).find(({ missionIds }) =>
+        missionIds.includes(id),
+      )!;
+      const request = { scoutId: 'scout', spotId: spot.id, missionId: id };
+
+      const first = await service.dispatch('user', request);
+      expect(first.missions[id]).not.toHaveProperty('repeatTerms');
+      const pending = first.scouts[0].assignment;
+      expect(pending).toMatchObject({
+        readyAt: new Date(now.getTime() + 15 * 60_000).toISOString(),
+        reward: { items: [{ amount: 10 }] },
+      });
+
+      state.claimedDrives.add(id);
+      const saved = await service.getState('user');
+      expect(saved.scouts[0].assignment).toEqual(pending);
+      expect(saved.missions[id].repeatTerms).toMatchObject({
+        seconds: 40 * 60,
+        reward: { items: [{ amount: 4 }] },
+      });
+
+      state.assignments.length = 0;
+      const repeat = await service.dispatch('user', request);
+      expect(repeat.scouts[0].assignment).toMatchObject({
+        readyAt: new Date(now.getTime() + 40 * 60_000).toISOString(),
+        reward: saved.missions[id].repeatTerms?.reward,
+      });
+    },
+  );
+
   it('dispatches the shared egg mission from the coast with an empty tank and preserves the recharge clock', async () => {
     const { service, state, tx } = setup();
     await expect(
@@ -125,6 +216,29 @@ describe('scout fuel by destination', () => {
     expect(state.currency.energyLastRechargedAt).toBe(now);
     expect(tx.currency.update.mock.calls[0][0].data).not.toHaveProperty('explorationEnergy');
     expect(tx.transaction.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires the permanent glacier story, uses one scout and charges gold once without fuel', async () => {
+    const { service, state, tx } = setup();
+    await expect(service.dispatchPersonalGlacier('user', 'scout')).rejects.toThrow('이상 기온');
+    expect(tx.currency.update).not.toHaveBeenCalled();
+
+    tx.storyProgress.findUnique.mockResolvedValue({ id: 's3-progress' });
+    await service.dispatchPersonalGlacier('user', 'scout');
+    await service.dispatchPersonalGlacier('user', 'scout');
+    expect(state.currency).toMatchObject({ gold: 8_000, explorationEnergy: 0 });
+    expect(state.assignments).toHaveLength(1);
+    expect(state.assignments[0]).toMatchObject({
+      activeSlot: 'scout',
+      missionId: GLACIER_STORY_MISSION_ID,
+      reward: { type: 'report' },
+    });
+    expect(tx.currency.update).toHaveBeenCalledTimes(1);
+
+    state.assignments.length = 0;
+    tx.scoutAssignment.findFirst.mockResolvedValue({ id: 'previous-report' });
+    await expect(service.dispatchPersonalGlacier('user', 'scout')).rejects.toThrow('이미 받았어요');
+    expect(tx.currency.update).toHaveBeenCalledTimes(1);
   });
 
   it('blocks the same egg in deep sea, then consumes five naturally recovered fuel exactly once', async () => {
@@ -155,9 +269,80 @@ describe('scout fuel by destination', () => {
     await expect(service.dispatch('user', request)).resolves.toMatchObject({ fuel: 0 });
     expect(tx.currency.update).toHaveBeenCalledTimes(1);
   });
+
+  it('prepares one next trip and keeps both reports claimable after returning offline', async () => {
+    const { service, state, tx, advance } = setup();
+    const grant = jest.spyOn(scoutReward, 'grantScoutExpeditionReward').mockResolvedValue();
+    state.park.scouts[0].experience = 0;
+    state.owned.add(FIRST_EXPEDITION.speciesId);
+    state.flags.add(IGUANODON_CARE_RECEIPT);
+    const findSpot = (id: string) =>
+      SCOUT_REGIONS.flatMap(({ spots }) => spots).find(({ missionIds }) =>
+        missionIds.includes(id),
+      )!;
+    const firstTrip = { scoutId: 'scout', spotId: findSpot('trike').id, missionId: 'trike' };
+    const nextTrip = { scoutId: 'scout', spotId: findSpot('stego').id, missionId: 'stego' };
+    const dispatched = await service.dispatch('user', firstTrip);
+    const firstReport = dispatched.scouts[0].assignment!;
+    const reservation = { ...nextTrip, afterAssignmentId: firstReport.id };
+
+    await expect(
+      service.reserve('user', { ...firstTrip, afterAssignmentId: firstReport.id }),
+    ).rejects.toThrow('이미 이 종의 알');
+    const gold = state.currency.gold;
+    state.currency.gold = 0;
+    await expect(service.reserve('user', reservation)).rejects.toThrow('준비비');
+    state.currency.gold = gold;
+    const reserved = await service.reserve('user', reservation);
+    await service.reserve('user', reservation);
+    expect(reserved.scouts[0]).toMatchObject({
+      assignment: firstReport,
+      reservation: { missionId: 'stego', startsAt: firstReport.readyAt },
+    });
+    expect(tx.transaction.create).toHaveBeenCalledTimes(2);
+    expect(tx.currency.update).toHaveBeenCalledTimes(2);
+    expect(state.currency.gold).toBe(gold - getScoutMission('stego')!.gold);
+    await expect(service.claim('user', 'report-2')).rejects.toThrow('아직 조사 중');
+    await expect(
+      service.reserve('user', { ...reservation, missionId: 'trike', spotId: firstTrip.spotId }),
+    ).rejects.toThrow('이미 예약');
+
+    advance(60);
+    const returned = await service.getState('user');
+    expect(returned.scouts[0]).not.toHaveProperty('reservation');
+    expect(returned.scouts[0]).toMatchObject({
+      assignment: {
+        id: 'report-2',
+        missionId: 'stego',
+        readyAt: new Date(now.getTime() + 45 * 60_000).toISOString(),
+      },
+      readyReports: [firstReport],
+    });
+    const firstClaim = await service.claim('user', firstReport.id);
+    expect(firstClaim.scouts[0].assignment?.id).toBe('report-2');
+    expect(firstClaim.scouts[0].readyReports).toBeUndefined();
+    await service.claim('user', firstReport.id);
+    await service.claim('user', 'report-2');
+    expect(grant).toHaveBeenCalledTimes(2);
+    expect(tx.parkGrowthClaim.createMany).toHaveBeenCalledTimes(2);
+    expect(tx.currency.update).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('scout mission prerequisites', () => {
+  it('reduces only first optional natural egg searches for Leo', () => {
+    const state = world();
+    const optional = getScoutMission('gene-target-gallimimus')!;
+    state.park.leaderId = 'leo';
+    expect(scoutLeaderDurationReduction(state, optional)).toBe(10);
+    expect(scoutLeaderDurationReduction(state, first)).toBe(0);
+    state.registered.add('gallimimus');
+    expect(scoutLeaderDurationReduction(state, optional)).toBe(0);
+    state.registered.clear();
+    state.claimed.add(optional.id);
+    expect(scoutLeaderDurationReduction(state, optional)).toBe(0);
+  });
+
   it('protects the first egg from old and active scout routes', () => {
     const state = world();
     expect(scoutMissionBlock(state, first, 1)).toBeUndefined();

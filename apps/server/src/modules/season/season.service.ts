@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ALL_SEASONS,
@@ -7,7 +8,8 @@ import {
   getSeasonPassReward,
   getSeasonChapter,
 } from '@dino-park/game-data';
-import type { Season, SeasonPassReward, SeasonChapter } from '@dino-park/shared';
+import type { Season, SeasonPassReward } from '@dino-park/shared';
+import { getPersonalStoryChapter, legacySeasonFlagId } from '../story/personal-story-definitions';
 
 // 시즌 패스 레벨업 경험치 테이블
 const LEVEL_EXP_TABLE: number[] = [];
@@ -130,13 +132,18 @@ export class SeasonService {
   /**
    * 시즌 경험치 추가
    */
-  async addSeasonExp(userId: string, exp: number, seasonId?: string) {
+  async addSeasonExp(
+    userId: string,
+    exp: number,
+    seasonId?: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
     const season = seasonId ? getSeasonById(seasonId) : getGameDataCurrentSeason();
     if (!season) {
       throw new NotFoundException('활성화된 시즌이 없습니다.');
     }
 
-    const seasonPass = await this.getOrCreateSeasonPass(userId, season.id);
+    const seasonPass = await this.getOrCreateSeasonPass(userId, season.id, tx);
     let currentExp = seasonPass.exp + exp;
     let currentLevel = seasonPass.level;
     const levelUps: number[] = [];
@@ -159,7 +166,7 @@ export class SeasonService {
     }
 
     // 업데이트
-    const updatedPass = await this.prisma.seasonPass.update({
+    const updatedPass = await tx.seasonPass.update({
       where: { id: seasonPass.id },
       data: {
         exp: currentExp,
@@ -369,12 +376,19 @@ export class SeasonService {
       throw new NotFoundException('활성화된 시즌이 없습니다.');
     }
 
-    const seasonPass = await this.getOrCreateSeasonPass(userId, season.id);
     const completedChapters = await this.getCompletedSeasonChapters(userId, season.id);
+    const epilogue = await this.prisma.storyProgress.findUnique({
+      where: { userId_chapterId: { userId, chapterId: 'epilogue' } },
+      select: { completed: true },
+    });
 
     return season.chapters.map((chapter, _index) => {
-      const isUnlocked = this.isChapterUnlocked(chapter, seasonPass.level, completedChapters);
+      const personal = getPersonalStoryChapter(chapter.id);
+      const prior = personal?.unlockCondition.value;
       const isCompleted = completedChapters.includes(chapter.id);
+      const isUnlocked =
+        isCompleted ||
+        (prior === 'epilogue' ? !!epilogue?.completed : completedChapters.includes(String(prior)));
 
       return {
         id: chapter.id,
@@ -383,7 +397,7 @@ export class SeasonService {
         titleKo: chapter.titleKo,
         isUnlocked,
         isCompleted,
-        unlockCondition: chapter.unlockCondition,
+        unlockCondition: personal?.unlockCondition ?? chapter.unlockCondition,
         rewards: chapter.rewards,
         sceneCount: chapter.scenes.length,
       };
@@ -404,17 +418,17 @@ export class SeasonService {
       throw new NotFoundException('챕터를 찾을 수 없습니다.');
     }
 
-    const seasonPass = await this.getOrCreateSeasonPass(userId, season.id);
-    const completedChapters = await this.getCompletedSeasonChapters(userId, season.id);
-
-    const isUnlocked = this.isChapterUnlocked(chapter, seasonPass.level, completedChapters);
-    if (!isUnlocked) {
+    const status = (await this.getSeasonChapters(userId, season.id)).find(
+      ({ id }) => id === chapterId,
+    );
+    if (!status?.isUnlocked) {
       throw new BadRequestException('챕터가 잠겨있습니다.');
     }
 
     return {
       ...chapter,
-      isCompleted: completedChapters.includes(chapter.id),
+      unlockCondition: status.unlockCondition,
+      isCompleted: status.isCompleted,
     };
   }
 
@@ -432,38 +446,38 @@ export class SeasonService {
       throw new NotFoundException('챕터를 찾을 수 없습니다.');
     }
 
-    // 스토리 플래그로 완료 기록
-    const flagId = `season-chapter-${season.id}-${chapterId}`;
-    const existingFlag = await this.prisma.storyFlag.findUnique({
-      where: { userId_flagId: { userId, flagId } },
+    if (!this.isSeasonActive(season))
+      throw new BadRequestException('시즌 보상 수령 기한이 지났어요.');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM parks WHERE "userId" = ${userId} FOR UPDATE`;
+      const flagId = legacySeasonFlagId(chapterId);
+      const existing = await tx.storyFlag.findUnique({
+        where: { userId_flagId: { userId, flagId } },
+      });
+      const result = { success: true, chapterId, chapterTitle: chapter.titleKo };
+      if (existing) return { ...result, rewards: [] };
+
+      const progress = await tx.storyProgress.findUnique({
+        where: { userId_chapterId: { userId, chapterId } },
+        select: { completed: true, updatedAt: true },
+      });
+      if (
+        !progress?.completed ||
+        progress.updatedAt < new Date(season.startDate) ||
+        progress.updatedAt > new Date(season.endDate)
+      ) {
+        throw new BadRequestException(
+          '시즌 기간 중 스토리에서 해당 장을 마쳐야 보상을 받을 수 있어요.',
+        );
+      }
+
+      const rewards: Awaited<ReturnType<SeasonService['grantChapterReward']>>[] = [];
+      for (const reward of chapter.rewards) {
+        rewards.push(await this.grantChapterReward(userId, season.id, reward, tx));
+      }
+      await tx.storyFlag.create({ data: { userId, flagId, value: true } });
+      return { ...result, rewards };
     });
-
-    if (existingFlag) {
-      throw new BadRequestException('이미 완료한 챕터입니다.');
-    }
-
-    // 보상 지급
-    const grantedRewards: Awaited<ReturnType<SeasonService['grantChapterReward']>>[] = [];
-    for (const reward of chapter.rewards) {
-      const granted = await this.grantChapterReward(userId, reward);
-      grantedRewards.push(granted);
-    }
-
-    // 완료 기록
-    await this.prisma.storyFlag.create({
-      data: {
-        userId,
-        flagId,
-        value: JSON.stringify({ completedAt: new Date() }),
-      },
-    });
-
-    return {
-      success: true,
-      chapterId,
-      chapterTitle: chapter.titleKo,
-      rewards: grantedRewards,
-    };
   }
 
   // ================================================================
@@ -552,13 +566,17 @@ export class SeasonService {
   /**
    * 시즌 패스 조회 또는 생성
    */
-  private async getOrCreateSeasonPass(userId: string, seasonId: string) {
-    let seasonPass = await this.prisma.seasonPass.findUnique({
+  private async getOrCreateSeasonPass(
+    userId: string,
+    seasonId: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
+    let seasonPass = await tx.seasonPass.findUnique({
       where: { userId_seasonId: { userId, seasonId } },
     });
 
     if (!seasonPass) {
-      seasonPass = await this.prisma.seasonPass.create({
+      seasonPass = await tx.seasonPass.create({
         data: { userId, seasonId },
       });
     }
@@ -615,13 +633,6 @@ export class SeasonService {
         });
         break;
 
-      case 'dna':
-        await this.prisma.currency.update({
-          where: { userId },
-          data: { dna: { increment: quantity } },
-        });
-        break;
-
       case 'dinosaur':
       case 'greatFigure':
       case 'skin':
@@ -640,33 +651,28 @@ export class SeasonService {
    */
   private async grantChapterReward(
     userId: string,
+    seasonId: string,
     reward: { type: string; amount?: number; id?: string },
+    tx: Prisma.TransactionClient,
   ) {
     const { type, amount = 1, id } = reward;
 
     switch (type) {
       case 'seasonPoint':
-        await this.addSeasonExp(userId, amount);
+        await this.addSeasonExp(userId, amount, seasonId, tx);
         break;
 
       case 'gold':
-        await this.prisma.currency.update({
+        await tx.currency.update({
           where: { userId },
           data: { gold: { increment: amount } },
         });
         break;
 
       case 'diamond':
-        await this.prisma.currency.update({
+        await tx.currency.update({
           where: { userId },
           data: { diamond: { increment: amount } },
-        });
-        break;
-
-      case 'dna':
-        await this.prisma.currency.update({
-          where: { userId },
-          data: { dna: { increment: amount } },
         });
         break;
 
@@ -684,39 +690,23 @@ export class SeasonService {
    * 완료된 시즌 챕터 목록
    */
   private async getCompletedSeasonChapters(userId: string, seasonId: string): Promise<string[]> {
-    const flags = await this.prisma.storyFlag.findMany({
-      where: {
-        userId,
-        flagId: { startsWith: `season-chapter-${seasonId}-` },
-      },
-      select: { flagId: true },
-    });
-
-    return flags.map((f) => f.flagId.replace(`season-chapter-${seasonId}-`, ''));
-  }
-
-  /**
-   * 챕터 해금 여부 확인
-   */
-  private isChapterUnlocked(
-    chapter: SeasonChapter,
-    passLevel: number,
-    completedChapters: string[],
-  ): boolean {
-    const { type, value } = chapter.unlockCondition;
-
-    switch (type) {
-      case 'seasonStart':
-        return true;
-
-      case 'previousChapter':
-        return completedChapters.includes(value as string);
-
-      case 'passLevel':
-        return passLevel >= (value as number);
-
-      default:
-        return false;
-    }
+    const prefix = `season-chapter-${seasonId}-`;
+    const ids = getSeasonById(seasonId)?.chapters.map(({ id }) => id) ?? [];
+    const [flags, progress] = await Promise.all([
+      this.prisma.storyFlag.findMany({
+        where: { userId, flagId: { startsWith: prefix } },
+        select: { flagId: true },
+      }),
+      this.prisma.storyProgress.findMany({
+        where: { userId, chapterId: { in: ids }, completed: true },
+        select: { chapterId: true },
+      }),
+    ]);
+    return [
+      ...new Set([
+        ...flags.map(({ flagId }) => flagId.slice(prefix.length)),
+        ...progress.map(({ chapterId }) => chapterId),
+      ]),
+    ];
   }
 }

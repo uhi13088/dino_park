@@ -131,6 +131,18 @@ def validate():
         else:
             assert row["비용군"] == "N", (node_id, "Missing formula cost group")
 
+    rank_prerequisites = defaultdict(list)
+    for row in marked_table(text, "rank-prerequisites"):
+        node, rank = row["id"], int(row["level"])
+        parent, required = row["prerequisite"], int(row["prerequisite_level"])
+        assert parent != node and 1 <= rank <= int(nodes[node]["max"])
+        assert 1 <= required <= int(nodes[parent]["max"])
+        assert (parent, required) not in prerequisites[node] + rank_prerequisites[node, rank]
+        rank_prerequisites[node, rank].append((parent, required))
+
+    def rank_parents(node_id, rank):
+        return prerequisites[node_id] + rank_prerequisites.get((node_id, rank), [])
+
     visiting, visited, order = set(), set(), []
 
     def visit(node_id):
@@ -177,14 +189,14 @@ def validate():
     @lru_cache(None)
     def effective_lab(node_id, rank):
         return max([labs[node_id][rank - 1]] +
-                   [effective_lab(parent, required) for parent, required in prerequisites[node_id]])
+                   [effective_lab(parent, required) for parent, required in rank_parents(node_id, rank)])
 
     @lru_cache(None)
     def after_hero(node_id, rank):
         metal = (int(costs[nodes[node_id]["비용군"], rank]["metal"])
                  if node_id in legacy_ids else 0)
         return bool(int(nodes[node_id]["첫영웅후"]) or metal or
-                    any(after_hero(parent, required) for parent, required in prerequisites[node_id]))
+                    any(after_hero(parent, required) for parent, required in rank_parents(node_id, rank)))
 
     # Add building-level prerequisites to the technology graph. A technology-only
     # DAG can miss a loop where upgrading the lab requires that same technology.
@@ -199,7 +211,7 @@ def validate():
     for node_id, row in nodes.items():
         for rank in range(1, int(row["max"]) + 1):
             dependencies = [("lab", labs[node_id][rank - 1])]
-            dependencies += [("tech", parent, level) for parent, level in prerequisites[node_id]]
+            dependencies += [("tech", parent, level) for parent, level in rank_parents(node_id, rank)]
             if rank > 1:
                 dependencies.append(("tech", node_id, rank - 1))
             graph["tech", node_id, rank] = dependencies
@@ -238,6 +250,7 @@ def validate():
         return F(0)
 
     assert cost_model.NODES == nodes and cost_model.LABS == labs and cost_model.PARENTS == prerequisites
+    assert cost_model.RANK_PARENTS == rank_prerequisites
     assert cost_model.LEGACY == costs and cost_model.CAPS == cap_steps
     assert set(cost_model.BANDS) == set(range(1, 26))
     assert set(cost_model.ROLES) == {"I", "F", "A", "U", "K"}
@@ -288,6 +301,7 @@ def validate():
         maximum = int(node["max"])
         for rank in range(1, maximum + 1):
             row = stage_map[node_id, rank]
+            override = cost_model.BASE_OVERRIDES.get((node_id, rank), {})
             assert row == cost_model.base_cost(node_id, rank)
             assert all(isinstance(row[key], int) and row[key] >= 0
                        for key in ["gold", "wood", "stone", "metal", "seconds", "min_seconds", "required_lab"])
@@ -297,35 +311,53 @@ def validate():
             assert not row["metal"] or row["after_hero"], (node_id, rank, "Metal before first hero")
             assert row["name"] == node["항목"] and row["family"] == node["계열"]
             lab = row["required_lab"]
-            if node_id in legacy_ids:
-                original = costs[node["비용군"], rank]
-                assert labs[node_id][rank - 1] == int(original["lab"])
-                assert all(row[m] == int(original[m]) for m in ["gold", "wood", "stone", "metal"])
-                assert row["role"] == "legacy"
-                floor = int(original["min_seconds"])
-                raw_seconds = int(original["seconds"])
+            if lab>=5:
+                from research_curve_v06 import BANDS as pace
+                minutes,gold,wood,stone,metal=pace[lab]
+                weight=9+rank
+                before=stage_map[node_id,rank-1] if rank>1 else {}
+                assert row["seconds"]==max(minutes*6*weight,before.get("seconds",0)+60)
+                assert row["min_seconds"]*2==row["seconds"]
+                assert row["gold"]==max(gold*weight//10,before.get("gold",0)+250)
+                for key,base in (("wood",wood),("stone",stone),("metal",metal)):
+                    if key=="metal" and row[key]==0:
+                        assert not before.get("metal")
+                    else:
+                        assert row[key]==max((base*weight+9)//10,before.get(key,0))
             else:
-                band = cost_model.BANDS[lab]
-                factor = cost_model.RANKS[rank]
-                role = cost_model.ASSIGN[node_id][rank - 1]
-                importance = cost_model.ROLES[role]
-                family = cost_model.FAMILIES[node_id.split("-")[0]]
-                assert row["role"] == role
-                assert row["gold"] == building.ceil(F(band["gold"]) * F(factor["gold_factor"]) * F(importance["gold_factor"]), policy["gold_quantum"])
-                for material in ["wood", "stone", "metal"]:
-                    assert row[material] == building.ceil(F(band[material]) * F(factor["material_factor"]) *
-                        F(importance["material_factor"]) * F(family[material + "_factor"]), policy["material_quantum"])
-                raw = F(band["seconds"]) * F(factor["time_factor"]) * F(importance["time_factor"])
-                quantum = [quantum for start, quantum in rounding if start <= raw][-1]
-                raw_seconds = min(policy["max_base_seconds"], building.ceil(raw, quantum))
-                floor = policy["new_final_min_seconds"] if rank == maximum and after_hero(node_id, rank) else 0
-            floor = max(floor, int(cost_model.BANDS[lab]["min_seconds"]))
-            if lab >= policy["ultra_lab"]:
-                ultra = (policy["legacy_ultra_min_seconds"] if row["role"] == "legacy" else
-                         int(cost_model.ROLES[row["role"]]["ultra_min_days"]) * DAY)
-                floor = max(floor, ultra)
-            assert row["min_seconds"] == floor
-            assert row["seconds"] == max(raw_seconds, floor)
+                if node_id in legacy_ids:
+                    original = costs[node["비용군"], rank]
+                    assert labs[node_id][rank - 1] == int(original["lab"])
+                    base_gold = int(original["gold"])
+                    assert all(row[m] == int(original[m]) for m in ["wood", "stone", "metal"])
+                    assert row["role"] == "legacy"
+                    floor = int(original["min_seconds"])
+                    raw_seconds = int(original["seconds"])
+                else:
+                    band = cost_model.BANDS[lab]
+                    factor = cost_model.RANKS[rank]
+                    role = cost_model.ASSIGN[node_id][rank - 1]
+                    importance = cost_model.ROLES[role]
+                    family = cost_model.FAMILIES[node_id.split("-")[0]]
+                    assert row["role"] == role
+                    base_gold = building.ceil(F(band["gold"]) * F(factor["gold_factor"]) * F(importance["gold_factor"]), policy["gold_quantum"])
+                    for material in ["wood", "stone", "metal"]:
+                        assert row[material] == override.get(material, building.ceil(
+                            F(band[material]) * F(factor["material_factor"]) *
+                            F(importance["material_factor"]) * F(family[material + "_factor"]), policy["material_quantum"]))
+                    raw = F(band["seconds"]) * F(factor["time_factor"]) * F(importance["time_factor"])
+                    quantum = [quantum for start, quantum in rounding if start <= raw][-1]
+                    raw_seconds = min(policy["max_base_seconds"], building.ceil(raw, quantum))
+                    floor = policy["new_final_min_seconds"] if rank == maximum and after_hero(node_id, rank) else 0
+                quoted_gold = override.get("gold", cost_model.GOLD_OVERRIDES.get((node_id, rank), base_gold))
+                assert row["gold"] == quoted_gold and quoted_gold >= base_gold
+                floor = max(floor, int(cost_model.BANDS[lab]["min_seconds"]))
+                if lab >= policy["ultra_lab"]:
+                    ultra = (policy["legacy_ultra_min_seconds"] if row["role"] == "legacy" else
+                             int(cost_model.ROLES[row["role"]]["ultra_min_days"]) * DAY)
+                    floor = max(floor, ultra)
+                assert row["min_seconds"] == floor
+                assert row["seconds"] == max(override.get("seconds", raw_seconds), floor)
             assert 0 < row["seconds"] <= policy["max_base_seconds"] and row["min_seconds"] <= row["seconds"]
             if rank > 1:
                 before = stage_map[node_id, rank - 1]
@@ -458,7 +490,7 @@ def validate():
             target = learned[node_id] + 1
             if target > int(nodes[node_id]["max"]):
                 continue
-            if any(learned[parent] < rank for parent, rank in prerequisites[node_id]):
+            if any(learned[parent] < rank for parent, rank in rank_parents(node_id, target)):
                 continue
             fee = stage_map[node_id, target]
             if fee["required_lab"] > level_state["lab"]:

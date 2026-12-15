@@ -1,3 +1,4 @@
+import { habitatTypesForSpecies } from '@dino-park/game-data';
 import {
   EARLY_RESOURCES,
   getBuildingById,
@@ -32,9 +33,7 @@ export default function ParkExhibitManagement({
     ({ typeId }) => getBuildingById(typeId)?.category === BuildingCategory.DINOSAUR,
   );
   const compatibleHabitatIds = new Set(
-    dinosaurs.flatMap(
-      (dinosaur) => resolveDinosaurSpecies(dinosaur)?.habitat.map((tag) => `habitat-${tag}`) ?? [],
-    ),
+    dinosaurs.flatMap((dinosaur) => habitatTypesForSpecies(resolveDinosaurSpecies(dinosaur))),
   );
   const availableHabitats = getBuildingsByCategory(BuildingCategory.DINOSAUR).filter(
     ({ id, unlockCondition }) =>

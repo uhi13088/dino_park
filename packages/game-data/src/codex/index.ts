@@ -6,7 +6,7 @@ import { STARTER_PARK } from '../starter';
 const HABITAT_NAMES: Record<string, string> = {
   grassland: '초원 서식지',
   forest: '숲 서식지',
-  'giant-plains': '거대 평원',
+  'giant-plains': '초원 서식지',
   wetland: '습지 서식지',
   rocky: '바위 지대',
   desert: '사막 서식지',

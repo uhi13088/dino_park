@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { BUILDING_DATA } from '@dino-park/game-data';
-import { BuildingCategory, BuildingStatus, type ParkOperationsResponse } from '@dino-park/shared';
+import {
+  BuildingCategory,
+  BuildingStatus,
+  getIslandHarborPoints,
+  HARBOR_PIER_LANDFALL,
+  type ParkOperationsResponse,
+} from '@dino-park/shared';
 import * as PIXI from 'pixi.js';
 import { GameEngine } from './GameEngine';
-import { getIslandScreenBounds } from './IslandWorld';
+import { projectEntranceArtwork } from './EntranceGateArtwork';
+import { getIslandScreenBounds, projectIslandArt, starterParkSceneBounds } from './IslandWorld';
+import { gridToScreen } from './IsometricGrid';
 import {
   buildingArtwork,
   buildingRasterArtwork,
@@ -23,6 +31,7 @@ vi.mock('../buildingRasterManifest.json', () => ({
 
 vi.mock('pixi.js', () => {
   class Container {
+    label?: string;
     x = 0;
     y = 0;
     pivot = { y: 0 };
@@ -41,11 +50,17 @@ vi.mock('pixi.js', () => {
       }),
     };
     addChild = vi.fn((...children: Container[]) => this.children.push(...children));
+    removeChildren = () => this.children.splice(0);
     getBounds = vi.fn(() => ({
       containsPoint: (x: number) => x >= 250 && x <= 380,
     }));
+    getLocalBounds = () => ({ minY: -68 });
     on = vi.fn();
     destroy = vi.fn();
+
+    constructor(options?: { label?: string }) {
+      this.label = options?.label;
+    }
   }
 
   class Graphics extends Container {
@@ -53,9 +68,7 @@ vi.mock('pixi.js', () => {
       return this;
     }
 
-    poly() {
-      return this;
-    }
+    poly = vi.fn(() => this);
 
     rect() {
       return this;
@@ -96,6 +109,25 @@ vi.mock('pixi.js', () => {
 
     constructor(public texture?: { width: number; height: number }) {
       super();
+    }
+  }
+
+  class MeshGeometry {
+    readonly positions: Float32Array;
+
+    constructor({ positions }: { positions: Float32Array }) {
+      this.positions = positions;
+    }
+  }
+
+  class Mesh extends Container {
+    readonly geometry: MeshGeometry;
+    texture: { width: number; height: number };
+
+    constructor({ geometry, texture }: { geometry: MeshGeometry; texture: Mesh['texture'] }) {
+      super();
+      this.geometry = geometry;
+      this.texture = texture;
     }
   }
 
@@ -142,38 +174,50 @@ vi.mock('pixi.js', () => {
     Application,
     Container,
     Graphics,
+    Mesh,
+    MeshGeometry,
     Sprite,
     Text,
     Assets: {
-      load: vi.fn(async (paths: string[]) =>
-        Object.fromEntries(paths.map((path) => [path, { width: 384, height: 256, path }])),
+      load: vi.fn(async (paths: (string | { src: string })[]) =>
+        Object.fromEntries(
+          paths.map((item) => {
+            const path = typeof item === 'string' ? item : item.src;
+            return [
+              path,
+              path.includes('entrance-pavilion-bay')
+                ? { width: 512, height: 589, path }
+                : { width: 384, height: 256, path },
+            ];
+          }),
+        ),
       ),
     },
   };
 });
 
-vi.mock('./IsometricGrid', () => ({
-  ISO_CONFIG: { TILE_WIDTH: 64, TILE_HEIGHT: 32 },
-  gridToScreen: (x: number, y: number) => ({ x: (x - y) * 32, y: (x + y) * 16 }),
-  screenToGrid: (x: number, y: number) => ({
-    x: Math.round((x / 32 + y / 16) / 2),
-    y: Math.round((y / 16 - x / 32) / 2),
-  }),
-  IsometricGrid: class {
-    attachScenery = vi.fn();
-    sortEntities = vi.fn();
-    setGridSize = vi.fn();
-    highlightTile = vi.fn();
-    highlightArea = vi.fn();
-    addEntity = vi.fn((item: { position: { set: (x: number, y: number) => void } }, x, y) =>
-      item.position.set((x - y) * 32, (x + y) * 16),
-    );
+vi.mock('./IsometricGrid', async (importOriginal) => {
+  const projection = await importOriginal<typeof import('./IsometricGrid')>();
+  return {
+    ...projection,
+    IsometricGrid: class {
+      attachScenery = vi.fn();
+      sortEntities = vi.fn();
+      setEntityDepthFloor = vi.fn();
+      setGridSize = vi.fn();
+      highlightTile = vi.fn();
+      highlightArea = vi.fn();
+      addEntity = vi.fn((item: { position: { set: (x: number, y: number) => void } }, x, y) => {
+        const point = projection.gridToScreen(x, y);
+        item.position.set(point.x, point.y);
+      });
 
-    getGridSize() {
-      return { width: 20, height: 20 };
-    }
-  },
-}));
+      getGridSize() {
+        return { width: 20, height: 20 };
+      }
+    },
+  };
+});
 
 vi.mock('./ParkScenery', () => ({
   PARK_MEADOW_COLOR: 0x97ab61,
@@ -262,40 +306,63 @@ describe('GameEngine asynchronous lifecycle', () => {
   );
 
   it.each([
-    { x: 11, y: 16, center: [-224, 512], mirrored: true },
-    { x: 16, y: 11, center: [224, 512], mirrored: false },
-  ])(
-    'keeps the gate aligned at $x, $y when the park opens and closes',
-    async ({ x, y, center, mirrored }) => {
-      const engine = new GameEngine();
-      const initialization = engine.initialize(document.createElement('div'));
-      applicationClass.instances[0].finishInit();
-      await initialization;
-
-      const entrance = { id: 'park-gate', x, y, width: 4, height: 4, onBoundary: true };
-      engine.syncPark(20, 20, { isOpen: false, entrance } as ParkOperationsResponse);
-      const gate = engine.addBuilding('park-gate', x, y, entranceGateId);
-      const sprite = gate.children[0] as PIXI.Sprite;
-      const scale = 128 / 337.25;
-      expect(sprite.texture).toMatchObject({
-        path: '/assets/buildings/entrance-isometric-up.webp',
-      });
-      expect(sprite.skew.set).not.toHaveBeenCalled();
-      expect(sprite.scale.set).toHaveBeenLastCalledWith(mirrored ? -scale : scale, scale);
-      const anchor = (sprite.anchor.set as Mock).mock.lastCall;
-      expect([gate.x, gate.y]).toEqual(center);
-
-      engine.syncPark(20, 20, { isOpen: true, entrance } as ParkOperationsResponse);
-      expect(sprite.texture).toMatchObject({
-        path: '/assets/buildings/entrance-isometric-up-open.webp',
-      });
-      expect(sprite.skew.set).not.toHaveBeenCalled();
-      expect(sprite.scale.set).toHaveBeenLastCalledWith(mirrored ? -scale : scale, scale);
-      expect((sprite.anchor.set as Mock).mock.lastCall).toEqual(anchor);
-      expect([gate.x, gate.y]).toEqual(center);
-      engine.destroy();
+    { side: 'bottom', frontage: [32, -16], inward: [-32, -16] },
+    { side: 'left', frontage: [32, 16], inward: [32, -16] },
+    { side: 'right', frontage: [32, 16], inward: [-32, 16] },
+    { side: 'top', frontage: [32, -16], inward: [32, 16] },
+  ] as const)(
+    'projects the gate onto the real $side boundary axes',
+    ({ side, frontage, inward }) => {
+      expect(projectEntranceArtwork(side, 1, 0, 0)).toEqual(frontage);
+      expect(projectEntranceArtwork(side, 0, 1, 0)).toEqual(inward);
+      expect(projectEntranceArtwork(side, 0, 1, 1)).toEqual([inward[0], inward[1] - 32]);
     },
   );
+
+  const gateBays = (gate: PIXI.Container): PIXI.Graphics[] =>
+    gate.children.flatMap((child) =>
+      child.label?.startsWith('entrance-bay-') ? [child as PIXI.Graphics] : gateBays(child),
+    );
+
+  it('keeps one frame when opening and closing the starter arch, then widens by one bay per rank', async () => {
+    const engine = new GameEngine();
+    const initialization = engine.initialize(document.createElement('div'));
+    applicationClass.instances[0].finishInit();
+    await initialization;
+    const gate = engine.addBuilding('park-gate', 11, 16, entranceGateId);
+    const center = [gate.x, gate.y];
+    const entrance = {
+      id: 'park-gate',
+      x: 11,
+      y: 16,
+      width: 4,
+      height: 4,
+      onBoundary: true,
+    };
+
+    const sync = (isOpen: boolean, level: number) =>
+      engine.syncPark(20, 20, {
+        isOpen,
+        entrance: { ...entrance, level },
+      } as ParkOperationsResponse);
+    sync(false, 1);
+    const closed = gateBays(gate);
+    expect(closed).toHaveLength(1);
+    sync(true, 1);
+    const open = gateBays(gate);
+    expect(open).toHaveLength(1);
+    expect((closed[0].poly as Mock).mock.calls.length).toBe(
+      (open[0].poly as Mock).mock.calls.length + 1,
+    );
+    expect([gate.x, gate.y]).toEqual(center);
+
+    for (const level of [2, 3, 4, 5]) {
+      sync(true, level);
+      expect(gateBays(gate)).toHaveLength(level);
+      expect([gate.x, gate.y]).toEqual(center);
+    }
+    engine.destroy();
+  });
 
   it('opens a tapped facility only after the native canvas click', async () => {
     const engine = new GameEngine();
@@ -347,8 +414,8 @@ describe('GameEngine asynchronous lifecycle', () => {
     const camera = engine.getCameraState();
     // Grabbing the roof offsets the finger from the grid origin.
     pointer('pointerdown', 320, 110);
-    pointer('pointermove', 384, 142);
-    pointer('pointerup', 384, 142);
+    pointer('pointermove', 384, 78);
+    pointer('pointerup', 384, 78);
     expect(move).toHaveBeenCalledOnce();
     expect(move).toHaveBeenCalledWith({ gridX: 7, gridY: 16 });
     expect(engine.getCameraState()).toEqual(camera);
@@ -418,8 +485,8 @@ describe('GameEngine asynchronous lifecycle', () => {
     const hybrid = engine.addBuilding('habitat', 8, 8, 'habitat-hybrid-zone');
     expect(hybrid.children[0]).toMatchObject({
       texture: { path: '/assets/buildings/habitat-hybrid-zone.webp' },
-      width: 192,
     });
+    expect(hybrid.children[0].width).toBeCloseTo(171.52);
     const first = engine.addBuilding('first', 3, 3, typeId);
     engine.addBuilding('second', 5, 5, typeId);
     engine.setPlacementMode(true, 'first');
@@ -429,16 +496,71 @@ describe('GameEngine asynchronous lifecycle', () => {
     await vi.waitFor(() => {
       expect(first.children[0]).toMatchObject({
         texture: { path },
-        width: 128,
         anchor: { y: 0.625 },
       });
+      expect(first.children[0].width).toBeCloseTo(107.52);
       expect(preview.children[0]).toMatchObject({
         texture: { path },
-        width: 128,
         scale: { x: -1 },
       });
+      expect(preview.children[0].width).toEqual(first.children[0].width);
     });
     expect(assetCalls()).toHaveLength(1);
+    engine.destroy();
+  });
+
+  it('insets neighboring building art and keeps the full tile footprint for placement', async () => {
+    const engine = new GameEngine();
+    const initialization = engine.initialize(document.createElement('div'));
+    applicationClass.instances[0].finishInit();
+    await initialization;
+    const habitat = engine.addBuilding('habitat', 8, 8, 'habitat-hybrid-zone');
+    const steelworks = engine.addBuilding('steelworks', 11, 9, 'production-metal-workshop');
+    expect([habitat.x, habitat.y]).toEqual([576, 0]);
+    expect([steelworks.x, steelworks.y]).toEqual([672, -32]);
+    expect(habitat.children[0].width).toBeCloseTo(171.52);
+    expect(steelworks.children[0].width).toBeCloseTo(107.52);
+
+    const grid = engine.getGrid() as unknown as {
+      addEntity: Mock;
+      highlightArea: Mock;
+      setEntityDepthFloor: Mock;
+    };
+    engine.previewBuilding('production-metal-workshop', { x: 11, y: 9 }, true);
+    const preview = grid.addEntity.mock.lastCall?.[0] as PIXI.Container;
+    expect(grid.highlightArea).toHaveBeenCalledWith({ x: 11, y: 9 }, 2, 2, true);
+    expect(preview.children[0].width).toEqual(steelworks.children[0].width);
+    expect([preview.x, preview.y]).toEqual([steelworks.x, steelworks.y]);
+    engine.syncBuildings([
+      {
+        id: 'habitat',
+        typeId: 'habitat-hybrid-zone',
+        level: 1,
+        positionX: 8,
+        positionY: 8,
+        status: BuildingStatus.ACTIVE,
+        assignedGreatFigureId: null,
+      },
+    ]);
+    engine.syncDinosaurs([
+      {
+        id: 'animal',
+        speciesId: 'stegoceratops',
+        nickname: '스테고케라톱스',
+        level: 1,
+        exp: 0,
+        happiness: 75,
+        hunger: 45,
+        intimacy: 0,
+        positionX: 10,
+        positionY: 8,
+        isInPark: true,
+      },
+    ]);
+    expect(habitat.zIndex).toBe(steelworks.zIndex);
+    const animal = grid.addEntity.mock.lastCall?.[0] as PIXI.Container;
+    expect(animal.y).toBeLessThan(habitat.y);
+    expect(grid.setEntityDepthFloor).toHaveBeenCalledWith(animal, 0.01);
     engine.destroy();
   });
 
@@ -486,7 +608,8 @@ describe('GameEngine asynchronous lifecycle', () => {
     const name = facility.children[1] as PIXI.Text;
     const countdown = facility.children[2];
     const position = [facility.x, facility.y];
-    expect(art).toMatchObject({ texture: { path: basePath }, width: 192, scale: { x: -1 } });
+    expect(art).toMatchObject({ texture: { path: basePath }, scale: { x: -1 } });
+    expect(art.width).toBeCloseTo(171.52);
     expect(name.visible).toBe(false);
     expect(countdown.children[0]).toBeInstanceOf(PIXI.Graphics);
     expect(countdown.children[1]).toMatchObject({ text: expect.stringMatching(/^0:\d{2}$/) });
@@ -504,9 +627,9 @@ describe('GameEngine asynchronous lifecycle', () => {
     const preview = grid.addEntity.mock.lastCall?.[0] as PIXI.Container;
     expect(preview.children[0]).toMatchObject({
       texture: { path: reinforcedPath },
-      width: 192,
       scale: { x: -1 },
     });
+    expect(preview.children[0].width).toEqual(art.width);
     engine.destroy();
   });
 
@@ -584,24 +707,25 @@ describe('GameEngine asynchronous lifecycle', () => {
     const grid = engine.getGrid() as unknown as { addEntity: Mock };
     const entity = grid.addEntity.mock.calls[0][0];
     const sprite = entity.children[1];
+    const home = gridToScreen(para.positionX, para.positionY);
     expect(sprite.texture.path).toBe(parasaurolophusArtwork.idle);
     tick({ deltaMS: 1250 });
     const walkingX = entity.x;
-    expect(walkingX).toBeGreaterThan(0);
+    expect(walkingX).toBeGreaterThan(home.x);
     expect(sprite.texture.path).toBe(parasaurolophusArtwork.walk[1]);
     engine.syncDinosaurs([{ ...para, hunger: 46 }]);
     expect(entity.x).toBe(walkingX);
 
     engine.setPlacementMode(true);
-    expect(entity.x).toBe(0);
+    expect(entity.x).toBe(home.x);
     expect(sprite.texture.path).toBe(parasaurolophusArtwork.idle);
     tick({ deltaMS: 1250 });
-    expect(entity.x).toBe(0);
+    expect(entity.x).toBe(home.x);
     engine.setPlacementMode(false);
     tick({ deltaMS: 1250 });
-    expect(entity.x).toBeGreaterThan(0);
+    expect(entity.x).toBeGreaterThan(home.x);
     engine.syncBuildings([]);
-    expect(entity.x).toBe(0);
+    expect(entity.x).toBe(home.x);
     expect(sprite.texture.path).toBe(parasaurolophusArtwork.idle);
 
     engine.destroy();
@@ -709,7 +833,105 @@ describe('GameEngine asynchronous lifecycle', () => {
     engine.destroy();
   });
 
-  it('refits the overview after layout settles and preserves a deliberate camera across resize', async () => {
+  it.each([
+    [844, 390, 0.19],
+    [640, 296, 0.14],
+  ])(
+    'shows the gate and crescent bay at the default %s×%s landscape size',
+    async (width, height, minZoom) => {
+      const engine = new GameEngine();
+      const container = document.createElement('div');
+      Object.defineProperties(container, {
+        clientWidth: { value: width },
+        clientHeight: { value: height },
+      });
+      const initialization = engine.initialize(container);
+      applicationClass.instances[0].finishInit();
+      await initialization;
+      engine.syncPark(20, 20, { isOpen: true, islandLayout: 'legacy' } as ParkOperationsResponse);
+
+      const home = engine.getCameraState();
+      expect(home.zoom).toBeGreaterThan(minZoom);
+      const gate = gridToScreen(12.5, 19.5);
+      const gateScreenX = width / 2 + (gate.x - home.x) * home.zoom;
+      expect(gateScreenX).toBeGreaterThan(width * 0.4);
+      expect(gateScreenX).toBeLessThan(width * 0.6);
+      for (const feature of [
+        gridToScreen(-0.5, -0.5),
+        gridToScreen(-0.5, 19.5),
+        gridToScreen(19.5, -0.5),
+        gridToScreen(19.5, 19.5),
+        gate,
+        HARBOR_PIER_LANDFALL,
+        projectIslandArt({ x: 410, y: 588 }),
+      ]) {
+        const x = width / 2 + (feature.x - home.x) * home.zoom;
+        const y = height / 2 + (feature.y - home.y) * home.zoom;
+        expect(x).toBeGreaterThan(16);
+        expect(x).toBeLessThan(width - 16);
+        expect(y).toBeGreaterThan(8);
+        expect(y).toBeLessThan(height - 14);
+      }
+
+      engine.fitParkForEditing();
+      expect(engine.getCameraState().zoom).toBeGreaterThan(home.zoom);
+      expect(engine.getCameraState()).toMatchObject(gridToScreen(10, 10));
+      engine.fitParkHome();
+      expect(engine.getCameraState()).toEqual(home);
+      engine.destroy();
+    },
+  );
+
+  it.each([
+    [844, 390, 0.34],
+    [640, 296, 0.25],
+  ])(
+    'shows the playable crescent starter and registered pier at %s×%s',
+    async (width, height, minZoom) => {
+      const engine = new GameEngine();
+      const container = document.createElement('div');
+      Object.defineProperties(container, {
+        clientWidth: { value: width },
+        clientHeight: { value: height },
+      });
+      const initialization = engine.initialize(container);
+      applicationClass.instances[0].finishInit();
+      await initialization;
+      const layout = 'crescent-v2';
+      engine.syncPark(20, 20, { isOpen: true, islandLayout: layout } as ParkOperationsResponse);
+
+      const home = engine.getCameraState();
+      expect(home.zoom).toBeGreaterThan(minZoom);
+      const { head, landfall } = getIslandHarborPoints(layout);
+      for (const feature of [
+        gridToScreen(-0.5, -0.5),
+        gridToScreen(-0.5, 19.5),
+        gridToScreen(19.5, -0.5),
+        gridToScreen(19.5, 19.5),
+        gridToScreen(2.5, 19.5),
+        landfall,
+        head,
+      ]) {
+        const x = width / 2 + (feature.x - home.x) * home.zoom;
+        const y = height / 2 + (feature.y - home.y) * home.zoom;
+        expect(x).toBeGreaterThan(16);
+        expect(x).toBeLessThan(width - 16);
+        expect(y).toBeGreaterThan(8);
+        expect(y).toBeLessThan(height - 14);
+      }
+
+      engine.fitIsland();
+      const island = engine.getCameraState();
+      const { left, top, right, bottom } = getIslandScreenBounds(layout);
+      expect(island).toMatchObject({ x: (left + right) / 2, y: (top + bottom) / 2 });
+      expect(island.zoom).toBeLessThan(home.zoom);
+      engine.fitParkHome();
+      expect(engine.getCameraState()).toEqual(home);
+      engine.destroy();
+    },
+  );
+
+  it('refits the default view after layout settles and preserves a deliberate camera across resize', async () => {
     let height = 120;
     const container = document.createElement('div');
     Object.defineProperties(container, {
@@ -721,11 +943,16 @@ describe('GameEngine asynchronous lifecycle', () => {
     applicationClass.instances[0].finishInit();
     await initialization;
 
-    engine.syncPark(20, 20, { isOpen: true } as ParkOperationsResponse);
-    expect(engine.getCameraState().zoom).toBe(0.2);
+    engine.syncPark(20, 20, { isOpen: true, islandLayout: 'legacy' } as ParkOperationsResponse);
+    const firstView = engine.getCameraState();
     height = 342;
     window.dispatchEvent(new Event('resize'));
-    expect(engine.getCameraState().zoom).toBeCloseTo((342 - 56) / 640);
+    const tallerView = engine.getCameraState();
+    expect(tallerView.zoom).toBeGreaterThan(firstView.zoom);
+    expect(tallerView.zoom).toBeCloseTo(
+      (342 - 28) / (starterParkSceneBounds.bottom - starterParkSceneBounds.top),
+    );
+    expect(tallerView).toMatchObject({ x: firstView.x, y: firstView.y });
 
     engine.setZoom(1.25);
     engine.moveCamera(40, 80);
@@ -736,7 +963,7 @@ describe('GameEngine asynchronous lifecycle', () => {
     engine.fitPark();
     height = 366;
     window.dispatchEvent(new Event('resize'));
-    expect(engine.getCameraState()).toEqual({ x: 0, y: 320, zoom: (366 - 56) / 640 });
+    expect(engine.getCameraState()).toEqual({ x: 640, y: 0, zoom: (366 - 56) / 640 });
 
     engine.setPlacementMode(true);
     height = 400;
@@ -757,7 +984,7 @@ describe('GameEngine asynchronous lifecycle', () => {
     const initialization = engine.initialize(container);
     applicationClass.instances[0].finishInit();
     await initialization;
-    engine.syncPark(20, 20, { isOpen: true } as ParkOperationsResponse);
+    engine.syncPark(20, 20, { isOpen: true, islandLayout: 'legacy' } as ParkOperationsResponse);
 
     const { left, top, right, bottom } = getIslandScreenBounds();
     engine.fitIsland();
@@ -780,7 +1007,7 @@ describe('GameEngine asynchronous lifecycle', () => {
     expect(engine.getCameraState()).toEqual({ x: right, y: top, zoom: smaller.zoom });
 
     engine.setPlacementMode(true);
-    const park = { x: 0, y: 320, zoom: (height - 56) / 640 };
+    const park = { x: 640, y: 0, zoom: (height - 56) / 640 };
     expect(engine.getCameraState()).toEqual(park);
     engine.fitIsland();
     expect(engine.getCameraState()).toEqual(park);

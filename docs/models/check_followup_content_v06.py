@@ -62,8 +62,40 @@ def optional_json(path):
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def reference_research_costs(cost_model):
+    approved_gold = {
+        ('exp-field-mapping', 1): 2000, ('ops-land', 1): 8000, ('ops-engineering', 1): 14000,
+        ('gene-analysis', 1): 10000,
+    }
+    marine = ('care-marine', 1)
+    mutation = ('gene-analysis', 2)
+    costs = cost_model.all_costs()
+    assert cost_model.GOLD_OVERRIDES == approved_gold
+    assert cost_model.BASE_OVERRIDES == {
+        marine: {'gold': 12000, 'wood': 40, 'stone': 30, 'metal': 5, 'seconds': 21600},
+        mutation: {'gold': 12000, 'wood': 40, 'stone': 30, 'metal': 5, 'seconds': 28800},
+    }
+    reference = []
+    for row in costs:
+        key = (row['id'], row['level'])
+        if key == marine:
+            assert row['declared_lab'] == row['required_lab'] == 3
+            assert row['after_hero'] and row['min_seconds'] == 0
+            reference.append({**row, 'declared_lab': 20, 'required_lab': 20, 'gold': 1625000,
+                              'wood': 1575, 'stone': 1090, 'metal': 350,
+                              'min_seconds': 1209600, 'seconds': 1512000})
+        elif key == mutation:
+            reference.append(cost_model.base_cost(*key, include_overrides=False))
+        elif key in approved_gold:
+            assert row['gold'] == approved_gold[key]
+            reference.append({**row, 'gold': cost_model.base_cost(*key, include_overrides=False)['gold']})
+        else:
+            reference.append(row)
+    return reference
+
+
 def preserved_inputs():
-    costs = model.effect.cost.all_costs()
+    costs = reference_research_costs(model.effect.cost)
     assert len(costs) == 239 and digest(costs) == COST_239_SHA256
     snapshot_path = ROOT / 'tmp/preview/plan09c-before.json'
     before = optional_json(snapshot_path)
@@ -73,14 +105,37 @@ def preserved_inputs():
     exhibit_parameters = {'base_capacity', 'additional_exhibit_capacity', 'visit_seconds'}
     old_params = table(archive, 'plan', 'params')
     current_params = table(model.BALANCE, 'plan', 'params')
+    updated_rates = {'ticket': '3', 'offline_ticket': '1', 'offline_rate': '0.5',
+                     'offline_midgame_factor': '16/23', 'max_lots': '3'}
+    adjusted_parameters = exhibit_parameters | set(updated_rates) | {'offline_cap_seconds'}
     assert [row for row in old_params
-            if row['id'] not in exhibit_parameters and not row['id'].startswith('fuel_')] == [
-        row for row in current_params if row['id'] not in exhibit_parameters
+            if row['id'] not in adjusted_parameters and not row['id'].startswith('fuel_')] == [
+        row for row in current_params if row['id'] not in adjusted_parameters
     ], 'Preserved economy parameters changed'
     assert {row['id'] for row in current_params} >= exhibit_parameters
+    params = {row['id']: row['value'] for row in current_params}
+    assert all(params[name] == value for name, value in updated_rates.items())
+    assert 'offline_cap_seconds' not in params
+    row_updates = {
+        'construction': {
+            'security': {'gold': '8000'},
+            'hybrid_herb': {'gold': '6000'},
+            'feedmill': {'gold': '4000', 'park': '5'},
+            'metalshop': {'건물': '제철소'},
+        },
+        'effects': {
+            'feedmill': {f'L{level}': '1' for level in (1, 5, 10, 15, 20, 25)},
+        },
+        'production': {
+            'feedmill': {'seconds': '3600', 'unit_gold': '0'},
+            'metalshop': {'unit_gold': '0'},
+        },
+    }
     old_tables = ['construction', 'profiles', 'effects', 'levels', 'exceptions', 'production', 'missions']
     for name in old_tables:
         archived = [row for row in table(archive, 'plan', name) if next(iter(row.values())) != 'fueldepot']
+        updates = row_updates.get(name, {})
+        archived = [{**row, **updates.get(row.get('id'), {})} for row in archived]
         assert archived == table(model.BALANCE, 'plan', name), (name, 'preserved building/first mission table changed')
     assert len(model.building.BUILD) == 20
     old_rows = [model.building.upgrade(bid, level) for bid in model.building.BUILD for level in range(1, 26)]
@@ -161,6 +216,13 @@ def check_construction(catalog):
         assert [int(definition[k]) for k in ['width', 'height']] == [cat['size']['width'], cat['size']['height']]
         assert int(definition['slots']) == 9 and int(definition['width']) * int(definition['height']) >= 9
         assert definition['research'] in {f'{n}:1' for n in ['care-desert', 'care-volcanic', 'care-glacier', 'care-aerial', 'care-marine']}
+        if identifier == 'marine':
+            unlock = cat['unlockCondition']
+            assert int(definition['park']) == unlock['parkLevel'] == 20
+            assert unlock['research'] == {'technologyId': 'care-marine', 'level': 1}
+            assert all(int(definition[key]) == unlock['cost'].get('materials', {}).get(key, 0)
+                       for key in MATERIALS)
+            assert int(definition['seconds']) == cat.get('constructionTime', 60)
         profile = model.building.PROFILE[definition['profile']]
         anchors = model.SPECIAL_CAPACITY[identifier]
         previous = None
@@ -319,7 +381,7 @@ def check_missions(planned):
     for row in model.PLAY.values():
         assert 0 < int(row['target_min_seconds']) <= int(row['arithmetic_seconds']) <= int(row['target_max_seconds'])
     basic_mutation = material['mission.mutation-crater.basic-mutation-cell.v1']
-    assert basic_mutation['research']=='analysis2_lab5_park15' and basic_mutation['reward']=={'material':'mutation_cell','quality':2,'quantity':1}
+    assert basic_mutation['research']=='analysis1_lab3_park15' and basic_mutation['reward']=={'material':'mutation_cell','quality':2,'quantity':1}
     assert all(m['research']=='first_hero' for m in material.values() if m['source_type']=='basic' and m is not basic_mutation)
     eggs = model.egg_targets()
     assert len(model.AREAS) == 42 and len(model.PARENT_TARGETS) == 4 and len(model.RETURN_TARGETS) == 5 and len(eggs) == 51
@@ -400,7 +462,15 @@ def check_genetics(planned, raw):
         assert model.required_lab(row['required_research'])<=25
         assert row['gold']<=model.building.primary('vault',25)
     public={r['id']:r for r in raw['recipes']}
-    assert set(public)=={'stegoceratops','spinoraptor','parasaurolophus-lux','indominus-rex'}
+    added_public = {'ankylodocus', 'carnoraptor'}
+    assert set(public) == {'stegoceratops', 'spinoraptor', 'parasaurolophus-lux', 'indominus-rex'} | added_public
+    for recipe_id in added_public:
+        actual, expected = public[recipe_id], recipes[recipe_id]
+        assert actual['parentSpeciesIds'] == expected['parents']
+        assert actual['goldCost'] == expected['gold'] and actual['durationMs'] == expected['seconds'] * 1000
+        assert {item['material']: (item['quality'], item['amount']) for item in actual['ingredients']} == {
+            material: (expected['quality'], expected[material]) for material in ('dna', 'catalyst', 'culture')
+        }
     first=public['stegoceratops']
     assert first['goldCost']==4000 and first['durationMs']==1800000 and first['firstSynthesisRule']=={'successRate':1,'guaranteedAttempt':1}
     assert {r['material']:(r['quality'],r['amount']) for r in first['ingredients']}=={'dna':(2,20),'catalyst':(2,1),'culture':(2,2)}

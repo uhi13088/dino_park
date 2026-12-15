@@ -5,6 +5,8 @@ import { SCOUT_MISSIONS, SCOUT_REGIONS } from '@dino-park/game-data';
 import type { ScoutExpeditionState } from '@dino-park/shared';
 import ScoutDispatchPanel from './ScoutDispatchPanel';
 
+vi.mock('@/api/queries/parkRecovery', () => ({ useParkRecovery: () => ({}) }));
+
 const mocks = vi.hoisted(() => ({ query: vi.fn(), mutate: vi.fn() }));
 vi.mock('@/api/queries/scoutExpedition', () => ({
   useScoutExpedition: mocks.query,
@@ -59,6 +61,80 @@ afterEach(() => {
 });
 
 describe('scout dispatch map', () => {
+  it('offers to pay once for the next trip while the scout is away', () => {
+    const missionId = 'natural-target-plesiosaurus';
+    const spotId = 'quiet-bay';
+    openMap(
+      {
+        missions: { [missionId]: {} },
+        scouts: [
+          {
+            ...initial.scouts[0],
+            assignment: {
+              id: 'active-report',
+              spotId: 'park-meadow',
+              missionId: 'first-iguanodon-v1',
+              readyAt: '2026-11-22T12:05:00Z',
+              reward: { type: 'report', title: '초원 보고서' },
+            },
+          },
+        ],
+      },
+      missionId,
+      undefined,
+      spotId,
+    );
+    expect(screen.getByText('준비비를 지금 내면 귀환 직후 출발해요.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '다음 파견 예약' }));
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      {
+        kind: 'reserve',
+        request: { scoutId: 'scout-a', spotId, missionId, afterAssignmentId: 'active-report' },
+      },
+      expect.anything(),
+    );
+  });
+
+  it('lets the player receive the earlier report during the reserved trip', () => {
+    const missionId = 'natural-target-plesiosaurus';
+    const spotId = 'quiet-bay';
+    const title = SCOUT_MISSIONS.find(({ id }) => id === 'first-iguanodon-v1')!.title;
+    openMap(
+      {
+        missions: { [missionId]: {} },
+        scouts: [
+          {
+            ...initial.scouts[0],
+            assignment: {
+              id: 'next-report',
+              spotId,
+              missionId,
+              readyAt: '2026-11-22T12:05:00Z',
+              reward: { type: 'report', title: '해양 보고서' },
+            },
+            readyReports: [
+              {
+                id: 'finished-report',
+                spotId: 'park-meadow',
+                missionId: 'first-iguanodon-v1',
+                readyAt: '2026-11-22T11:50:00Z',
+                reward: { type: 'report', title: '초원 보고서' },
+              },
+            ],
+          },
+        ],
+      },
+      missionId,
+      undefined,
+      spotId,
+    );
+    fireEvent.click(screen.getByRole('button', { name: `${title} 보고서 수령` }));
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      { kind: 'claim', id: 'finished-report' },
+      expect.anything(),
+    );
+  });
+
   it.each([
     ['first-iguanodon-v1', 'park-meadow'],
     ['repeat-rim-survey', 'foothill-fossil-bed'],

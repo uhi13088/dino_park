@@ -1,6 +1,11 @@
+import { habitatTypesForSpecies } from '@dino-park/game-data';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getBuildingById, resolveDinosaurSpecies } from '@dino-park/game-data';
+import {
+  dinosaurWelfareIssueMessage,
+  getBuildingById,
+  resolveDinosaurSpecies,
+} from '@dino-park/game-data';
 import {
   BuildingCategory,
   type DinosaurResponse,
@@ -10,11 +15,8 @@ import { api, queryKeys } from '@/api';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 interface Props {
-  placement: {
-    type: 'dinosaur' | 'building' | 'entrance';
-    id?: string;
-    typeId?: string;
-  } | null;
+  buildingTypeId?: string;
+  dinosaurEstimate?: ExhibitPlacementEstimate;
   tile: { x: number; y: number };
   dinosaurs: DinosaurResponse[];
   admissionPaused?: boolean;
@@ -23,41 +25,39 @@ interface Props {
 const rate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
 
 export default function ExhibitPlacementPreview({
-  placement,
+  buildingTypeId,
+  dinosaurEstimate,
   tile,
   dinosaurs,
   admissionPaused,
 }: Props) {
   const parkId = useAuthStore((state) => state.park?.id);
   const [selectedDinosaur, setSelectedDinosaur] = useState('');
-  const typeId = placement?.type === 'building' ? placement.typeId : undefined;
-  const dinosaurId = placement?.type === 'dinosaur' ? placement.id : undefined;
+  const typeId = buildingTypeId;
   const isHabitat = !!typeId && getBuildingById(typeId)?.category === BuildingCategory.DINOSAUR;
   const candidates = isHabitat
     ? dinosaurs.filter((dinosaur) =>
-        resolveDinosaurSpecies(dinosaur)?.habitat.some((tag) => typeId === `habitat-${tag}`),
+        habitatTypesForSpecies(resolveDinosaurSpecies(dinosaur)).includes(typeId),
       )
     : [];
   const candidateId = candidates.some(({ id }) => id === selectedDinosaur) ? selectedDinosaur : '';
   const params = new URLSearchParams({ positionX: String(tile.x), positionY: String(tile.y) });
   if (isHabitat) params.set('typeId', typeId);
   if (candidateId) params.set('dinosaurId', candidateId);
-  const endpoint = isHabitat
-    ? '/buildings/exhibit-placement-preview'
-    : `/dinosaurs/${dinosaurId}/placement-preview`;
-  const url = `${endpoint}?${params}`;
-  const estimate = useQuery({
+  const url = `/buildings/exhibit-placement-preview?${params}`;
+  const buildingEstimate = useQuery({
     queryKey: [...queryKeys.exhibitPlacementPreviews, parkId, url],
     queryFn: ({ signal }) => api.get<ExhibitPlacementEstimate>(url, { signal }),
-    enabled: !!parkId && (isHabitat || !!dinosaurId),
+    enabled: !!parkId && isHabitat,
     staleTime: 0,
     retry: false,
   });
-  if (!isHabitat && !dinosaurId) return null;
+  if (!isHabitat && !dinosaurEstimate) return null;
 
-  const current = estimate.data?.current;
-  const proposed = estimate.data?.proposed;
-  const exhibit = estimate.data?.exhibit;
+  const estimate = isHabitat ? buildingEstimate.data : dinosaurEstimate;
+  const current = estimate?.current;
+  const proposed = estimate?.proposed;
+  const exhibit = estimate?.exhibit;
   const transitions =
     current && proposed
       ? ([
@@ -91,8 +91,8 @@ export default function ExhibitPlacementPreview({
         </label>
       )}
       <div aria-live="polite">
-        {estimate.isPending && '관람길과 배치 효과를 확인 중이에요.'}
-        {estimate.isError && '지금은 배치 효과를 계산하지 못했어요.'}
+        {isHabitat && buildingEstimate.isPending && '관람길과 배치 효과를 확인 중이에요.'}
+        {isHabitat && buildingEstimate.isError && '지금은 배치 효과를 계산하지 못했어요.'}
         {transitions.length > 0 && (
           <dl className="flex flex-wrap gap-x-5 gap-y-1">
             {transitions.map(([label, before, after, unit]) => (
@@ -106,7 +106,16 @@ export default function ExhibitPlacementPreview({
             ))}
           </dl>
         )}
-        {estimate.data?.explanation && <p className="mt-1">{estimate.data.explanation}</p>}
+        {estimate?.explanation && <p className="mt-1">{estimate.explanation}</p>}
+        {isHabitat && estimate?.welfare?.status === 'warning' && (
+          <ul className="park-placement__welfare">
+            {estimate.welfare.issues.map((issue) => (
+              <li key={`${issue.code}:${issue.speciesId ?? ''}`}>
+                {dinosaurWelfareIssueMessage(issue)}
+              </li>
+            ))}
+          </ul>
+        )}
         {admissionPaused && proposed && (
           <p className="mt-1">예상 입장은 금고에 여유가 생겨 입장을 재개했을 때의 수치예요.</p>
         )}

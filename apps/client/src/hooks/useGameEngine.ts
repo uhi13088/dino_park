@@ -1,19 +1,30 @@
 import { useEffect, useMemo, useRef, useState, useCallback, type KeyboardEvent } from 'react';
 import { gameEngine, gridToScreen, ISO_CONFIG, type GameEngineEvents } from '@/game';
 import { useGameStore, useUIStore } from '@/stores';
-import { getBuildingById } from '@dino-park/game-data';
-import { suggestDinosaurPlacement } from '@/game/logic/placement';
+import { dinosaurWelfareIssueMessage, getBuildingById } from '@dino-park/game-data';
+import { buildingFootprint, suggestDinosaurPlacement } from '@/game/logic/placement';
 import {
-  FIRST_HYBRID_HABITAT_ID,
   FIRST_HYBRID_SPECIES_ID,
   PARK_ADMISSION,
+  PARK_DINOSAUR_RIDES,
+  getPathDiagonalShoulders,
+  getParkLandBounds,
+  getParkLandEntranceSides,
+  getOwnedParkTiles,
+  getParkOwnedPlots,
+  getSafariBarrierTiles,
   getSafariOccupiedTiles,
-  resolveParkEntranceSide,
+  habitatFootprintOffsets,
+  ownsParkTile,
+  type CreateParkRideRequest,
   type ParkEntranceSide,
+  type ParkParcelBounds,
+  type ParkRidesResponse,
   type ParkSafariResponse,
 } from '@dino-park/shared';
 import {
   useDinosaurs,
+  useDinosaurPlacementPreview,
   useBuildings,
   usePlaceDinosaur,
   useParkMe,
@@ -27,22 +38,35 @@ type Tile = { x: number; y: number };
 type PlacementTile = Tile & { side?: ParkEntranceSide };
 type Footprint = { width: number; height: number };
 const ONE_TILE: Footprint = { width: 1, height: 1 };
+const tileKey = ({ x, y }: Tile) => `${x},${y}`;
+
+interface RideActions {
+  create: (request: CreateParkRideRequest) => Promise<ParkRidesResponse>;
+  creating: boolean;
+  open: (buildingId: string) => void;
+}
 
 function nearestEntranceTile(
-  side: 'bottom' | 'right',
+  side: 'bottom' | 'left',
   from: Tile,
-  maxX: number,
-  maxY: number,
+  plots: readonly ParkParcelBounds[],
+  footprint: Footprint,
   placementProblem: (tile: Tile) => string | null,
 ): Tile | null {
   let nearest: Tile | null = null;
   let bestDistance = Infinity;
-  for (let index = 0; index <= (side === 'bottom' ? maxX : maxY); index++) {
-    const tile = side === 'bottom' ? { x: index, y: maxY } : { x: maxX, y: index };
-    const distance = Math.abs(tile.x - from.x) + Math.abs(tile.y - from.y);
-    if (distance >= bestDistance || placementProblem(tile)) continue;
-    nearest = tile;
-    bestDistance = distance;
+  for (const plot of plots) {
+    const horizontal = side === 'bottom';
+    const edge = horizontal ? plot.y + plot.height - footprint.height : plot.x;
+    const start = horizontal ? plot.x : plot.y;
+    const length = horizontal ? plot.width : plot.height;
+    for (let index = start; index < start + length; index++) {
+      const tile = side === 'bottom' ? { x: index, y: edge } : { x: edge, y: index };
+      const distance = Math.abs(tile.x - from.x) + Math.abs(tile.y - from.y);
+      if (distance >= bestDistance || placementProblem(tile)) continue;
+      nearest = tile;
+      bestDistance = distance;
+    }
   }
   return nearest;
 }
@@ -89,7 +113,7 @@ function keepPlacementInView(
 }
 
 /** The API owns park state; the renderer only mirrors successful server responses. */
-export function useGameEngine(safari?: ParkSafariResponse) {
+export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideActions) {
   const containerRef = useRef<HTMLDivElement>(null);
   const placementPanelRef = useRef<HTMLElement>(null);
   const [isReady, setIsReady] = useState(false);
@@ -111,36 +135,75 @@ export function useGameEngine(safari?: ParkSafariResponse) {
   const { mutateAsync: moveBuilding, isPending: movingBuilding } = useMoveBuilding();
   const { mutateAsync: moveEntrance, isPending: movingEntrance } = useMoveParkEntrance();
   const isPlacing = ['place_dinosaur', 'place_building', 'place_entrance'].includes(mode);
-  const isSavingPlacement = placingDinosaur || creatingBuilding || movingBuilding || movingEntrance;
-  const gridWidth = park?.gridSizeX ?? 20,
-    gridHeight = park?.gridSizeY ?? 20;
+  const isSavingPlacement =
+    placingDinosaur ||
+    creatingBuilding ||
+    movingBuilding ||
+    movingEntrance ||
+    !!rideActions?.creating;
+  const createRide = rideActions?.create;
+  const openRide = rideActions?.open;
+  const baseWidth = park?.gridSizeX ?? 20;
+  const baseHeight = park?.gridSizeY ?? 20;
+  const earlyParcel = operations?.earlyParcel ?? null;
+  const islandParcelIds = operations?.islandParcelIds ?? park?.islandParcelIds;
   const movingParkEntrance = placementData?.type === 'entrance';
+  const {
+    width: gridWidth,
+    height: gridHeight,
+    minX = 0,
+    minY = 0,
+  } = getParkLandBounds(baseWidth, baseHeight, earlyParcel, islandParcelIds);
   const typeId = movingParkEntrance ? PARK_ADMISSION.entranceTypeId : placementData?.typeId;
+  const placingRide =
+    typeId === PARK_DINOSAUR_RIDES.buildingTypeId && !!placementData?.rideDinosaurId;
+  const placingPlatform = typeId === PARK_ADMISSION.platformTypeId;
   const regularBuildingPlacement =
-    placementData?.type === 'building' && typeId !== PARK_ADMISSION.entranceTypeId;
+    placementData?.type === 'building' && !movingParkEntrance && !placingRide;
   const relocatingFacility =
     movingParkEntrance || (placementData?.type === 'building' && !!placementData.id);
   const footprint = getBuildingById(typeId ?? '')?.size ?? ONE_TILE;
   const movedBuilding = relocatingFacility
     ? buildingsQuery.data?.buildings.find(({ id }) => id === placementData.id)
     : undefined;
+  const otherBuildingTiles = useMemo(
+    () =>
+      new Set(
+        (buildingsQuery.data?.buildings ?? [])
+          .filter(({ id }) => id !== placementData?.id)
+          .flatMap(buildingFootprint)
+          .map(tileKey),
+      ),
+    [buildingsQuery.data?.buildings, placementData?.id],
+  );
   const savedBuildingMirrored = regularBuildingPlacement && !!movedBuilding?.isMirrored;
   const entrance = operations?.entrance;
   const safariTiles = useMemo(
     () => (safari ? getSafariOccupiedTiles(safari.layout, safari.tour?.path) : []),
     [safari],
   );
+  const safariBarrierTiles = useMemo(
+    () => (safari ? getSafariBarrierTiles(safari.layout) : []),
+    [safari],
+  );
   const moveFromX = movingParkEntrance ? entrance?.x : movedBuilding?.positionX;
   const moveFromY = movingParkEntrance ? entrance?.y : movedBuilding?.positionY;
   const entranceSideAt = useCallback(
-    (position: Tile, preferredSide?: ParkEntranceSide | null) =>
-      resolveParkEntranceSide(
-        gridWidth,
-        gridHeight,
-        { x: position.x, y: position.y, ...footprint },
-        preferredSide,
-      ),
-    [gridWidth, gridHeight, footprint],
+    (position: Tile, preferredSide?: ParkEntranceSide | null) => {
+      const sides = getParkLandEntranceSides(
+        baseWidth,
+        baseHeight,
+        earlyParcel,
+        {
+          x: position.x,
+          y: position.y,
+          ...footprint,
+        },
+        islandParcelIds,
+      );
+      return sides.find((side) => side === preferredSide) ?? sides[0] ?? null;
+    },
+    [baseWidth, baseHeight, earlyParcel, footprint, islandParcelIds],
   );
   const moveFromSide =
     movingParkEntrance && entrance
@@ -154,62 +217,94 @@ export function useGameEngine(safari?: ParkSafariResponse) {
     [movingParkEntrance, entranceSideAt],
   );
 
+  const authoredRoads = operationsQuery.data?.roadsAuthored;
+  const roadTiles = operationsQuery.data?.pathTiles;
+  const roadEdges = operationsQuery.data?.pathEdges;
+  const reservedRoadTiles = useMemo(
+    () =>
+      authoredRoads
+        ? [
+            ...(roadTiles ?? []),
+            ...(roadEdges ?? []).flatMap(({ from, to }) => getPathDiagonalShoulders(from, to)),
+          ]
+        : [],
+    [authoredRoads, roadTiles, roadEdges],
+  );
+
   const placementProblem = useCallback(
-    (position: Tile): string | null => {
+    (position: PlacementTile): string | null => {
       const width = placementData?.type === 'dinosaur' ? 1 : footprint.width;
       const height = placementData?.type === 'dinosaur' ? 1 : footprint.height;
+      const tiles = habitatFootprintOffsets(width, height, movedBuilding?.habitatTiles ?? []).map(
+        ({ x, y }) => ({ x: x + position.x, y: y + position.y }),
+      );
+      const keys = new Set(tiles.map(tileKey));
       if (
         !Number.isInteger(position.x) ||
         !Number.isInteger(position.y) ||
-        position.x < 0 ||
-        position.y < 0 ||
-        position.x + width > gridWidth ||
-        position.y + height > gridHeight
+        tiles.some(({ x, y }) => x < minX || y < minY || x >= gridWidth || y >= gridHeight)
       ) {
         return '파크 테두리 안의 칸을 선택해주세요.';
       }
       if (
-        safariTiles.some(
-          ({ x, y }) =>
-            x >= position.x && x < position.x + width && y >= position.y && y < position.y + height,
+        tiles.some(
+          ({ x, y }) => !ownsParkTile(baseWidth, baseHeight, earlyParcel, x, y, islandParcelIds),
         )
-      ) {
+      )
+        return '구매한 파크 부지 안에 놓아주세요.';
+      const overlaps = (tile: Tile) => keys.has(tileKey(tile));
+      if (safariTiles.some(overlaps)) {
         return '사파리 우리나 지프길 밖의 빈칸을 선택해주세요.';
       }
+      if (placementData?.type !== 'dinosaur' && safariBarrierTiles.some(overlaps)) {
+        return '2차 차단선과 겹치지 않는 위치를 선택해주세요.';
+      }
+      if (reservedRoadTiles.some(overlaps)) return '관람길과 겹치지 않는 칸을 선택해주세요.';
+      const fences = operationsQuery.data?.fenceLayout;
+      if (fences?.perimeter?.some(({ tile }) => overlaps(tile)))
+        return '파크 울타리 안쪽의 빈칸을 골라주세요.';
       if (placementData?.type === 'dinosaur') {
-        if (placementData.speciesId !== FIRST_HYBRID_SPECIES_ID) return null;
-        const habitat = buildingsQuery.data?.buildings.find((building) => {
-          const size = getBuildingById(building.typeId)?.size ?? { width: 1, height: 1 };
-          return (
-            building.typeId === FIRST_HYBRID_HABITAT_ID &&
-            building.status.toUpperCase() === 'ACTIVE' &&
-            position.x >= building.positionX &&
-            position.x < building.positionX + size.width &&
-            position.y >= building.positionY &&
-            position.y < building.positionY + size.height
-          );
-        });
-        if (!habitat) return '완공된 초식 하이브리드 서식지 안의 빈칸을 선택해주세요.';
-        if (!operations?.isOpen) return '파크를 개장한 뒤 관람객에게 소개해주세요.';
+        for (const building of buildingsQuery.data?.buildings ?? []) {
+          if (
+            fences?.habitats?.[building.id]?.some(({ tile }) =>
+              overlaps({ x: tile.x + building.positionX, y: tile.y + building.positionY }),
+            )
+          )
+            return '울타리가 지나는 칸은 피해주세요.';
+        }
         return null;
       }
-      if (movingParkEntrance && !entranceSideAt(position)) {
+      if (movingParkEntrance && !entranceSideAt(position, position.side))
         return '입구의 한쪽 면을 파크 테두리에 붙여주세요.';
-      }
-      const overlaps = (x: number, y: number, w: number, h: number) =>
-        position.x < x + w &&
-        position.x + width > x &&
-        position.y < y + h &&
-        position.y + height > y;
-      for (const building of buildingsQuery.data?.buildings ?? []) {
-        if (placementData?.id === building.id) continue;
-        const size = getBuildingById(building.typeId)?.size ?? { width: 1, height: 1 };
-        if (overlaps(building.positionX, building.positionY, size.width, size.height))
-          return '다른 시설과 겹치지 않는 칸을 선택해주세요.';
-      }
+      if (tiles.some((tile) => otherBuildingTiles.has(tileKey(tile))))
+        return '다른 시설과 겹치지 않는 칸을 선택해주세요.';
+      const expandedHabitatTiles = movedBuilding?.habitatTiles?.length
+        ? new Set(buildingFootprint(movedBuilding).map(tileKey))
+        : null;
+      const sameAnchor =
+        position.x === movedBuilding?.positionX && position.y === movedBuilding.positionY;
       for (const dinosaur of dinosaursQuery.data?.dinosaurs ?? []) {
-        if (dinosaur.isInPark && overlaps(dinosaur.positionX, dinosaur.positionY, 1, 1))
-          return '공룡이 없는 칸을 선택해주세요.';
+        if (!dinosaur.isInPark) continue;
+        const tile = { x: dinosaur.positionX, y: dinosaur.positionY };
+        if (expandedHabitatTiles?.has(tileKey(tile))) {
+          if (!sameAnchor) return '서식지에 사는 공룡을 먼저 옮겨주세요.';
+          continue;
+        }
+        if (overlaps(tile)) return '공룡이 없는 칸을 선택해주세요.';
+      }
+      if (
+        (placingRide || placingPlatform) &&
+        !roadTiles?.some(
+          ({ x, y }) =>
+            ((x === position.x - 1 || x === position.x + width) &&
+              y >= position.y &&
+              y < position.y + height) ||
+            ((y === position.y - 1 || y === position.y + height) &&
+              x >= position.x &&
+              x < position.x + width),
+        )
+      ) {
+        return '정문에서 이어지는 관람길 옆에 놓아주세요.';
       }
       return null;
     },
@@ -219,26 +314,69 @@ export function useGameEngine(safari?: ParkSafariResponse) {
       footprint.height,
       gridWidth,
       gridHeight,
+      minX,
+      minY,
+      baseWidth,
+      baseHeight,
+      earlyParcel,
+      islandParcelIds,
       safariTiles,
+      safariBarrierTiles,
+      reservedRoadTiles,
+      operationsQuery.data?.fenceLayout,
       buildingsQuery.data,
       dinosaursQuery.data,
-      operations?.isOpen,
+      movedBuilding,
+      otherBuildingTiles,
       movingParkEntrance,
       entranceSideAt,
+      placingRide,
+      placingPlatform,
+      roadTiles,
     ],
   );
-  const placementIssue = placementProblem(targetTile);
+  const localPlacementIssue = placementProblem(targetTile);
   const isPlacementReady = isReady && isPlacing && preparedPlacement === placementData;
+  const dinosaurId = placementData?.type === 'dinosaur' ? placementData.id : undefined;
+  const shouldPreviewDinosaur = !!dinosaurId && isPlacementReady && !localPlacementIssue;
+  const {
+    data: dinosaurPlacementEstimate,
+    isPending: dinosaurPreviewPending,
+    isFetching: dinosaurPreviewFetching,
+    isError: dinosaurPreviewError,
+    refetch: refreshDinosaurPreview,
+  } = useDinosaurPlacementPreview(dinosaurId, targetTile, shouldPreviewDinosaur);
+  const checkingDinosaurPlacement =
+    shouldPreviewDinosaur && (dinosaurPreviewPending || dinosaurPreviewFetching);
+  const dinosaurPlacementUnavailable =
+    shouldPreviewDinosaur && !checkingDinosaurPlacement && dinosaurPreviewError;
+  const welfare =
+    shouldPreviewDinosaur && !checkingDinosaurPlacement && !dinosaurPreviewError
+      ? dinosaurPlacementEstimate?.welfare
+      : undefined;
+  const welfareBlock = welfare?.status === 'blocked' ? welfare.issues[0] : undefined;
+  const placementIssue =
+    localPlacementIssue ??
+    (welfare?.status === 'blocked'
+      ? ((welfareBlock && dinosaurWelfareIssueMessage(welfareBlock)) ??
+        '이 위치에 배치할 수 없어요.')
+      : dinosaurPlacementUnavailable
+        ? '배치 조건을 확인하지 못했어요.'
+        : null);
   const samePosition = targetTile.x === moveFromX && targetTile.y === moveFromY;
   const alreadyThere =
     samePosition &&
     (!movingParkEntrance || targetTile.side === moveFromSide) &&
     (!regularBuildingPlacement || isBuildingMirrored === savedBuildingMirrored);
   const canConfirmPlacement =
-    isPlacementReady && !placementIssue && !isSavingPlacement && !alreadyThere;
+    isPlacementReady &&
+    !checkingDinosaurPlacement &&
+    !placementIssue &&
+    !isSavingPlacement &&
+    !alreadyThere;
 
   const savePlacement = useCallback(
-    async (position: PlacementTile) => {
+    async (position: PlacementTile, reserve = false) => {
       if (!placementData || placementInFlight.current || alreadyThere) return;
       if (!isPlacementReady) {
         showToast({
@@ -247,9 +385,9 @@ export function useGameEngine(safari?: ParkSafariResponse) {
         });
         return;
       }
-      const issue = placementProblem(position);
-      if (issue) {
-        showToast({ type: 'error', message: issue });
+      if (checkingDinosaurPlacement) return;
+      if (placementIssue) {
+        showToast({ type: 'error', message: placementIssue });
         return;
       }
       placementInFlight.current = true;
@@ -274,13 +412,33 @@ export function useGameEngine(safari?: ParkSafariResponse) {
           selectEntity({ type: 'dinosaur', id: dinosaur.id });
           openModal('dinosaur_detail', { dinosaurId: dinosaur.id });
         } else if (placementData.type === 'building' && placementData.typeId) {
+          if (placingRide && placementData.rideDinosaurId && createRide) {
+            const result = await createRide({
+              dinosaurId: placementData.rideDinosaurId,
+              positionX: position.x,
+              positionY: position.y,
+            });
+            if (!mounted.current) return;
+            cancelPlacement();
+            const venue = result.venues.find(
+              ({ positionX, positionY }) => positionX === position.x && positionY === position.y,
+            );
+            if (venue) openRide?.(venue.buildingId);
+            showToast({ type: 'success', message: '체험관 공사를 시작했어요.' });
+            return;
+          }
           const coordinates = {
             positionX: position.x,
             positionY: position.y,
             ...(isBuildingMirrored !== savedBuildingMirrored && { isMirrored: isBuildingMirrored }),
           };
           if (placementData.id) await moveBuilding({ id: placementData.id, ...coordinates });
-          else await createBuilding({ typeId: placementData.typeId, ...coordinates });
+          else
+            await createBuilding({
+              typeId: placementData.typeId,
+              ...coordinates,
+              ...(reserve && { reserve }),
+            });
           if (!mounted.current) return;
           cancelPlacement();
           const name = getBuildingById(placementData.typeId)?.nameKo ?? '시설';
@@ -290,7 +448,9 @@ export function useGameEngine(safari?: ParkSafariResponse) {
               ? samePosition
                 ? `${name} 방향을 바꿨어요.`
                 : `${name} 위치를 옮겼어요.`
-              : `${name} 공사를 시작했어요.`,
+              : reserve
+                ? `${name} 공사를 예약했어요.`
+                : `${name} 공사를 시작했어요.`,
           });
         } else if (placementData.type === 'entrance') {
           await moveEntrance({
@@ -306,12 +466,14 @@ export function useGameEngine(safari?: ParkSafariResponse) {
           });
         }
       } catch (cause) {
-        if (mounted.current)
+        if (mounted.current) {
+          if (dinosaurId) void refreshDinosaurPreview();
           showToast({
             type: 'error',
             message:
               cause instanceof Error ? cause.message : '배치하지 못했어요. 다시 시도해주세요.',
           });
+        }
       } finally {
         placementInFlight.current = false;
       }
@@ -319,13 +481,19 @@ export function useGameEngine(safari?: ParkSafariResponse) {
     [
       placementData,
       isPlacementReady,
-      placementProblem,
+      checkingDinosaurPlacement,
+      placementIssue,
+      dinosaurId,
+      refreshDinosaurPreview,
       alreadyThere,
       samePosition,
       isBuildingMirrored,
       savedBuildingMirrored,
       placeDinosaur,
       createBuilding,
+      placingRide,
+      createRide,
+      openRide,
       moveBuilding,
       moveEntrance,
       cancelPlacement,
@@ -336,21 +504,24 @@ export function useGameEngine(safari?: ParkSafariResponse) {
   );
 
   const confirmPlacement = useCallback(
-    () => savePlacement(targetTile),
+    (reserve = false) => savePlacement(targetTile, reserve),
     [savePlacement, targetTile],
   );
   const rotateEntrance = () => {
     if (!movingParkEntrance || !isPlacementReady || placementInFlight.current) return;
-    const nextSide = targetTile.side === 'right' || targetTile.side === 'left' ? 'bottom' : 'right';
+    const nextSide = targetTile.side === 'right' || targetTile.side === 'left' ? 'bottom' : 'left';
     const tile = nearestEntranceTile(
       nextSide,
       targetTile,
-      gridWidth - footprint.width,
-      gridHeight - footprint.height,
-      placementProblem,
+      getParkOwnedPlots(baseWidth, baseHeight, earlyParcel, islandParcelIds),
+      footprint,
+      (position) =>
+        entranceSideAt(position, nextSide) === nextSide
+          ? placementProblem({ ...position, side: nextSide })
+          : '입구가 파크 테두리에 닿지 않아요.',
     );
     if (!tile) {
-      const edge = nextSide === 'bottom' ? '아래쪽' : '오른쪽';
+      const edge = nextSide === 'bottom' ? '오른쪽 아래' : '왼쪽 아래';
       showToast({ type: 'info', message: `${edge} 테두리에 입구를 놓을 빈자리가 없어요.` });
       return;
     }
@@ -380,12 +551,22 @@ export function useGameEngine(safari?: ParkSafariResponse) {
   const handleEntityClick = useCallback(
     ({ type, id }: GameEngineEvents['entity:click']) => {
       selectEntity({ type, id });
+      if (
+        type === 'building' &&
+        openRide &&
+        buildingsQuery.data?.buildings.some(
+          (item) => item.id === id && item.typeId === PARK_DINOSAUR_RIDES.buildingTypeId,
+        )
+      ) {
+        openRide(id);
+        return;
+      }
       openModal(
         type === 'dinosaur' ? 'dinosaur_detail' : 'building_detail',
         type === 'dinosaur' ? { dinosaurId: id } : { buildingId: id },
       );
     },
-    [selectEntity, openModal],
+    [selectEntity, openModal, openRide, buildingsQuery.data],
   );
 
   useEffect(() => {
@@ -429,8 +610,8 @@ export function useGameEngine(safari?: ParkSafariResponse) {
     if (isReady && buildingsQuery.data) gameEngine.syncBuildings(buildingsQuery.data.buildings);
   }, [isReady, buildingsQuery.data]);
   useEffect(() => {
-    if (isReady && operations) gameEngine.syncPark(gridWidth, gridHeight, operations);
-  }, [isReady, operations, gridWidth, gridHeight]);
+    if (isReady && operations) gameEngine.syncPark(baseWidth, baseHeight, operations);
+  }, [isReady, operations, baseWidth, baseHeight]);
   useEffect(() => {
     if (isReady && safari) gameEngine.syncSafari(safari);
   }, [isReady, safari]);
@@ -468,18 +649,22 @@ export function useGameEngine(safari?: ParkSafariResponse) {
         dinosaursQuery.data?.dinosaurs ?? [],
         gridWidth,
         gridHeight,
+        minX,
+        minY,
       );
     } else if (placementData.type === 'building' && placementData.id) {
       initialTarget = { x: 12, y: 10 };
     } else {
-      const candidates = Array.from({ length: gridWidth * gridHeight }, (_, i) => ({
-        x: i % gridWidth,
-        y: Math.floor(i / gridWidth),
-      }));
+      const suggestion = placementData.preferredTile ?? { x: 12, y: 10 };
+      const candidates = getOwnedParkTiles(baseWidth, baseHeight, earlyParcel, islandParcelIds);
       candidates.sort(
-        (a, b) => Math.abs(a.x - 12) + Math.abs(a.y - 10) - Math.abs(b.x - 12) - Math.abs(b.y - 10),
+        (a, b) =>
+          Math.abs(a.x - suggestion.x) +
+          Math.abs(a.y - suggestion.y) -
+          Math.abs(b.x - suggestion.x) -
+          Math.abs(b.y - suggestion.y),
       );
-      initialTarget = candidates.find((tile) => !placementProblem(tile)) ?? { x: 12, y: 10 };
+      initialTarget = candidates.find((tile) => !placementProblem(tile)) ?? suggestion;
     }
     setTargetTile(placementAt(initialTarget, moveFromSide));
     setIsBuildingMirrored(savedBuildingMirrored);
@@ -509,6 +694,12 @@ export function useGameEngine(safari?: ParkSafariResponse) {
     buildingsQuery.data,
     gridWidth,
     gridHeight,
+    minX,
+    minY,
+    baseWidth,
+    baseHeight,
+    earlyParcel,
+    islandParcelIds,
     footprint.width,
     footprint.height,
     placementProblem,
@@ -545,6 +736,14 @@ export function useGameEngine(safari?: ParkSafariResponse) {
         }
       } else {
         gameEngine.highlightTile(targetTile.x, targetTile.y);
+        if (isPlacementReady) {
+          keepPlacementInView(
+            containerRef.current,
+            placementPanelRef.current,
+            targetTile,
+            ONE_TILE,
+          );
+        }
       }
     }
   }, [
@@ -566,7 +765,7 @@ export function useGameEngine(safari?: ParkSafariResponse) {
     if (isPlacing) containerRef.current?.focus({ preventScroll: true });
   }, [isPlacing]);
 
-  const handleMapKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleMapKeyDown = (event: KeyboardEvent<HTMLDivElement>, reserve = false) => {
     if (!isPlacing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -575,7 +774,7 @@ export function useGameEngine(safari?: ParkSafariResponse) {
     }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      void confirmPlacement();
+      void confirmPlacement(reserve);
       return;
     }
     const offsets: Record<string, [number, number]> = {
@@ -591,8 +790,8 @@ export function useGameEngine(safari?: ParkSafariResponse) {
       setTargetTile(({ x, y, side }) =>
         placementAt(
           {
-            x: Math.max(0, Math.min(gridWidth - 1, x + offset[0])),
-            y: Math.max(0, Math.min(gridHeight - 1, y + offset[1])),
+            x: Math.max(minX, Math.min(gridWidth - 1, x + offset[0])),
+            y: Math.max(minY, Math.min(gridHeight - 1, y + offset[1])),
           },
           side,
         ),
@@ -614,8 +813,17 @@ export function useGameEngine(safari?: ParkSafariResponse) {
     relocatingFacility,
     canConfirmPlacement,
     placementIssue,
+    checkingDinosaurPlacement,
+    dinosaurPlacementUnavailable,
+    refreshDinosaurPreview,
+    dinosaurPlacementEstimate:
+      shouldPreviewDinosaur && !checkingDinosaurPlacement && !dinosaurPreviewError
+        ? dinosaurPlacementEstimate
+        : undefined,
+    welfare,
     confirmPlacement,
     rotateEntrance,
+    movingParkEntrance,
     rotateBuilding,
     regularBuildingPlacement,
     isBuildingMirrored,

@@ -12,6 +12,6 @@ export const STARTER_PARK = {
   },
   buildings: [
     { typeId: 'habitat-grassland', positionX: 8, positionY: 8 },
-    { typeId: 'operation-entrance-gate', positionX: 11, positionY: 16 },
+    { typeId: 'operation-entrance-gate', positionX: 1, positionY: 16 },
   ],
 } as const;

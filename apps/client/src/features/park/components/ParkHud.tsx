@@ -1,9 +1,14 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { EarlyResourceMaterial, ResourcesResponse } from '@dino-park/shared';
+import {
+  PARK_LEADERS,
+  type EarlyResourceMaterial,
+  type ParkLeaderId,
+  type ResourcesResponse,
+} from '@dino-park/shared';
 import type { ReactNode } from 'react';
 
-export type ParkHudPanel = 'leader' | 'operations' | 'build' | 'menu';
+export type ParkHudPanel = 'leader' | 'operations' | 'build' | 'menu' | 'rides' | 'parcels';
 
 const icons: Record<string, ReactNode> = {
   book: (
@@ -53,6 +58,12 @@ const icons: Record<string, ReactNode> = {
     </>
   ),
   home: <path d="m3 11 9-7 9 7M5 10v10h14V10m-9 10v-6h4v6" />,
+  feed: (
+    <>
+      <path d="M8 5h8l-1 4 4 6v4H5v-4l4-6z" fill="#b98944" stroke="#f0cd87" />
+      <path d="M9 9h6m-5 6 2 2 2-2m-2-3v5" stroke="#55381d" />
+    </>
+  ),
   fuel: (
     <>
       <path d="M6 8h9l2 3v8H6zM8 8V5h5v3" fill="#b78946" stroke="#f0cd87" />
@@ -138,6 +149,7 @@ const materialNames: Record<EarlyResourceMaterial, string> = {
 const number = new Intl.NumberFormat('ko-KR');
 
 interface Props {
+  leaderId?: ParkLeaderId | null;
   level: number;
   expPercent: number;
   isOpen?: boolean;
@@ -153,6 +165,7 @@ interface Props {
 }
 
 export default function ParkHud({
+  leaderId,
   level,
   expPercent,
   isOpen,
@@ -166,6 +179,8 @@ export default function ParkHud({
   onPanel,
   onResources,
 }: Props) {
+  const leader = leaderId ? PARK_LEADERS[leaderId] : null;
+  const leaderName = leader?.name ?? '파크 리더';
   const descriptionId = useId();
   const goldLabel =
     gold === undefined
@@ -188,13 +203,17 @@ export default function ParkHud({
           aria-describedby={descriptionId}
         >
           <span className="park-hud__portrait" aria-hidden="true">
-            <img
-              src="/assets/ui/park-hud/alex.webp"
-              alt=""
-              width={144}
-              height={144}
-              draggable={false}
-            />
+            {leaderId === 'alex' ? (
+              <img
+                src="/assets/ui/park-hud/alex.webp"
+                alt=""
+                width={144}
+                height={144}
+                draggable={false}
+              />
+            ) : (
+              <span className="park-hud__monogram">{leader ? leader.name[0] : '?'}</span>
+            )}
             <span className="park-hud__badge">
               <svg viewBox="0 0 40 40">
                 <circle cx="20" cy="20" r="18" fill="none" stroke="#7b6649" strokeWidth="2" />
@@ -215,12 +234,12 @@ export default function ParkHud({
             </span>
           </span>
           <span className="park-hud__name">
-            <strong>알렉스</strong>
-            <small>사육 리더</small>
+            <strong>{leaderName}</strong>
+            <small>{leader?.role ?? '리더 선택'}</small>
           </span>
         </button>
         <span className="sr-only" id={descriptionId}>
-          파크 레벨 {level} ·{' '}
+          {leaderName} · 파크 레벨 {level} ·{' '}
           {isOpen === undefined ? '개장 상태 확인 중' : isOpen ? '개장 중' : '휴장 중'}
         </span>
         <div className="park-hud__economy">

@@ -1,9 +1,12 @@
+import { DutyRequest } from './park-duty';
 import { Controller, Get, Post, Put, Patch, Param, Body, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiProperty } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ParkService } from './park.service';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsString,
   IsBoolean,
   IsIn,
@@ -17,26 +20,43 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  MAX_HABITAT_EXPANSION_TILES,
   PARK_ENTRANCE_SIDES,
   PARK_SHUTTLE,
   type BuyShuttleBusRequest,
+  type BoundaryCornerCut,
+  type BoundaryTile,
+  type EditParkFenceRequest,
+  type EditParkRoadsRequest,
+  type HabitatExpansionDraft,
   type MoveParkEntranceRequest,
   type ParkEntranceSide,
   type SetShuttleRouteRequest,
   type ShuttleDepartureInterval,
   type SafariLayout,
   type SaveParkSafariRequest,
+  type SaveHabitatExpansionRequest,
+  type UpgradeParkHarborRequest,
 } from '@dino-park/shared';
+import { ParkHarborService } from './park-harbor.service';
 import { ParkOperationsService } from './park-operations.service';
 import { ParkShuttleService } from './park-shuttle.service';
 import { ParkSafariService } from './park-safari.service';
+import { ParkHabitatExpansionService } from './park-habitat-expansion.service';
+import { ParkRecoveryService } from './park-recovery.service';
 
 class ParkOpenDto {
   @IsBoolean() isOpen!: boolean;
 }
+class ParkThemeDto {
+  @IsBoolean() enabled!: boolean;
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['herbivore-friends', 'giant-footprints'])
+  program?: 'herbivore-friends' | 'giant-footprints';
+}
 class EntrancePositionDto implements MoveParkEntranceRequest {
-  @IsInt() @Min(0) positionX!: number;
-  @IsInt() @Min(0) positionY!: number;
+  @IsInt() positionX!: number;
+  @IsInt() positionY!: number;
 
   @ApiProperty({
     description: '입구가 닿는 파크 테두리',
@@ -60,6 +80,10 @@ class BuyShuttleBusDto implements BuyShuttleBusRequest {
   @IsUUID('4') requestId!: string;
 }
 
+class UpgradeParkHarborDto implements UpgradeParkHarborRequest {
+  @IsIn([2, 3]) targetLevel!: UpgradeParkHarborRequest['targetLevel'];
+}
+
 class SetShuttleRouteDto implements SetShuttleRouteRequest {
   @IsInt() @Min(0) @Max(PARK_SHUTTLE.maxBuses) busCount!: number;
   @IsIn(PARK_SHUTTLE.departureIntervals) departureIntervalSeconds!: ShuttleDepartureInterval;
@@ -68,6 +92,33 @@ class SetShuttleRouteDto implements SetShuttleRouteRequest {
 class SaveParkSafariDto implements SaveParkSafariRequest {
   @IsInt() @Min(0) revision!: number;
   @IsObject() layout!: SafariLayout;
+}
+
+class EditParkFenceDto implements EditParkFenceRequest {
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  habitatId?: string;
+  @IsObject() cut!: BoundaryCornerCut;
+  @IsBoolean() remove!: boolean;
+}
+
+class EditParkRoadsDto implements EditParkRoadsRequest {
+  @IsArray() add!: EditParkRoadsRequest['add'];
+  @IsArray() remove!: EditParkRoadsRequest['remove'];
+}
+
+class HabitatExpansionDraftDto implements HabitatExpansionDraft {
+  @IsInt() @Min(0) revision!: number;
+  @IsArray() @ArrayMaxSize(MAX_HABITAT_EXPANSION_TILES) extraTiles!: BoundaryTile[];
+}
+
+class SaveHabitatExpansionDto
+  extends HabitatExpansionDraftDto
+  implements SaveHabitatExpansionRequest
+{
+  @IsInt() @Min(0) quotedGold!: number;
 }
 
 @ApiTags('parks')
@@ -80,11 +131,85 @@ export class ParkController {
     private readonly operations: ParkOperationsService,
     private readonly shuttle: ParkShuttleService,
     private readonly safari: ParkSafariService,
+    private readonly harbor: ParkHarborService,
+    private readonly habitatExpansion: ParkHabitatExpansionService,
+    private readonly recovery: ParkRecoveryService,
   ) {}
 
+  @Get('me/duties')
+  duties(@CurrentUser('id') userId: string) {
+    return this.operations.dutyState(userId);
+  }
+  @Post('me/duties')
+  bookDuty(@CurrentUser('id') userId: string, @Body() input: DutyRequest) {
+    return this.operations.dutyState(userId, input);
+  }
   @Get('me/operations')
   getOperations(@CurrentUser('id') userId: string) {
     return this.operations.getOperations(userId);
+  }
+
+  @Get('me/recovery')
+  getRecovery(@CurrentUser('id') userId: string) {
+    return this.recovery.get(userId);
+  }
+
+  @Post('me/recovery/start')
+  startRecovery(@CurrentUser('id') userId: string) {
+    return this.recovery.start(userId);
+  }
+
+  @Post('me/recovery/resume')
+  resumeOperations(@CurrentUser('id') userId: string) {
+    return this.recovery.resume(userId);
+  }
+
+  @Post('me/harbor/upgrade')
+  upgradeHarbor(@CurrentUser('id') userId: string, @Body() dto: UpgradeParkHarborDto) {
+    return this.harbor.upgrade(userId, dto.targetLevel);
+  }
+
+  @Get('themed-exhibition')
+  getTheme(@CurrentUser('id') userId: string) {
+    return this.operations.getTheme(userId);
+  }
+
+  @Put('themed-exhibition')
+  setTheme(@CurrentUser('id') userId: string, @Body() dto: ParkThemeDto) {
+    return this.operations.setTheme(userId, dto.enabled, dto.program);
+  }
+
+  @Patch('me/fences')
+  editFence(@CurrentUser('id') userId: string, @Body() dto: EditParkFenceDto) {
+    return this.operations.editFence(userId, dto);
+  }
+
+  @Patch('me/roads')
+  editRoads(@CurrentUser('id') userId: string, @Body() dto: EditParkRoadsDto) {
+    return this.operations.editRoads(userId, dto);
+  }
+
+  @Get('me/habitats/:habitatId/expansion')
+  getHabitatExpansion(@CurrentUser('id') userId: string, @Param('habitatId') habitatId: string) {
+    return this.habitatExpansion.get(userId, habitatId);
+  }
+
+  @Post('me/habitats/:habitatId/expansion/preview')
+  previewHabitatExpansion(
+    @CurrentUser('id') userId: string,
+    @Param('habitatId') habitatId: string,
+    @Body() dto: HabitatExpansionDraftDto,
+  ) {
+    return this.habitatExpansion.get(userId, habitatId, dto);
+  }
+
+  @Put('me/habitats/:habitatId/expansion')
+  saveHabitatExpansion(
+    @CurrentUser('id') userId: string,
+    @Param('habitatId') habitatId: string,
+    @Body() dto: SaveHabitatExpansionDto,
+  ) {
+    return this.habitatExpansion.save(userId, habitatId, dto);
   }
 
   @Get('me/safari')

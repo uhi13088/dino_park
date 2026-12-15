@@ -8,16 +8,20 @@ import {
   MATERIAL_QUALITY_LABELS,
   RESEARCH_MATERIAL_LABELS,
   type FirstSynthesisParent,
+  type ParkGrowthStage,
 } from '@dino-park/shared';
 import { useBuildings, useCompleteBuilding, useParkMe } from '@/api';
 import { useFirstSynthesis, useFirstSynthesisAction } from '@/api/queries/hybridMilestone';
 import { Button } from '@/components/ui';
 import { useGameStore, useUIStore } from '@/stores';
-import { currentParkGrowthStage, parkGrowthHref } from '@/utils/parkGrowthNavigation';
+import {
+  currentParkGrowthStage,
+  parkGrowthHref,
+  storyReturnHref,
+} from '@/utils/parkGrowthNavigation';
 
 const FACILITIES = [
   'research-hatchery',
-  'habitat-carnivore',
   'operation-security-center',
   FIRST_HYBRID_LAB_ID,
   FIRST_HYBRID_HABITAT_ID,
@@ -27,7 +31,13 @@ const healthy = (parent: FirstSynthesisParent) => parent.happiness >= 30 && pare
 const timeLabel = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-export default function FirstSynthesisPanel() {
+export default function FirstSynthesisPanel({
+  returnChapter,
+  returnStage,
+}: {
+  returnChapter?: string | null;
+  returnStage?: ParkGrowthStage;
+}) {
   const query = useFirstSynthesis(true);
   const synthesis = useFirstSynthesisAction();
   const buildings = useBuildings();
@@ -68,12 +78,19 @@ export default function FirstSynthesisPanel() {
     closeSidePanel();
     closeModal();
     startPlacement(placement);
-    navigate('/park');
+    const search = new URLSearchParams();
+    if (returnChapter) search.set('returnChapter', returnChapter);
+    if (returnStage !== undefined) search.set('stage', String(returnStage));
+    navigate(search.size ? `/park?${search}` : '/park');
   };
   const ownedBuildings = buildings.data?.buildings ?? [];
   const parkLevel = park.data?.level ?? 0;
   const growthStage = currentParkGrowthStage(parkLevel);
   const job = state.job;
+  const protectedResult = state.firstExhibition === 'protected';
+  const needsRestore = state.firstExhibition === 'needs-restore';
+  const cannotRestore = state.firstExhibition === 'restore-unavailable';
+  const resultId = !needsRestore && !cannotRestore ? job?.resultDinosaurId : undefined;
   const clock = Date.parse(state.serverTime) + Math.max(0, now - query.dataUpdatedAt);
   const remaining = job ? Math.max(0, Math.ceil((Date.parse(job.readyAt) - clock) / 1000)) : 0;
   const busy = synthesis.isPending || completeBuilding.isPending;
@@ -120,17 +137,30 @@ export default function FirstSynthesisPanel() {
               영웅 스테고케라톱스가 도감에 등록됐어요. 건설자 {state.builderSlots}명이 작업할 수
               있어요.
             </p>
-            {!job.exhibitedAt && (
+            {protectedResult && (
+              <p role="status">첫 전시 보호 중이에요. 배치할 때까지 무료로 돌봄을 받아요.</p>
+            )}
+            {needsRestore && <p>첫 전시 전에 잃은 개체를 합성비와 재료 없이 복원할 수 있어요.</p>}
+            {cannotRestore && <p>이 파크는 첫 영웅 복원을 이미 사용했어요.</p>}
+            {!job.exhibitedAt && !needsRestore && !cannotRestore && (
               <p>입구에서 관람할 수 있는 초식 하이브리드 서식지에 배치하세요.</p>
             )}
             <div className="hybrid-actions">
-              {!job.exhibitedAt && job.resultDinosaurId && (
+              {needsRestore && (
                 <Button
-                  disabled={!habitatReady}
+                  isLoading={synthesis.isPending}
+                  onClick={() => void perform(() => synthesis.mutateAsync({ kind: 'restore' }))}
+                >
+                  첫 영웅 복원
+                </Button>
+              )}
+              {!job.exhibitedAt && resultId && (
+                <Button
+                  disabled={busy || (!protectedResult && !habitatReady)}
                   onClick={() =>
                     navigateToPark({
                       type: 'dinosaur',
-                      id: job.resultDinosaurId!,
+                      id: resultId,
                       speciesId: FIRST_HYBRID_SPECIES_ID,
                     })
                   }
@@ -144,6 +174,11 @@ export default function FirstSynthesisPanel() {
               >
                 도감에서 보기
               </Link>
+              {returnChapter && (
+                <Link className="hybrid-text-link" to={storyReturnHref(returnChapter, returnStage)}>
+                  스토리로 돌아가기
+                </Link>
+              )}
               {job.exhibitedAt && (
                 <>
                   {parkLevel >= 5 && (

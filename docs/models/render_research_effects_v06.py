@@ -36,8 +36,6 @@ MATERIAL_NAMES = {
     "mutation_cell": "변이세포", "stabilizer": "안정제", "catalyst": "합성촉매",
     "culture": "배양액", "dna": "DNA 샘플",
 }
-SCOUT_PLAN_PENDING = {"exp-risk-reading", "exp-clue-comparison", "exp-objective-choice"}
-SCOUT_PLAN_STATUS = "탐험가 파견에 적용할 효과를 준비 중입니다."
 PERMISSION_NAMES = {
     "permission:care.group-feeding": "단체 급식 행동",
     "permission:care.group-interaction": "단체 교감 행동",
@@ -148,16 +146,17 @@ class Labels:
 
 
 def requirements(node_id, model, labels):
-    parents = model.cost.PARENTS[node_id]
-    return "없음" if not parents else " · ".join(f"{labels.name(parent)} Lv.{rank}" for parent, rank in parents)
+    parents = [f"{labels.name(parent)} Lv.{rank}" for parent, rank in model.cost.PARENTS[node_id]]
+    parents.extend(f"Lv.{rank}에 {labels.name(parent)} Lv.{required}"
+                   for (node_key, rank), required_nodes in model.cost.RANK_PARENTS.items()
+                   if node_key == node_id for parent, required in required_nodes)
+    return " · ".join(parents) or "없음"
 
 
 def level_limits(node_id, row, model, labels):
     parts = [f"연구소 Lv.{model.cost.effective_lab(node_id, row['level'])}"]
     if model.cost.after_hero(node_id, row["level"]):
         parts.append("첫 영웅 이후")
-    if node_id in SCOUT_PLAN_PENDING:
-        return " / ".join(parts)
     contract = row["contract"]
     program = contract.get("contract", {})
     if program.get("required_species"):
@@ -210,8 +209,6 @@ def preparation(definition, labels):
 
 def source_notes(node_id, model, labels):
     """Keep authored plain-language exceptions; never expose JSON contracts."""
-    if node_id in SCOUT_PLAN_PENDING:
-        return []
     end = f"<!-- /effects:node:{node_id} -->"
     tail = model.TEXT.split(end)[1]
     boundary = re.search(r"\n(?:<a id=|### |## )", tail)
@@ -263,8 +260,9 @@ def render(model):
             if node_id not in registry or node_id.split("-")[0] != prefix:
                 continue
             definition = registry[node_id]
-            pending_scout_effect = node_id in SCOUT_PLAN_PENDING
-            stacking = SCOUT_PLAN_STATUS if pending_scout_effect else labels.text(definition["stacking"])
+            stacking = labels.text(definition["stacking"])
+            if node_id in model.LIVE_EFFECTS:
+                stacking = "완료한 최고 단계의 효과를 적용합니다."
             lines += [f"### {node['항목']} · 최대 Lv.{node['max']}", "",
                       f"선행: {requirements(node_id, model, labels)} · [상세 원천](research-effects.md#{node_id})", "",
                       "**적용·중첩:** " + stacking, ""]
@@ -276,16 +274,18 @@ def render(model):
                 if "new_unlocks" in row["contract"]:
                     assert opened == row["contract"]["new_unlocks"], (node_id, row["level"], "new-unlock discrepancy")
                 new_names = " · ".join(labels.name(k) for k in opened) or "추가 해금 없음"
-                effect = labels.text(row["effect"])
-                if pending_scout_effect:
-                    effect = new_names = "—"
+                effect = labels.text(model.player_effect(node_id,row))
+                if node_id in model.LIVE_EFFECTS:
+                    new_names="—"
                 if node_id == "exp-evidence-validation":
                     effect = re.sub(r"서로 연결된 판단\d+구간, ", "", effect)
-                rows.append([f"Lv.{row['level']}", effect, new_names, level_limits(node_id, row, model, labels)])
+                rows.append([f"Lv.{row['level']}", effect, new_names, "단계별 총효과" if node_id in model.LIVE_EFFECTS else level_limits(node_id, row, model, labels)])
                 rendered.append((node_id, row["level"]))
             lines += [f"<!-- effect-view:{node_id} -->"]
             lines += table(["레벨", "효과", "이번 레벨 해금", "적용·제한"], rows)
             lines += [f"<!-- /effect-view:{node_id} -->", ""]
+            if node_id in model.LIVE_EFFECTS:
+                continue
             for note in source_notes(node_id, model, labels):
                 lines += ["**제한:** " + note, ""]
             lines += ["**후속 준비:** " + preparation(definition, labels), ""]

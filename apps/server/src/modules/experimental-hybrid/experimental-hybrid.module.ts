@@ -17,6 +17,7 @@ import { ExperimentalHybridService } from './experimental-hybrid.service';
     ExperimentalHybridMarketService,
     ExperimentalHybridService,
   ],
+  exports: [ExperimentalHybridService],
   controllers: [ExperimentalHybridController, ExperimentalHybridArtworkController],
 })
 export class ExperimentalHybridModule {}

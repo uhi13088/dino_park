@@ -74,6 +74,32 @@ DATABASE_URL='postgresql://postgres:postgres@localhost:5432/dino_park?schema=pub
 
 이미 셔틀버스 이전 스키마로 실행 중인 로컬 개발 DB에는 [셔틀버스 보유·배차 저장 패치](apps/server/prisma/patches/20261124_park_shuttle.sql)를 적용합니다. 새 개발 DB는 현재 스키마로 준비합니다.
 
+위인 영입 이전 스키마에는 [위인 GP·영입 자격 기록](apps/server/prisma/patches/20261127_great_figure_recruitment.sql)과 [반복 합성 레시피 기록](apps/server/prisma/patches/20261127_fixed_repeat_recipes.sql)을 적용합니다. 위인 GP 스키마에는 [연구·건설 GP](apps/server/prisma/patches/20261127_great_figure_specialty_points.sql)와 [경영·탐험·사육·의료·보안·유산 GP](apps/server/prisma/patches/20261127_great_figure_career_points.sql)를 순서대로 추가합니다. 기존 GP 잔액, 위인과 반복 합성 기록은 이어집니다.
+
+공룡 탑승 체험 이전 스키마에는 [파크 리더와 체험관](apps/server/prisma/patches/20261128_park_ride_venues.sql)을 추가합니다.
+
+이후 [여덟 리더의 선택 시각과 체험관 기록](apps/server/prisma/patches/20261128_park_leader_benefits.sql), [미라의 건설 예약](apps/server/prisma/patches/20261128_mira_construction_queue.sql), [유진의 첫 부지](apps/server/prisma/patches/20261128_yujin_first_parcel.sql) 패치를 차례로 적용합니다.
+
+기존 개발 DB에 [초승달 만 선착장 강화 기록](apps/server/prisma/patches/20261128_park_harbor.sql)을 추가하면 기존 파크도 선착장 Lv.1부터 이용할 수 있습니다.
+
+기존 개발 DB에는 [제철소 자동 생산 기록](apps/server/prisma/patches/20261129_steelworks_passive_production.sql)을 추가합니다. 남아 있는 제철소 생산 주문은 완료 후 그대로 수확할 수 있습니다.
+
+기존 개발 DB에 [서식지 확장 및 관람 공간 기록](apps/server/prisma/patches/20261129_habitat_expansion_and_viewing.sql)을 적용하면 파크 Lv.10부터 일반 육상 서식지를 넓히고 전시별 관람 공간을 개선할 수 있습니다.
+
+[초원 환경 및 사육사 기록](apps/server/prisma/patches/20261129_habitat_enrichment.sql)은 초원 배치, 구매한 물품, 사육사 근무와 결과를 저장합니다.
+
+[아이스크림 가게 운영 기록](apps/server/prisma/patches/20261129_ice_cream_road_service.sql)은 가게 이용, 청결, 미화원 근무에 사용합니다.
+
+[섬 필지 소유 기록](apps/server/prisma/patches/20261130_island_parcels.sql)은 매입한 필지의 ID를 저장합니다. 패치를 적용하면 이전 부지와 시설 좌표를 유지하면서 섬 지도에서 인접 필지를 매입할 수 있습니다.
+
+[파크 복구 개장 기록](apps/server/prisma/patches/20261201_park_recovery.sql)은 복구 모드와 임시 구호 개체를 저장합니다. 기존 파크와 공룡은 처음에 일반 운영과 일반 개체로 유지됩니다.
+
+[복구 대출 기록](apps/server/prisma/patches/20261201_park_recovery_loan.sql)은 복구 대출 원금과 상환, 구호 관람, 대출로 지은 시설의 결제 금액을 저장합니다.
+
+[탐험가 파견 예약](apps/server/prisma/patches/20261209_scout_reservation.sql)은 진행 중인 파견의 다음 행선지를 하나 저장합니다.
+
+기존 개발 DB에는 [편의시설 방문 중인 손님 저장 패치](apps/server/prisma/patches/20261213_guest_facility_visits.sql)를 적용합니다.
+
 패치는 기존 잔액·공룡·시설·좌표·경험치를 보존합니다. 새 입장 실적은 0명부터 계산되고, 도감을 열면 기존에 보유한 공룡이 실제 획득 시각으로 등록됩니다. 개체별 능력치가 비어 있으면 종별 인기도와 기본 능력치를 사용합니다.
 
 서로 다른 터미널에서 서버와 클라이언트를 실행합니다.
@@ -106,7 +132,7 @@ corepack pnpm@9.0.0 exec playwright install chromium
 corepack pnpm@9.0.0 exec playwright test e2e/starter-park.spec.ts --project=chromium
 ```
 
-탐험·합성·도감 E2E는 테스트 계정을 생성하고 정리합니다. 해당 테스트를 실행하려면 `DINO_PARK_E2E_DATABASE_URL`에 스키마를 준비한 로컬 `dino_park_*_qa` 데이터베이스를 지정하고, 같은 DB를 사용하는 API를 `DINO_PARK_E2E_API_PORT`에서 실행합니다. 기본 API 포트는 4400입니다. 테스트 DB 변수를 비워 두면 이 세 테스트 파일을 건너뜁니다.
+탐험·합성·도감·위인 영입 E2E는 테스트 계정을 생성하고 정리합니다. `DINO_PARK_E2E_DATABASE_URL`에 스키마를 준비한 로컬 `dino_park_*_qa` 데이터베이스를 지정하고, 같은 DB를 사용하는 API를 `DINO_PARK_E2E_API_PORT`에서 실행합니다. 기본 API 포트는 4400입니다. 테스트 DB 변수를 비워 두면 격리 DB가 필요한 테스트를 건너뜁니다.
 
 ## 기획 문서
 

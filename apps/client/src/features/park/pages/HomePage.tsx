@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui';
 import { useAuthStore } from '@/stores';
@@ -12,11 +12,12 @@ export default function HomePage() {
   const navigate = useNavigate();
   const { isAuthenticated, setAuth } = useAuthStore();
   const loginMutation = useLogin();
+  const isNewPark = useRef(false);
 
   // 이미 로그인되어 있으면 파크로 이동
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/park');
+      navigate(isNewPark.current ? '/park?panel=leader' : '/park');
     }
   }, [isAuthenticated, navigate]);
 
@@ -29,10 +30,8 @@ export default function HomePage() {
       const result = await loginMutation.mutateAsync({ tossId, nickname });
 
       // 스토어에 인증 정보 저장
+      isNewPark.current = true;
       setAuth(result.user, result.currency, result.park);
-
-      // 파크로 이동
-      navigate('/park');
     } catch (error) {
       console.error('Login failed:', error);
     }

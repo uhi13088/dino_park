@@ -590,19 +590,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 10000 },
   },
   {
-    level: 2,
-    freeReward: { type: 'dna', quantity: 50 },
-    premiumReward: { type: 'dna', quantity: 100 },
-  },
-  {
     level: 3,
     freeReward: { type: 'gold', quantity: 7500 },
     premiumReward: { type: 'diamond', quantity: 50 },
-  },
-  {
-    level: 4,
-    freeReward: { type: 'dna', quantity: 75 },
-    premiumReward: { type: 'dna', quantity: 150 },
   },
   {
     level: 5,
@@ -615,19 +605,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 25000 },
   },
   {
-    level: 7,
-    freeReward: { type: 'dna', quantity: 100 },
-    premiumReward: { type: 'dna', quantity: 200 },
-  },
-  {
     level: 8,
     freeReward: { type: 'gold', quantity: 12500 },
     premiumReward: { type: 'diamond', quantity: 75 },
-  },
-  {
-    level: 9,
-    freeReward: { type: 'dna', quantity: 125 },
-    premiumReward: { type: 'dna', quantity: 250 },
   },
   {
     level: 10,
@@ -642,19 +622,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 35000 },
   },
   {
-    level: 12,
-    freeReward: { type: 'dna', quantity: 150 },
-    premiumReward: { type: 'dna', quantity: 300 },
-  },
-  {
     level: 13,
     freeReward: { type: 'gold', quantity: 17500 },
     premiumReward: { type: 'diamond', quantity: 100 },
-  },
-  {
-    level: 14,
-    freeReward: { type: 'dna', quantity: 175 },
-    premiumReward: { type: 'dna', quantity: 350 },
   },
   {
     level: 15,
@@ -667,19 +637,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 50000 },
   },
   {
-    level: 17,
-    freeReward: { type: 'dna', quantity: 200 },
-    premiumReward: { type: 'dna', quantity: 400 },
-  },
-  {
     level: 18,
     freeReward: { type: 'gold', quantity: 22500 },
     premiumReward: { type: 'diamond', quantity: 125 },
-  },
-  {
-    level: 19,
-    freeReward: { type: 'dna', quantity: 225 },
-    premiumReward: { type: 'dna', quantity: 450 },
   },
   {
     level: 20,
@@ -694,19 +654,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 65000 },
   },
   {
-    level: 22,
-    freeReward: { type: 'dna', quantity: 250 },
-    premiumReward: { type: 'dna', quantity: 500 },
-  },
-  {
     level: 23,
     freeReward: { type: 'gold', quantity: 27500 },
     premiumReward: { type: 'diamond', quantity: 150 },
-  },
-  {
-    level: 24,
-    freeReward: { type: 'dna', quantity: 275 },
-    premiumReward: { type: 'dna', quantity: 550 },
   },
   {
     level: 25,
@@ -719,19 +669,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 80000 },
   },
   {
-    level: 27,
-    freeReward: { type: 'dna', quantity: 300 },
-    premiumReward: { type: 'dna', quantity: 600 },
-  },
-  {
     level: 28,
     freeReward: { type: 'gold', quantity: 32500 },
     premiumReward: { type: 'diamond', quantity: 175 },
-  },
-  {
-    level: 29,
-    freeReward: { type: 'dna', quantity: 325 },
-    premiumReward: { type: 'dna', quantity: 650 },
   },
   {
     level: 30,
@@ -746,19 +686,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 100000 },
   },
   {
-    level: 32,
-    freeReward: { type: 'dna', quantity: 350 },
-    premiumReward: { type: 'dna', quantity: 700 },
-  },
-  {
     level: 33,
     freeReward: { type: 'gold', quantity: 37500 },
     premiumReward: { type: 'diamond', quantity: 200 },
-  },
-  {
-    level: 34,
-    freeReward: { type: 'dna', quantity: 375 },
-    premiumReward: { type: 'dna', quantity: 750 },
   },
   {
     level: 35,
@@ -771,19 +701,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 125000 },
   },
   {
-    level: 37,
-    freeReward: { type: 'dna', quantity: 400 },
-    premiumReward: { type: 'dna', quantity: 800 },
-  },
-  {
     level: 38,
     freeReward: { type: 'gold', quantity: 42500 },
     premiumReward: { type: 'diamond', quantity: 225 },
-  },
-  {
-    level: 39,
-    freeReward: { type: 'dna', quantity: 425 },
-    premiumReward: { type: 'dna', quantity: 850 },
   },
   {
     level: 40,
@@ -798,19 +718,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 150000 },
   },
   {
-    level: 42,
-    freeReward: { type: 'dna', quantity: 450 },
-    premiumReward: { type: 'dna', quantity: 900 },
-  },
-  {
     level: 43,
     freeReward: { type: 'gold', quantity: 47500 },
     premiumReward: { type: 'diamond', quantity: 250 },
-  },
-  {
-    level: 44,
-    freeReward: { type: 'dna', quantity: 475 },
-    premiumReward: { type: 'dna', quantity: 950 },
   },
   {
     level: 45,
@@ -823,19 +733,9 @@ const SEASON1_PASS_REWARDS: SeasonPassReward[] = [
     premiumReward: { type: 'gold', quantity: 200000 },
   },
   {
-    level: 47,
-    freeReward: { type: 'dna', quantity: 500 },
-    premiumReward: { type: 'dna', quantity: 1000 },
-  },
-  {
     level: 48,
     freeReward: { type: 'gold', quantity: 55000 },
     premiumReward: { type: 'diamond', quantity: 300 },
-  },
-  {
-    level: 49,
-    freeReward: { type: 'dna', quantity: 550 },
-    premiumReward: { type: 'dna', quantity: 1100 },
   },
   {
     level: 50,
@@ -871,10 +771,7 @@ const SEASON1_EVENTS: SeasonEvent[] = [
     startDay: 28,
     durationDays: 14,
     description: '안개 지역 탐험을 완료하고 특별 보상을 획득하세요.',
-    rewards: [
-      { type: 'dna', quantity: 1000 },
-      { type: 'dinosaur', id: 'velociraptor-misty', quantity: 1 },
-    ],
+    rewards: [{ type: 'dinosaur', id: 'velociraptor-misty', quantity: 1 }],
   },
   {
     id: 's1-event-3',

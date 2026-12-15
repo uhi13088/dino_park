@@ -1,3 +1,5 @@
+import { type Support, shortened } from '../great-figure/figure-support';
+import { hasResearchEffect } from '@dino-park/game-data';
 import {
   ENTRANCE_RESEARCH,
   ENVIRONMENT_ADAPTATION_RESEARCH,
@@ -7,11 +9,16 @@ import {
   getTechnology,
   RESEARCH_LAB_ID,
   RESEARCH_STORAGE_ID,
-  SCOUT_MISSIONS,
   TECHNOLOGY_RESEARCH_POLICY,
   type TechnologyDefinition,
 } from '@dino-park/game-data';
-import type { ResearchCosts, ResearchPrerequisite, ResearchRankQuote } from '@dino-park/shared';
+import {
+  PARK_LEADER_BENEFITS,
+  leaderDiscountedAmount,
+  type ResearchCosts,
+  type ResearchPrerequisite,
+  type ResearchRankQuote,
+} from '@dino-park/shared';
 import type { ParkTechnologyResearch } from '@prisma/client';
 
 export const RESEARCHER_CAPACITY = TECHNOLOGY_RESEARCH_POLICY.defaultResearcherCount;
@@ -32,27 +39,20 @@ const growthResearch = new Map<
   ],
   [FIELD_MAPPING_RESEARCH.technologyId, { plan: FIELD_MAPPING_RESEARCH, parkLevel: 7 }],
 ]);
-const supported = new Map<string, number>();
-
-function includePrerequisites(id: string, level: number) {
-  if (level <= (supported.get(id) ?? 0)) return;
-  supported.set(id, level);
-  for (const prerequisite of getTechnology(id)?.prerequisites ?? [])
-    includePrerequisites(prerequisite.technologyId, prerequisite.level);
+export function researchRankPrerequisites(
+  technology: TechnologyDefinition,
+  rank?: TechnologyDefinition['ranks'][number],
+) {
+  return [...technology.prerequisites, ...(rank?.prerequisites ?? [])];
 }
 
-for (const id of growthResearch.keys()) includePrerequisites(id, 1);
-includePrerequisites(ENTRANCE_RESEARCH.technologyId, 2);
-includePrerequisites(ENVIRONMENT_ADAPTATION_RESEARCH.technologyId, 3);
-includePrerequisites('care-marine', 1);
-includePrerequisites('ops-engineering', 3);
-includePrerequisites('gene-study-budget', 5);
-includePrerequisites('gene-study-protocol', 5);
-for (const { gate } of SCOUT_MISSIONS)
-  if (gate?.research) includePrerequisites(gate.research.id, gate.research.level);
-
 export function isConnectedResearch(id: string, level = 1) {
-  return level <= (supported.get(id) ?? 0);
+  return (
+    Number.isInteger(level) &&
+    level > 0 &&
+    getTechnology(id)?.ranks[level - 1]?.level === level &&
+    hasResearchEffect(id, level)
+  );
 }
 
 export function completedTechnologyLevels(
@@ -100,7 +100,9 @@ export function missingFunds(
 }
 
 type ResearchQuoteContext = {
+  study?: Support;
   parkLevel: number;
+  leaderId?: string | null;
   labLevel: number;
   firstHero: boolean;
   completed: ReadonlyMap<string, number>;
@@ -127,16 +129,29 @@ export function quoteResearchRank(
     TECHNOLOGY_RESEARCH_POLICY.protocolPercent[
       (context.completed.get('gene-study-protocol') ?? 0) - 1
     ] ?? 0;
-  const durationSeconds =
+  const beforeSupport =
     earlyPlan?.plan.durationSeconds ??
     Math.max(
       rank.minimumDurationSeconds,
       Math.ceil((rank.durationSeconds * (100 - labDiscount) * (100 - procedureReduction)) / 10_000),
     );
+  const durationSeconds = context.study
+    ? shortened(beforeSupport, context.study, earlyPlan ? 1 : rank.minimumDurationSeconds)
+    : beforeSupport;
   const costs = earlyPlan
     ? { ...earlyPlan.plan.costs, metal: 0 }
     : { ...rank.costs, gold: Math.ceil((rank.costs.gold * (100 - budgetReduction)) / 100) };
-  const missingPrerequisite = technology.prerequisites.find(
+  if (context.leaderId === 'ines' && technology.family === 'gene') {
+    if (context.parkLevel >= 20)
+      costs.gold = leaderDiscountedAmount(costs.gold, PARK_LEADER_BENEFITS.inesResearchGoldPercent);
+    for (const material of RESEARCH_MATERIALS) {
+      costs[material] = leaderDiscountedAmount(
+        costs[material],
+        PARK_LEADER_BENEFITS.inesGeneticMaterialsPercent,
+      );
+    }
+  }
+  const missingPrerequisite = researchRankPrerequisites(technology, rank).find(
     ({ technologyId, level }) => (context.completed.get(technologyId) ?? 0) < level,
   );
 

@@ -1,7 +1,7 @@
-"""Finite Park 5→50 achievement plan; reads canonical Markdown, never gameplay.
+"""Finite Park 5→50 achievement model backed by the canonical table.
 
 The source owns goal selection and XP, while existing building/research/acquisition
-models retain their costs, permissions and rewards. No runtime configuration.
+models retain their costs, permissions and rewards.
 """
 from __future__ import annotations
 import hashlib
@@ -21,6 +21,13 @@ followup = acquisition.followup
 building = followup.building
 MAX_PARK_LEVEL = 50
 CURRENT_STRATEGY_LEVELS = (6, 7)
+SELECTIVE_GROWTH_LEVELS = range(8, MAX_PARK_LEVEL)
+LONG_TERM_COUNTERS = {
+    'facility-ranks': '완료한 서로 다른 시설 종류·단계',
+    'research-ranks': '완료한 서로 다른 기술·단계',
+    'exhibit-achievements': '전시 운영 성과',
+    'survey-reports': '귀환 보고서',
+}
 TRACKS = ('facility', 'research', 'field', 'operation')
 TRACK_LABELS = {'facility': '시설 준비', 'research': '연구 적용', 'field': '현장 발견', 'operation': '운영 실적'}
 SOURCE_PATHS = [
@@ -64,12 +71,22 @@ def marked(name):
 def parse_condition(value):
     parts = value.split(':')
     kind = parts[0]
+    if kind in LONG_TERM_COUNTERS:
+        result = {'kind': kind, 'ref': kind, 'amount': int(parts[1])}
+        if kind == 'survey-reports':
+            result['regions'] = int(parts[2])
+        return result
     if kind in {'building', 'research'}:
         return {'kind': kind + '_completed', 'ref': parts[1], 'rank': int(parts[2])}
     if kind in {'egg', 'material'}:
         return {'kind': 'mission_reward_claimed', 'mission_kind': kind, 'ref': ':'.join(parts[1:]), 'amount': 1}
     if kind == 'paid':
         return {'kind': 'paid_admissions', 'ref': 'Park.totalVisitors', 'amount': int(parts[1])}
+    if kind in {'connected', 'viewing'}:
+        names = {'connected': 'connected_exhibits', 'viewing': 'viewing_improvements'}
+        return {'kind': names[kind], 'ref': kind, 'amount': int(parts[1])}
+    if kind == 'expanded-view':
+        return {'kind': 'expanded_habitat_observation', 'ref': kind, 'amount': 1}
     if kind in {'owned', 'recipe', 'exhibit', 'story'}:
         kinds = {'owned': 'owned_individual', 'recipe': 'recipe_received',
                  'exhibit': 'exhibition_confirmed', 'story': 'story_completed'}
@@ -110,11 +127,18 @@ def _native_basic_constraints(condition):
         if ':' in gate:
             node, rank = gate.rsplit(':', 1)
             events |= set(research.event_closure(('tech', node, int(rank))))
-        elif gate == 'analysis2_lab5_park15':
+        elif gate == 'analysis1_lab3_park15':
             park = 15
-            events |= set(research.event_closure(('tech', 'gene-analysis', 2)))
+            lab = 3
+            events |= set(research.event_closure(('tech', 'gene-analysis', 1)))
         else:
             assert gate in {'first_hero', 'safety_goal_completed'}, (ref, gate)
+    elif kind == 'connected_exhibits':
+        park = 8
+    elif kind in {'viewing_improvements', 'expanded_habitat_observation'}:
+        park = 10
+    elif kind in LONG_TERM_COUNTERS:
+        park = 20
     else:
         assert kind == 'paid_admissions'
     lab = max([lab] + [e[1] for e in events if e[0] == 'lab'])
@@ -156,11 +180,15 @@ def story_requirements(chapter):
 def native_constraints(condition):
     """Native closure including actual ownership, exhibition and story milestones."""
     kind, ref = condition['kind'], condition['ref']
-    if kind in {'building_completed', 'research_completed', 'mission_reward_claimed', 'paid_admissions'}:
+    if kind in LONG_TERM_COUNTERS or kind in {'building_completed', 'research_completed', 'mission_reward_claimed',
+                'paid_admissions', 'connected_exhibits', 'viewing_improvements',
+                'expanded_habitat_observation'}:
         result = _native_basic_constraints(condition)
         result.update(building_refs=[ref] if kind == 'building_completed' else [],
                       mission_refs=[ref] if kind == 'mission_reward_claimed' else [],
-                      species_refs=[], story_refs=[], spatial_validation=False)
+                      species_refs=[], story_refs=[],
+                      spatial_validation=kind in {'connected_exhibits', 'viewing_improvements',
+                                                  'expanded_habitat_observation'})
         return result
     pieces, species_refs, story_refs = [], set(), set()
     by_species = {r['species_id']: r for r in acquisition.acquisition_rows()}
@@ -230,12 +258,20 @@ def native_constraints(condition):
     return result
 
 
-def condition_label(condition, *, include_id=True):
+def condition_label(condition, *, include_id=True, park_level=None):
     kind, ref = condition['kind'], condition['ref']
     suffix = f' [{ref}]' if include_id else ''
+    if kind in LONG_TERM_COUNTERS:
+        label = f'{LONG_TERM_COUNTERS[kind]} {condition["amount"]}건'
+        if kind == 'survey-reports':
+            label += f' · {condition["regions"]}개 지역 이상'
+        return label
     if kind == 'building_completed':
         name = building.BUILD[ref]['건물'] if ref in building.BUILD else followup.SPECIAL[ref]['name']
-        return f'{name} Lv.{condition["rank"]} 완공' + suffix
+        completion = f'{name} Lv.{condition["rank"]} 완공' + suffix
+        if park_level in SELECTIVE_GROWTH_LEVELS and ref == 'feedmill':
+            completion += ' 후 첫 사료 수확'
+        return completion
     if kind == 'research_completed':
         return f'{research.NODES[ref]["항목"]} Lv.{condition["rank"]} 완료' + suffix
     if kind == 'mission_reward_claimed':
@@ -257,16 +293,25 @@ def condition_label(condition, *, include_id=True):
         return name + ' ' + action + suffix
     if kind == 'story_completed':
         return ref[-1] + '장 완료 이력' + ('(선택한 분기 한 개)' if ref == 'chapter-6' else '') + suffix
+    if kind == 'connected_exhibits':
+        return f'공룡 전시 {condition["amount"]}곳을 정문에 연결해 안전하게 운영'
+    if kind == 'viewing_improvements':
+        return f'전시 {condition["amount"]}곳의 실제 관람 혼잡 완화'
+    if kind == 'expanded_habitat_observation':
+        return '넓힌 육상 서식지의 새 칸에 배치한 공룡의 유료 관람'
     assert kind == 'paid_admissions'
     return f'실제 유료 입장 누적 {condition["amount"]:,}명 이상 (기존 totalVisitors)'
 
 
 def goal_label(row, *, include_id=True):
-    return ' 또는 '.join(condition_label(c, include_id=include_id) for c in row['conditions']['any_of'])
+    return ' 또는 '.join(condition_label(c, include_id=include_id, park_level=row['park_level'])
+                     for c in row['conditions']['any_of'])
 
 
 def condition_gate_label(condition):
     """Short native preparation label; full recursive prerequisites remain in refs."""
+    if condition['kind'] in LONG_TERM_COUNTERS:
+        return '정상 운영과 조사 이력'
     gate = native_constraints(condition)
     parts = [f'Park{gate["min_park"]} 이상', f'연구소 Lv.{gate["min_lab"]} 준비']
     ref = condition['ref']
@@ -275,8 +320,8 @@ def condition_gate_label(condition):
         permission = missions[ref]['research']
         if ':' in permission:
             parts.append(acquisition.research_label(permission))
-        elif permission == 'analysis2_lab5_park15':
-            parts.append(acquisition.research_label('gene-analysis:2'))
+        elif permission == 'analysis1_lab3_park15':
+            parts.append(acquisition.research_label('gene-analysis:1'))
     elif condition['kind'] == 'building_completed' and ref in followup.SPECIAL:
         parts.append(acquisition.research_label(followup.SPECIAL[ref]['research']))
     if gate.get('story_refs') and condition['kind'] != 'story_completed':
@@ -285,8 +330,18 @@ def condition_gate_label(condition):
 
 
 def goal_condition_label(row, *, include_id=True):
-    return ' 또는 '.join(condition_label(c, include_id=include_id) + ' (' + condition_gate_label(c) + ')'
-                       for c in row['conditions']['any_of'])
+    def label(condition):
+        value = condition_label(condition, include_id=include_id, park_level=row['park_level'])
+        return value + ' (' + condition_gate_label(condition) + ')'
+
+    return ' 또는 '.join(label(condition) for condition in row['conditions']['any_of'])
+
+
+def goal_claim_xp(goal):
+    park = goal['park_level']
+    if park not in SELECTIVE_GROWTH_LEVELS:
+        return goal['xp']
+    return experience(park) // 2
 
 
 def level_rows():
@@ -351,7 +406,7 @@ def summary():
             'transitions': len(levels), 'goals': len(levels) * len(TRACKS),
             'new_goal_xp': sum(r['new_xp'] for r in levels),
             'cumulative_to_park50': sum(experience(n) for n in range(1, 50)),
-            'remaining_at_park50': 0, 'implementation': 'planning_only',
-            'duration_status': 'economy_and_live_play_unverified',
+            'remaining_at_park50': 0, 'implementation': 'growth_goals_connected',
+            'duration_status': 'not_measured_by_static_model',
             'requires_all_69_research_max': False, 'requires_all_83_species': False,
             'requires_all_15_recipes': False, 'new_repeat_xp': False}

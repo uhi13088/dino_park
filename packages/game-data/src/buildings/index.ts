@@ -4,19 +4,47 @@
  * 실제 기능: TASK.md / 역할·통합 검토: docs/current/buildings.md
  */
 
-import { BuildingType, BuildingCategory, FIRST_HYBRID_HABITAT_ID } from '@dino-park/shared';
-import { FUEL_DEPOT_TYPE_ID } from '../production';
+import {
+  BuildingType,
+  BuildingCategory,
+  FIRST_HYBRID_HABITAT_ID,
+  ICE_CREAM_STALL_ID,
+  ICE_CREAM_STALL_UNLOCK_LEVEL,
+  PARK_ADMISSION,
+  PARK_DINOSAUR_RIDES,
+  PARK_HARBOR,
+  PARK_LEADER_BENEFITS,
+  PARK_RESORT,
+  leaderDiscountedAmount,
+} from '@dino-park/shared';
+import { FEED_FACTORY_TYPE_ID, FUEL_DEPOT_TYPE_ID, METAL_WORKSHOP_TYPE_ID } from '../production';
 import {
   GOLD_VAULT_ID,
+  MARINE_CARE_RESEARCH_ID,
   RESEARCH_FACILITY_UPGRADES,
   RESEARCH_LAB_ID,
   RESEARCH_STORAGE_ID,
 } from '../research/progression';
 import { SECURITY_CENTER_LEVEL_ONE_STATS, SECURITY_CENTER_TYPE_ID } from './security-center';
 import { MAX_VIEWING_PLATFORM_LEVEL, VIEWING_PLATFORM_BASE_STATS } from './viewing-platform';
+import {
+  PARK_ENTRANCE_LEVELS,
+  getParkEntranceStats,
+  getParkEntranceUpgrade,
+} from './park-entrance';
 
 export * from './security-center';
 export * from './viewing-platform';
+export * from './park-entrance';
+
+export const MARINE_AQUARIUM_TYPE_ID = 'habitat-marine-aquarium';
+
+// Keep the original upgrade scale and refund basis for saves without a construction receipt.
+export const ORIGINAL_CONSTRUCTION_GOLD: Readonly<Partial<Record<string, number>>> = {
+  [FIRST_HYBRID_HABITAT_ID]: 12000,
+  [MARINE_AQUARIUM_TYPE_ID]: 50000,
+  [SECURITY_CENTER_TYPE_ID]: 20000,
+};
 
 // === 크기별 사이즈 ===
 const SIZE = {
@@ -104,7 +132,7 @@ const DINOSAUR_HABITATS: BuildingType[] = [
     constructionTime: 180,
     unlockCondition: {
       parkLevel: 5,
-      cost: { gold: 12000, materials: { wood: 40, stone: 30 } },
+      cost: { gold: 6000, materials: { wood: 40, stone: 30 } },
     },
     description: '스테고케라톱스처럼 온순한 하이브리드를 안전하게 전시하는 서식지입니다.',
   },
@@ -122,13 +150,14 @@ const DINOSAUR_HABITATS: BuildingType[] = [
     },
     size: SIZE.XL,
     unlockCondition: {
+      research: { technologyId: 'care-aerial', level: 1 },
       parkLevel: 15,
       cost: { gold: 30000 },
     },
     description: '거대한 유리 돔 구조의 익룡 서식지. 높은 횃대와 비행 공간이 있습니다.',
   },
   {
-    id: 'habitat-marine-aquarium',
+    id: MARINE_AQUARIUM_TYPE_ID,
     name: 'Marine Aquarium',
     nameKo: '해양관',
     category: BuildingCategory.DINOSAUR,
@@ -142,7 +171,8 @@ const DINOSAUR_HABITATS: BuildingType[] = [
     size: SIZE.XL,
     unlockCondition: {
       parkLevel: 20,
-      cost: { gold: 50000 },
+      research: { technologyId: MARINE_CARE_RESEARCH_ID, level: 1 },
+      cost: { gold: 35000 },
     },
     description: '거대한 유리 수조가 있는 해양 생물 서식지. 수중 관람 구역이 포함됩니다.',
   },
@@ -160,6 +190,7 @@ const DINOSAUR_HABITATS: BuildingType[] = [
     },
     size: SIZE.L,
     unlockCondition: {
+      research: { technologyId: 'care-desert', level: 1 },
       parkLevel: 8,
       cost: { gold: 10000 },
     },
@@ -179,6 +210,7 @@ const DINOSAUR_HABITATS: BuildingType[] = [
     },
     size: SIZE.L,
     unlockCondition: {
+      research: { technologyId: 'care-volcanic', level: 1 },
       parkLevel: 25,
       cost: { gold: 40000 },
     },
@@ -198,6 +230,7 @@ const DINOSAUR_HABITATS: BuildingType[] = [
     },
     size: SIZE.L,
     unlockCondition: {
+      research: { technologyId: 'care-glacier', level: 1 },
       parkLevel: 22,
       cost: { gold: 35000 },
     },
@@ -450,6 +483,22 @@ const VISITOR_FACILITIES: BuildingType[] = [
 // === 편의 시설 (12종) ===
 const AMENITY_FACILITIES: BuildingType[] = [
   {
+    id: PARK_RESORT.buildingTypeId,
+    name: 'Small Crescent Bay Resort',
+    nameKo: '소형 리조트',
+    category: BuildingCategory.AMENITY,
+    maxLevel: 1,
+    constructionTime: 600,
+    baseStats: { capacity: PARK_RESORT.roomCapacity, revenue: 0, maintenanceCost: 0, space: 16 },
+    size: SIZE.XL,
+    unlockCondition: {
+      parkLevel: PARK_HARBOR.upgrades[3].requiredParkLevel,
+      cost: { gold: 6000, materials: { wood: 80, stone: 60 } },
+    },
+    description:
+      '선착장 Lv.3을 완공하면 지을 수 있어요. 정문에서 관람길을 연결해 투숙객을 맞이하세요.',
+  },
+  {
     id: 'amenity-food-court',
     name: 'Food Court',
     nameKo: '푸드코트',
@@ -564,23 +613,23 @@ const AMENITY_FACILITIES: BuildingType[] = [
     description: '야외 좌석이 있는 아늑한 카페. 공룡 테마 컵 로고가 있습니다.',
   },
   {
-    id: 'amenity-ice-cream-shop',
+    id: ICE_CREAM_STALL_ID,
     name: 'Ice Cream Shop',
-    nameKo: '아이스크림샵',
+    nameKo: '아이스크림 가게',
     category: BuildingCategory.AMENITY,
     maxLevel: 10,
     baseStats: {
       capacity: 15,
-      revenue: 200,
+      revenue: 0,
       maintenanceCost: 25,
       space: 1,
     },
     size: SIZE.S,
     unlockCondition: {
-      parkLevel: 3,
+      parkLevel: ICE_CREAM_STALL_UNLOCK_LEVEL,
       cost: { gold: 4000 },
     },
-    description: '아이스크림 콘 간판이 있는 귀여운 상점. 분홍색과 흰색 컬러입니다.',
+    description: '관람길 옆에서 손님이 잠깐 쉬어요. 옆길에 놓으면 주 관람길이 넓게 열려요.',
   },
   {
     id: 'amenity-dino-restaurant',
@@ -723,7 +772,23 @@ const PRODUCTION_FACILITIES: BuildingType[] = [
     description: '깊은 바다와 장거리 특수 원정에 쓸 연료를 생산합니다.',
   },
   {
-    id: 'production-feed-factory',
+    id: METAL_WORKSHOP_TYPE_ID,
+    name: 'Steelworks',
+    nameKo: '제철소',
+    category: BuildingCategory.PRODUCTION,
+    maxLevel: 1,
+    constructionTime: 180,
+    baseStats: { capacity: 0, revenue: 0, maintenanceCost: 0, space: 4 },
+    size: SIZE.M,
+    unlockCondition: {
+      parkLevel: 5,
+      requiresFirstHero: true,
+      cost: { gold: 4000, materials: { wood: 20, stone: 20 } },
+    },
+    description: '건설과 연구에 쓸 금속을 자동으로 모읍니다. 쌓인 금속은 눌러서 수확할 수 있어요.',
+  },
+  {
+    id: FEED_FACTORY_TYPE_ID,
     name: 'Feed Factory',
     nameKo: '사료 공장',
     category: BuildingCategory.PRODUCTION,
@@ -731,15 +796,15 @@ const PRODUCTION_FACILITIES: BuildingType[] = [
     baseStats: {
       capacity: 0,
       revenue: 0,
-      maintenanceCost: 100,
+      maintenanceCost: 0,
       space: 4,
     },
     size: SIZE.M,
     unlockCondition: {
       parkLevel: 5,
-      cost: { gold: 15000 },
+      cost: { gold: 4000 },
     },
-    description: '사일로와 컨베이어가 있는 사료 생산 시설입니다.',
+    description: '시간마다 공용 사료 1개를 자동 생산합니다. 보관함에 쌓인 사료를 수확하세요.',
   },
   {
     id: 'production-meat-storage',
@@ -899,7 +964,7 @@ const OPERATION_FACILITIES: BuildingType[] = [
     constructionTime: 180,
     unlockCondition: {
       parkLevel: 4,
-      cost: { gold: 20000, materials: { wood: 20, stone: 40 } },
+      cost: { gold: 8000, materials: { wood: 20, stone: 40 } },
     },
     description: '보안 카메라와 경비실이 있는 모니터링 시설. 경고등이 있습니다.',
   },
@@ -942,15 +1007,14 @@ const OPERATION_FACILITIES: BuildingType[] = [
     description: '여러 방이 있는 기숙사 건물. 편안한 외관입니다.',
   },
   {
-    id: 'operation-entrance-gate',
+    id: PARK_ADMISSION.entranceTypeId,
     name: 'Entrance Gate',
     nameKo: '입구 게이트',
     category: BuildingCategory.OPERATION,
-    maxLevel: 10,
+    maxLevel: PARK_ENTRANCE_LEVELS.length,
     baseStats: {
-      capacity: 100,
+      ...getParkEntranceStats(1),
       revenue: 0,
-      maintenanceCost: 30,
       space: 16,
     },
     size: SIZE.XL,
@@ -1111,13 +1175,61 @@ export const BUILDING_DATA: BuildingType[] = [
 ];
 
 // === 헬퍼 함수 ===
+export const DINOSAUR_RIDE_BUILDING: BuildingType = {
+  id: PARK_DINOSAUR_RIDES.buildingTypeId,
+  name: 'Dinosaur Ride Station',
+  nameKo: '공룡 체험관',
+  category: BuildingCategory.VISITOR,
+  maxLevel: 1,
+  baseCost: PARK_DINOSAUR_RIDES.constructionGold,
+  constructionTime: PARK_DINOSAUR_RIDES.constructionSeconds,
+  baseStats: { capacity: 1, revenue: 0, maintenanceCost: 0, space: 4 },
+  size: SIZE.M,
+  unlockCondition: {
+    parkLevel: PARK_DINOSAUR_RIDES.venueLevels[0],
+    cost: { gold: PARK_DINOSAUR_RIDES.constructionGold },
+  },
+  description: '연결된 전시 공룡을 배정해 별도 유료 탑승을 운영합니다.',
+};
+
 export function getBuildingById(id: string): BuildingType | undefined {
+  if (id === DINOSAUR_RIDE_BUILDING.id) return DINOSAUR_RIDE_BUILDING;
   return BUILDING_DATA.find((b) => b.id === id);
 }
 
+export function isMiraBuildingEligible(typeId: string): boolean {
+  const category = getBuildingById(typeId)?.category;
+  return (
+    (category === BuildingCategory.VISITOR || category === BuildingCategory.PRODUCTION) &&
+    typeId !== RESEARCH_STORAGE_ID &&
+    typeId !== PARK_DINOSAUR_RIDES.buildingTypeId
+  );
+}
+
+export function calculateMiraBuildingGold(
+  typeId: string,
+  leaderId: string | null | undefined,
+  baseGold: number,
+): number {
+  return leaderId === 'mira' && isMiraBuildingEligible(typeId)
+    ? leaderDiscountedAmount(baseGold, PARK_LEADER_BENEFITS.miraBuildingGoldPercent)
+    : baseGold;
+}
+
+export function hasEditableHabitatFence(typeId: string) {
+  return (
+    getBuildingById(typeId)?.category === BuildingCategory.DINOSAUR &&
+    typeId !== 'habitat-pterosaur-dome' &&
+    typeId !== 'habitat-marine-aquarium'
+  );
+}
+
 export function getGenericBuildingUpgradeQuote(typeId: string, targetLevel: number) {
+  const entrance = typeId === PARK_ADMISSION.entranceTypeId && getParkEntranceUpgrade(targetLevel);
+  if (entrance) return { gold: entrance.gold, seconds: entrance.seconds };
   const type = getBuildingById(typeId);
-  const baseCost = type?.baseCost ?? type?.unlockCondition.cost.gold ?? 1000;
+  const originalUpgradeBase = targetLevel > 1 ? ORIGINAL_CONSTRUCTION_GOLD[typeId] : undefined;
+  const baseCost = originalUpgradeBase ?? type?.baseCost ?? type?.unlockCondition.cost.gold ?? 1000;
   const baseTime = type?.constructionTime ?? 60;
   return {
     gold: Math.floor(baseCost * Math.pow(1.5, targetLevel - 1)),

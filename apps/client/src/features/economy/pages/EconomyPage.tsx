@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PARK_ADMISSION } from '@dino-park/shared';
 import { useEconomyStore } from '../stores/useEconomyStore';
 import CurrencyPanel from '../components/CurrencyPanel';
 import TransactionHistory from '../components/TransactionHistory';
@@ -124,12 +125,10 @@ function OverviewTab() {
         <div className="space-y-3">
           <RevenueItem label="시간당 수익" value={hourlyRevenue} icon="🪙" suffix="/h" />
           <RevenueItem label="일일 예상 수익" value={hourlyRevenue * 24} icon="🪙" suffix="/일" />
-          <RevenueItem
-            label="오프라인 최대 (8시간)"
-            value={hourlyRevenue * 8 * 0.5}
-            icon="🪙"
-            description="오프라인 수익은 50%"
-          />
+          <p className="text-sm text-gray-600">
+            비접속 중에는 입장객 한 명당 {PARK_ADMISSION.offlineTicketPrice}골드를 받아요. 금고가
+            차면 입장이 멈춰요.
+          </p>
         </div>
       </div>
 
@@ -151,7 +150,7 @@ function OverviewTab() {
           </li>
           <li className="flex items-start gap-2">
             <span>💡</span>
-            <span>탐험을 통해 DNA와 희귀 아이템을 획득하세요</span>
+            <span>탐험가를 파견하면 등급별 DNA 샘플과 희귀 재료를 얻을 수 있어요.</span>
           </li>
         </ul>
       </div>
@@ -165,20 +164,15 @@ function RevenueItem({
   value,
   icon,
   suffix,
-  description,
 }: {
   label: string;
   value: number;
   icon: string;
   suffix?: string;
-  description?: string;
 }) {
   return (
     <div className="flex items-center justify-between">
-      <div>
-        <p className="text-sm text-gray-600">{label}</p>
-        {description && <p className="text-xs text-gray-400">{description}</p>}
-      </div>
+      <p className="text-sm text-gray-600">{label}</p>
       <div className="flex items-center gap-1 font-bold text-yellow-600">
         <span>{icon}</span>
         <span>

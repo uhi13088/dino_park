@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
+  getBuildingById,
+  getGenericBuildingUpgradeQuote,
   SECURITY_CENTER_LEVEL_ONE_STATS,
   SECURITY_CENTER_LEVEL_TWO_UPGRADE,
 } from '@dino-park/game-data';
@@ -7,6 +9,7 @@ import type { BuildingResponse } from '@dino-park/shared';
 import { useCompleteBuilding, useUpgradeBuilding } from '@/api';
 import { useResources } from '@/api/queries/resources';
 import { Button } from '@/components/ui';
+import { formatFacilityCountdown } from '@/utils/facilityCountdown';
 
 interface Props {
   building: BuildingResponse;
@@ -26,7 +29,13 @@ export default function SecurityCenterPanel({
   const isWorking = status === 'CONSTRUCTING' || status === 'UPGRADING';
   const completedLevel = status === 'UPGRADING' ? building.level - 1 : building.level;
   const plan = SECURITY_CENTER_LEVEL_TWO_UPGRADE;
-  const canUpgrade = status === 'ACTIVE' && building.level === plan.targetLevel - 1;
+  const targetLevel = building.level + 1;
+  const canUpgrade =
+    status === 'ACTIVE' && targetLevel <= (getBuildingById(building.typeId)?.maxLevel ?? 1);
+  const expandingSecurity = targetLevel === plan.targetLevel;
+  const quote = expandingSecurity
+    ? plan
+    : getGenericBuildingUpgradeQuote(building.typeId, targetLevel);
   const remaining = (now: number) =>
     Math.max(0, Math.ceil((Date.parse(building.completesAt ?? '') - now) / 1000));
   const [now, setNow] = useState(Date.now);
@@ -38,11 +47,13 @@ export default function SecurityCenterPanel({
 
   const remainingSeconds = building.completesAt ? remaining(now) : undefined;
   const stock = resources.data?.inventory ?? [];
-  const needsMaterials = Object.entries(plan.materials).some(
-    ([material, required]) =>
-      (stock.find((item) => item.material === material)?.amount ?? 0) < required,
-  );
-  const canAfford = resources.data !== undefined && resources.data.gold >= plan.gold;
+  const needsMaterials =
+    expandingSecurity &&
+    Object.entries(plan.materials).some(
+      ([material, required]) =>
+        (stock.find((item) => item.material === material)?.amount ?? 0) < required,
+    );
+  const canAfford = resources.data !== undefined && resources.data.gold >= quote.gold;
   const error = upgrade.error ?? complete.error;
   const stats = completedLevel === 1 ? SECURITY_CENTER_LEVEL_ONE_STATS : plan;
 
@@ -51,7 +62,7 @@ export default function SecurityCenterPanel({
       className="w-full space-y-2 border-t border-slate-200 pt-3 text-sm"
       aria-label="보안센터 강화"
     >
-      {status !== 'CONSTRUCTING' && completedLevel <= plan.targetLevel && (
+      {status !== 'CONSTRUCTING' && (
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-semibold">Lv.{completedLevel}</span>
           <p className="text-green-800">
@@ -62,13 +73,17 @@ export default function SecurityCenterPanel({
       {canUpgrade && (
         <>
           <p>
-            {plan.gold.toLocaleString('ko-KR')}골드 · 목재 {plan.materials.wood}개 · 석재{' '}
-            {plan.materials.stone}개 · {Math.floor(plan.seconds / 60)}분 {plan.seconds % 60}초
+            {quote.gold.toLocaleString('ko-KR')}골드
+            {expandingSecurity
+              ? ` · 목재 ${plan.materials.wood}개 · 석재 ${plan.materials.stone}개 · ${Math.floor(plan.seconds / 60)}분 ${plan.seconds % 60}초`
+              : ` · ${formatFacilityCountdown(quote.seconds)}`}
           </p>
-          <p className="text-slate-600">
-            완공 시 유지비 {plan.maintenanceCost}골드/시간 · 위험종 유지비{' '}
-            {plan.hazardousUpkeepReductionPercent}% 절감
-          </p>
+          {expandingSecurity && (
+            <p className="text-slate-600">
+              완공 시 유지비 {plan.maintenanceCost}골드/시간 · 위험종 유지비{' '}
+              {plan.hazardousUpkeepReductionPercent}% 절감
+            </p>
+          )}
           {resources.error ? (
             <Button variant="outline" className="min-h-11" onClick={() => void resources.refetch()}>
               자원 정보 다시 확인
@@ -82,9 +97,9 @@ export default function SecurityCenterPanel({
               className="min-h-11"
               disabled={!canAfford}
               isLoading={upgrade.isPending}
-              onClick={() => upgrade.mutate({ id: building.id, targetLevel: plan.targetLevel })}
+              onClick={() => upgrade.mutate({ id: building.id, targetLevel })}
             >
-              보안센터 Lv.2 강화
+              보안센터 Lv.{targetLevel} 강화
             </Button>
           )}
           {resources.data && !canAfford && (

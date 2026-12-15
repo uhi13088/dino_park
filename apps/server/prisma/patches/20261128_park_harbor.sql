@@ -1,0 +1,1 @@
+ALTER TABLE "parks" ADD COLUMN IF NOT EXISTS "harborService" JSONB;

@@ -17,16 +17,22 @@ const StoryPage = lazy(() => import('@features/story/pages/StoryPage'));
 const ShopPage = lazy(() => import('@features/shop/pages/ShopPage'));
 const GreatFigurePage = lazy(() => import('@features/greatFigure/pages/GreatFigurePage'));
 
+import { ReturningReports } from './features/exploration/components/CollectResults';
 function App() {
   return (
     <Suspense fallback={<LoadingScreen />}>
+      <ReturningReports />
       <Routes>
         <Route path="/" element={<MainLayout />}>
           <Route index element={<HomePage />} />
           <Route path="park" element={<ParkPage />} />
           <Route path="park/safari" element={<ParkSafariPage />} />
-          <Route path="park/safari-preview" element={<SafariPreviewPage />} />
-          <Route path="park/3d-preview" element={<StegosaurusRealtimePage />} />
+          {import.meta.env.DEV && (
+            <>
+              <Route path="park/safari-preview" element={<SafariPreviewPage />} />
+              <Route path="park/3d-preview" element={<StegosaurusRealtimePage />} />
+            </>
+          )}
           <Route path="dinosaur" element={<DinosaurPage />} />
           <Route path="exploration" element={<ExplorationPage />} />
           <Route path="research" element={<ResearchPage />} />

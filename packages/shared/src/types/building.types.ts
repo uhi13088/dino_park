@@ -4,6 +4,7 @@
  */
 
 import { BaseEntity } from './common.types';
+import type { TechnologyPrerequisite } from './technology.types';
 
 // 건물 카테고리
 export enum BuildingCategory {
@@ -46,6 +47,8 @@ export interface BuildingType {
   size: { width: number; height: number };
   unlockCondition: {
     parkLevel: number;
+    requiresFirstHero?: boolean;
+    research?: TechnologyPrerequisite;
     cost: { gold: number; materials?: Record<string, number> };
   };
   description: string;

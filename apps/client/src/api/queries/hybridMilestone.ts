@@ -13,7 +13,7 @@ type LegacyDriveRewardState = {
 };
 
 type SynthesisAction =
-  | { kind: 'safety' | 'prepare' | 'claim' }
+  | { kind: 'safety' | 'prepare' | 'claim' | 'restore' }
   | { kind: 'start'; parentIds: string[] };
 
 export function useLegacyDriveReward() {
@@ -74,6 +74,7 @@ export function useFirstSynthesisAction() {
       for (const key of [
         queryKeys.scoutExpedition(),
         queryKeys.dinosaurs,
+        queryKeys.exhibitPlacementPreviews,
         queryKeys.currency(),
         queryKeys.park,
         queryKeys.stories,

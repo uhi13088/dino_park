@@ -1,31 +1,46 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  getSafariBarrierGold,
+  getSafariBarrierLayoutIssue,
+  getBoundaryCornerCutShape,
+  getBoundaryCornerCutsIssue,
+  getBoundaryFloorArea,
   getSafariCarnivoreSizeIssue,
   getSafariExpansionGold,
+  inspectSafariContainment,
   inspectSafariLayout,
   isSafariRouteUsable,
   PARK_SAFARI,
+  suggestSafariSecondaryBarrier,
+  type SafariBarrierSegment,
+  type BoundaryCornerCut,
   type SafariTile,
   type SafariZoneKind,
 } from '@dino-park/shared';
 import { ApiError, useBuildings, useParkOperations } from '@/api';
 import { useParkSafari, useSaveParkSafari } from '@/api/queries/safari';
 import SafariMap from './SafariMap';
+import SafariBarrierPanel, { SafariBarrierStatus, SafariRotateButton } from './SafariBarrierPanel';
 import { safariDinosaurArt } from './drawSafariPark';
 import {
   applySafariTool,
   createSafariDraft,
+  replaceSafariBarrier,
+  rotateSafariBarrier,
+  sameSafariBarrier,
   safariDraftLayout,
   safariTileKey,
   safariZoneLabels,
   safariZones,
+  type SafariBarrierEdge,
   type SafariDraft,
+  type SafariMapTool,
   type SafariTool,
 } from './safariEditor';
 import './ParkSafariPage.css';
 
-const tools: { key: SafariTool | 'pan'; label: string; icon: string }[] = [
+const tools: { key: SafariMapTool | 'pan'; label: string; icon: string }[] = [
   {
     key: 'pan',
     label: '이동',
@@ -35,6 +50,11 @@ const tools: { key: SafariTool | 'pan'; label: string; icon: string }[] = [
     key: 'fence',
     label: '울타리',
     icon: 'M3 20V8l2-3 2 3v12m3 0V8l2-3 2 3v12m3 0V8l2-3 2 3v12M3 10h18M3 16h18',
+  },
+  {
+    key: 'barrier',
+    label: '2차 차단선',
+    icon: 'M4 19V7h16v12M8 17V4h12M4 12h16M8 7v12m4-12v12m4-12v12M3 19h18',
   },
   {
     key: 'water',
@@ -54,7 +74,7 @@ const tools: { key: SafariTool | 'pan'; label: string; icon: string }[] = [
 ];
 
 const descriptions: Record<Exclude<SafariTool, 'stop'>, string> = {
-  fence: '빈 땅을 누르거나 쓸어 우리를 넓혀요. 울타리 안에서 시작하면 그 칸을 빼요.',
+  fence: '빈 땅을 누르거나 쓸어 우리를 넓혀요. 울타리 모서리를 누르면 회전할 수 있어요.',
   water: '우리 안을 눌러 물가를 놓거나 옮겨요.',
   brush: '수풀은 공룡이 숨는 곳이에요. 정차 지점에서 물가까지의 시야를 가릴 수 있어요.',
 };
@@ -75,6 +95,7 @@ const jeepArt = '/assets/safari-encounter/jeep.webp';
 const emptyObjects: [] = [];
 
 type EditState = { revision: number; draft: SafariDraft };
+type BarrierSelection = { edge: SafariBarrierEdge; origin: SafariBarrierEdge; installed: boolean };
 type EditorStage = 0 | 1 | undefined;
 
 function BackLink() {
@@ -107,7 +128,10 @@ export default function ParkSafariPage() {
   const [edit, setEdit] = useState<EditState | null>(null);
   const liveEdit = useRef<EditState | null>(null);
   const [selectedZone, setSelectedZone] = useState<SafariZoneKind>('herbivore');
-  const [tool, setTool] = useState<SafariTool | null>('fence');
+  const [tool, setTool] = useState<SafariMapTool | null>('fence');
+  const [barrierSelection, setBarrierSelection] = useState<BarrierSelection>();
+  const [selectedCorner, setSelectedCorner] = useState<BoundaryCornerCut>();
+  const [blockedEdge, setBlockedEdge] = useState<SafariBarrierEdge>();
   const [notice, setNotice] = useState('');
   const [stage, setStage] = useState<EditorStage>();
   const [traveling, setTraveling] = useState(false);
@@ -122,8 +146,33 @@ export default function ParkSafariPage() {
   );
   const savedDraft = useMemo(() => safari && createSafariDraft(safari.layout), [safari]);
   const draft = edit?.draft ?? savedDraft;
+  const layout = useMemo(() => draft && safariDraftLayout(draft), [draft]);
+  const pathTiles = operationsRead.data?.pathTiles ?? emptyObjects;
+  const analysis = useMemo(() => {
+    if (!safari || !layout) return undefined;
+    const preview = inspectSafariLayout(layout, safari.bounds, safari.blockedTiles, {
+      existingCarnivoreTiles: safari.layout.zones.carnivore.tiles,
+      existingCarnivoreCuts: safari.layout.zones.carnivore.cornerCuts,
+    });
+    const savedRoute = safari.tour?.path;
+    const route =
+      savedRoute &&
+      !preview.issue &&
+      isSafariRouteUsable(layout, safari.bounds, safari.blockedTiles, savedRoute)
+        ? savedRoute
+        : preview.path;
+    const containment =
+      tool === 'barrier'
+        ? inspectSafariContainment(layout, safari.bounds, {
+            protectedTiles: safari.protectedTiles ?? pathTiles,
+            solidTiles: safari.solidTiles,
+            route,
+          })
+        : undefined;
+    return { route, issue: preview.issue, containment };
+  }, [layout, pathTiles, safari, tool]);
 
-  if (!safari || !draft) {
+  if (!safari || !draft || !layout || !analysis) {
     return (
       <SafariStatus>
         {safariRead.isError ? (
@@ -144,26 +193,19 @@ export default function ParkSafariPage() {
   const zone = draft.zones[selectedZone];
   const activeTour = stage !== undefined;
   const viewing = stage === undefined || traveling ? undefined : safari.tour?.views[stage];
-  const layout = safariDraftLayout(draft);
   const changed = edit !== null && JSON.stringify(layout) !== JSON.stringify(safari.layout);
   const stopCount = layout.stops.length;
-  const cost = getSafariExpansionGold(layout, safari.purchasedTiles);
+  const cost =
+    getSafariExpansionGold(layout, safari.purchasedTiles) +
+    getSafariBarrierGold(layout, safari.layout);
   const conflict = save.error instanceof ApiError && save.error.status === 409;
   const existingCarnivoreTiles = safari.layout.zones.carnivore.tiles;
-  const preview = inspectSafariLayout(layout, safari.bounds, safari.blockedTiles, {
-    existingCarnivoreTiles,
-  });
-  const savedRoute = safari.tour?.path;
-  const route =
-    savedRoute &&
-    !preview.issue &&
-    isSafariRouteUsable(layout, safari.bounds, safari.blockedTiles, savedRoute)
-      ? savedRoute
-      : preview.path;
+  const { route, containment } = analysis;
+  const breach = containment?.status === 'exposed' ? containment.exposedBreaches[0] : undefined;
   const layoutIssue =
     stopCount === 1
       ? '초식 우리 바깥과 육식 우리 안에 정차 지점을 한 곳씩 놓아주세요.'
-      : preview.issue;
+      : analysis.issue;
   const zoneIssue = selectedZone === 'carnivore' ? safari.carnivoreUnavailableReason : null;
   const eligible = safari.dinosaurs.filter((dino) => dino.zoneKind === selectedZone);
   const unavailable = !canEdit || save.isPending;
@@ -177,13 +219,18 @@ export default function ParkSafariPage() {
   function resetEdit() {
     liveEdit.current = null;
     setEdit(null);
+    setBarrierSelection(undefined);
+    setSelectedCorner(undefined);
+    setBlockedEdge(undefined);
     setNotice('');
     save.reset();
   }
 
   function applyTool(tile: SafariTile, remove: boolean) {
-    if (unavailable || !tool) return;
+    if (unavailable || !tool || tool === 'barrier') return;
     if (save.error && !conflict) save.reset();
+    setSelectedCorner(undefined);
+    setBlockedEdge(undefined);
     const before = liveEdit.current?.draft ?? draft!;
     const result = applySafariTool(
       before,
@@ -196,6 +243,138 @@ export default function ParkSafariPage() {
     );
     if (result.draft !== before) changeDraft(result.draft);
     setNotice(result.message ?? '');
+  }
+
+  const selectedBarrier = barrierSelection?.edge;
+  const barrierSegment = barrierSelection?.installed
+    ? draft.secondaryBarrier?.find((segment) => sameSafariBarrier(segment, barrierSelection.edge))
+    : undefined;
+
+  function getBarrierIssue(candidate: SafariDraft) {
+    const next = safariDraftLayout(candidate);
+    return (
+      getSafariBarrierLayoutIssue(next, safari!.bounds, safari!.blockedTiles) ??
+      (!layoutIssue && next.stops.length === 2
+        ? inspectSafariLayout(next, safari!.bounds, safari!.blockedTiles, {
+            existingCarnivoreTiles,
+            existingCarnivoreCuts: safari!.layout.zones.carnivore.cornerCuts,
+          }).issue
+        : undefined)
+    );
+  }
+
+  function editBarrier(segment?: SafariBarrierSegment) {
+    if (!barrierSelection || unavailable || !draft) return;
+    if (save.error && !conflict) save.reset();
+    const before = liveEdit.current?.draft ?? draft;
+    const next = barrierSelection.installed
+      ? replaceSafariBarrier(before, barrierSelection.edge, segment)
+      : segment
+        ? { ...before, secondaryBarrier: [...(before.secondaryBarrier ?? []), segment] }
+        : before;
+    const barrierIssue = segment && getBarrierIssue(next);
+    if (barrierIssue) {
+      setBlockedEdge(segment);
+      setNotice(barrierIssue);
+      return;
+    }
+    changeDraft(next);
+    setBarrierSelection({ ...barrierSelection, installed: !!segment });
+    setBlockedEdge(undefined);
+    setNotice('');
+  }
+
+  function rotateBarrier() {
+    if (!barrierSelection || unavailable || !draft) return;
+    if (save.error && !conflict) save.reset();
+    const edge = rotateSafariBarrier(blockedEdge ?? barrierSelection.edge, barrierSelection.origin);
+    const segment: SafariBarrierSegment = barrierSegment
+      ? { ...barrierSegment, ...edge, axis: edge.axis }
+      : { ...edge, kind: 'fence' };
+    const before = liveEdit.current?.draft ?? draft;
+    const next = barrierSegment
+      ? replaceSafariBarrier(before, barrierSelection.edge, segment)
+      : { ...before, secondaryBarrier: [...(before.secondaryBarrier ?? []), segment] };
+    const barrierIssue = getBarrierIssue(next);
+    if (!barrierSegment || !barrierIssue) setBarrierSelection({ ...barrierSelection, edge });
+    if (barrierIssue) {
+      setBlockedEdge(edge);
+      setNotice(barrierIssue);
+      return;
+    }
+    if (barrierSegment) changeDraft(next);
+    setBlockedEdge(undefined);
+    setNotice('');
+  }
+
+  function rotateCorner() {
+    if (!selectedCorner) return;
+    const cut = selectedCorner;
+    if (unavailable || !draft || !safari || !layout) return;
+    if (save.error && !conflict) save.reset();
+    const before = liveEdit.current?.draft ?? draft;
+    const pen = before.zones[selectedZone];
+    const saved = pen.cornerCuts ?? [];
+    const previous = saved.find((entry) => safariTileKey(entry.tile) === safariTileKey(cut.tile));
+    const removing = previous?.corner === cut.corner;
+    const cornerCuts = saved.filter((entry) => entry !== previous);
+    if (!removing) cornerCuts.push(cut);
+    const next = { ...before, zones: { ...before.zones, [selectedZone]: { ...pen, cornerCuts } } };
+    const issue =
+      getBoundaryCornerCutsIssue(cornerCuts, pen.tiles, [
+        ...pen.water,
+        ...pen.brush,
+        ...before.stops.filter((tile): tile is SafariTile => tile !== null),
+      ]) ??
+      (selectedZone === 'carnivore'
+        ? getSafariCarnivoreSizeIssue(
+            pen.tiles,
+            existingCarnivoreTiles,
+            cornerCuts,
+            safari.layout.zones.carnivore.cornerCuts,
+          )
+        : getBoundaryFloorArea(pen.tiles, cornerCuts) < PARK_SAFARI.minTiles.herbivore
+          ? '초식 우리가 너무 작아요. 먼저 우리를 넓혀주세요.'
+          : null) ??
+      (!layoutIssue && layout.stops.length === 2
+        ? inspectSafariLayout(safariDraftLayout(next), safari.bounds, safari.blockedTiles, {
+            existingCarnivoreTiles,
+            existingCarnivoreCuts: safari.layout.zones.carnivore.cornerCuts,
+          }).issue
+        : undefined);
+    if (issue) {
+      setBlockedEdge({ from: cut.tile, to: cut.tile, axis: getBoundaryCornerCutShape(cut).axis });
+      setNotice(issue);
+      return;
+    }
+    changeDraft(next);
+    setBlockedEdge(undefined);
+    setNotice('');
+  }
+
+  function surroundCarnivorePen() {
+    if (unavailable || !draft || !safari || !layout) return;
+    if (save.error && !conflict) save.reset();
+    const { segments, omitted } = suggestSafariSecondaryBarrier(layout, safari.bounds, {
+      blockedTiles: safari.blockedTiles,
+      route,
+    });
+    const existing = draft.secondaryBarrier ?? [];
+    const added = segments.filter(
+      (candidate) => !existing.some((edge) => sameSafariBarrier(edge, candidate)),
+    );
+    const next = { ...draft, secondaryBarrier: [...existing, ...added] };
+    const barrierIssue = getSafariBarrierLayoutIssue(
+      safariDraftLayout(next),
+      safari.bounds,
+      safari.blockedTiles,
+    );
+    if (barrierIssue) {
+      setNotice(barrierIssue);
+      return;
+    }
+    if (added.length) changeDraft(next);
+    setNotice(omitted ? '설치할 수 없는 구간이 있어요. 열린 통로를 확인하세요.' : '');
   }
 
   function assignDinosaur(id: string, remove = false) {
@@ -211,7 +390,7 @@ export default function ParkSafariPage() {
   }
 
   function saveDraft() {
-    if (!edit || layoutIssue || cost > safari!.gold || unavailable) return;
+    if (!edit || !safari || !layout || layoutIssue || cost > safari.gold || unavailable) return;
     save.mutate(
       { revision: edit.revision, layout },
       {
@@ -240,7 +419,7 @@ export default function ParkSafariPage() {
     ? `파크 Lv.${PARK_SAFARI.unlockParkLevel}에 열려요.`
     : tool === 'stop'
       ? stopDescriptions[selectedZone]
-      : tool && descriptions[tool];
+      : tool && tool !== 'barrier' && descriptions[tool];
 
   return (
     <main className="park-safari">
@@ -249,15 +428,37 @@ export default function ParkSafariPage() {
           safari={safari}
           draft={draft}
           buildings={buildingRead.data?.buildings ?? emptyObjects}
-          pathTiles={operationsRead.data?.pathTiles ?? emptyObjects}
+          pathTiles={pathTiles}
+          pathEdges={operationsRead.data?.pathEdges}
+          fences={operationsRead.data?.fenceLayout}
           zone={selectedZone}
           tool={tool}
           stage={stage}
           traveling={traveling}
           route={route}
+          barrierSelection={selectedBarrier}
+          blockedEdge={blockedEdge}
+          cornerSelection={selectedCorner}
+          breachPath={!activeTour ? breach?.path : undefined}
           canEdit={canEdit && !save.isPending}
           onArrive={arrive}
           onApply={applyTool}
+          onBarrierSelect={(edge) => {
+            setBarrierSelection({
+              edge,
+              origin: edge,
+              installed: !!draft.secondaryBarrier?.some((segment) =>
+                sameSafariBarrier(segment, edge),
+              ),
+            });
+            setBlockedEdge(undefined);
+            setNotice('');
+          }}
+          onCornerSelect={(cut) => {
+            setSelectedCorner(cut);
+            setBlockedEdge(undefined);
+            setNotice('');
+          }}
         />
         <header className="park-safari__header">
           <BackLink />
@@ -281,6 +482,10 @@ export default function ParkSafariPage() {
                   disabled={save.isPending}
                   onClick={() => {
                     setTool(key === 'pan' ? null : key);
+                    setBarrierSelection(undefined);
+                    setSelectedCorner(undefined);
+                    setBlockedEdge(undefined);
+                    if (key === 'barrier') setSelectedZone('carnivore');
                     setNotice('');
                   }}
                 >
@@ -367,94 +572,138 @@ export default function ParkSafariPage() {
           </>
         ) : (
           <>
-            <div className="park-safari__zones" aria-label="사육 구역 선택">
-              {safariZones.map((kind) => (
-                <button
-                  type="button"
-                  key={kind}
-                  aria-pressed={selectedZone === kind}
-                  onClick={() => {
-                    setSelectedZone(kind);
-                    setNotice('');
-                  }}
-                >
-                  {safariZoneLabels[kind]}
-                </button>
-              ))}
-            </div>
+            {tool === 'barrier' && canEdit ? (
+              <SafariBarrierStatus assessment={containment} breach={breach} />
+            ) : (
+              <div className="park-safari__zones" aria-label="사육 구역 선택">
+                {safariZones.map((kind) => (
+                  <button
+                    type="button"
+                    key={kind}
+                    aria-pressed={selectedZone === kind}
+                    onClick={() => {
+                      setSelectedZone(kind);
+                      setSelectedCorner(undefined);
+                      setBlockedEdge(undefined);
+                      setNotice('');
+                    }}
+                  >
+                    {safariZoneLabels[kind]}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="park-safari__rail-body">
-              {guide && <p className="park-safari__tool-help">{guide}</p>}
-              {canEdit && selectedZone === 'carnivore' && tool === 'fence' && (
-                <p className="park-safari__pen-size">
-                  <strong>{zone.tiles.length}칸</strong> 확보. 새 우리는 최소 {minimum}칸, 가로와
-                  세로가 각각 {PARK_SAFARI.carnivoreMinSpan}칸 이상이어야 해요.
-                </p>
-              )}
-              {tool === 'stop' && canEdit && (
-                <div className="park-safari__route-steps">
-                  <span>정차 지점 {stopCount} / 2</span>
-                  {stopCount > 0 && (
-                    <button
-                      type="button"
-                      disabled={save.isPending}
-                      onClick={() => {
-                        changeDraft({ ...draft, stops: [null, null] });
-                        setNotice('');
-                      }}
-                    >
-                      지우기
-                    </button>
+              {tool === 'barrier' && canEdit ? (
+                <SafariBarrierPanel
+                  ready={layout.zones.carnivore.tiles.length > 0}
+                  disabled={unavailable}
+                  selected={!!selectedBarrier}
+                  segment={barrierSegment}
+                  onRotate={rotateBarrier}
+                  onSurround={surroundCarnivorePen}
+                  onSetFence={() => {
+                    if (!selectedBarrier || barrierSegment?.kind === 'fence') return;
+                    const { from, to, axis } = selectedBarrier;
+                    editBarrier({ from, to, axis, kind: 'fence' });
+                  }}
+                  onSetGate={() => {
+                    if (selectedBarrier && barrierSegment?.kind !== 'gate') {
+                      editBarrier({
+                        ...(barrierSegment ?? selectedBarrier),
+                        kind: 'gate',
+                        open: false,
+                      });
+                    }
+                  }}
+                  onToggleGate={() => {
+                    if (barrierSegment?.kind === 'gate')
+                      editBarrier({ ...barrierSegment, open: !barrierSegment.open });
+                  }}
+                  onRemove={() => editBarrier()}
+                />
+              ) : (
+                <>
+                  {canEdit && tool === 'fence' && selectedCorner && (
+                    <SafariRotateButton disabled={unavailable} onClick={rotateCorner} />
                   )}
-                </div>
-              )}
-              {zoneIssue && canEdit && <p className="park-safari__hidden">{zoneIssue}</p>}
-              <section className="park-safari__assign">
-                <h2>공룡 배치</h2>
-                {assigned.length > 0 && (
-                  <ul aria-label="우리 안의 공룡">
-                    {assigned.map((dino) => (
-                      <li key={dino.id}>
-                        <span>{dino.name}</span>
+                  {guide && !(tool === 'fence' && selectedCorner) && (
+                    <p className="park-safari__tool-help">{guide}</p>
+                  )}
+                  {canEdit && selectedZone === 'carnivore' && tool === 'fence' && (
+                    <p className="park-safari__pen-size">
+                      <strong>{zone.tiles.length}칸</strong> 확보. 새 우리는 최소 {minimum}칸,
+                      가로와 세로가 각각 {PARK_SAFARI.carnivoreMinSpan}칸 이상이어야 해요.
+                    </p>
+                  )}
+                  {tool === 'stop' && canEdit && (
+                    <div className="park-safari__route-steps">
+                      <span>정차 지점 {stopCount} / 2</span>
+                      {stopCount > 0 && (
                         <button
                           type="button"
-                          disabled={unavailable}
-                          onClick={() => assignDinosaur(dino.id, true)}
-                          aria-label={`${dino.name} 빼기`}
+                          disabled={save.isPending}
+                          onClick={() => {
+                            changeDraft({ ...draft, stops: [null, null] });
+                            setNotice('');
+                          }}
                         >
-                          빼기
+                          지우기
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {!assignmentPossible && assigned.length === 0 && !penReady && canEdit && (
-                  <p>공룡을 들이려면 우리를 조금 더 넓혀주세요.</p>
-                )}
-                {assignmentPossible &&
-                  (availableDinos.length ? (
-                    <select
-                      aria-label="공룡 배치"
-                      value=""
-                      disabled={unavailable}
-                      onChange={(event) => assignDinosaur(event.target.value)}
-                    >
-                      <option value="" disabled>
-                        보유 공룡 선택
-                      </option>
-                      {availableDinos.map((dino) => (
-                        <option key={dino.id} value={dino.id}>
-                          {dino.name}
-                          {dino.isInPark ? ' · 전시 중' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  ) : assigned.length === 0 ? (
-                    <p>
-                      보유한 {selectedZone === 'herbivore' ? '스테고사우루스' : '티라노사우루스'}가
-                      있어야 배치할 수 있어요.
-                    </p>
-                  ) : null)}
-              </section>
+                      )}
+                    </div>
+                  )}
+                  {zoneIssue && canEdit && <p className="park-safari__hidden">{zoneIssue}</p>}
+                  <section className="park-safari__assign">
+                    <h2>공룡 배치</h2>
+                    {assigned.length > 0 && (
+                      <ul aria-label="우리 안의 공룡">
+                        {assigned.map((dino) => (
+                          <li key={dino.id}>
+                            <span>{dino.name}</span>
+                            <button
+                              type="button"
+                              disabled={unavailable}
+                              onClick={() => assignDinosaur(dino.id, true)}
+                              aria-label={`${dino.name} 빼기`}
+                            >
+                              빼기
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {!assignmentPossible && assigned.length === 0 && !penReady && canEdit && (
+                      <p>공룡을 들이려면 우리를 조금 더 넓혀주세요.</p>
+                    )}
+                    {assignmentPossible &&
+                      (availableDinos.length ? (
+                        <select
+                          aria-label="공룡 배치"
+                          value=""
+                          disabled={unavailable}
+                          onChange={(event) => assignDinosaur(event.target.value)}
+                        >
+                          <option value="" disabled>
+                            보유 공룡 선택
+                          </option>
+                          {availableDinos.map((dino) => (
+                            <option key={dino.id} value={dino.id}>
+                              {dino.name}
+                              {dino.isInPark ? ' · 전시 중' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : assigned.length === 0 ? (
+                        <p>
+                          보유한{' '}
+                          {selectedZone === 'herbivore' ? '스테고사우루스' : '티라노사우루스'}가
+                          있어야 배치할 수 있어요.
+                        </p>
+                      ) : null)}
+                  </section>
+                </>
+              )}
             </div>
             <div className="park-safari__rail-footer">
               {(notice || issue) && (

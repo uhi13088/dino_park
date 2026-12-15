@@ -183,6 +183,12 @@ const EGG_MISSIONS = [
   ),
 ];
 
+const OPTIONAL_NATURAL_EGG_MISSION_IDS = new Set<string>(SCOUT_NATURAL_TARGETS.map(([id]) => id));
+
+export function isOptionalNaturalEggScoutMission(id: string): boolean {
+  return OPTIONAL_NATURAL_EGG_MISSION_IDS.has(id);
+}
+
 const RESEARCH_MISSION_MINUTES: Partial<Record<string, number>> = {
   'exp-apex-tracking': 110,
   'exp-deep-expedition': 90,
@@ -226,7 +232,7 @@ const MATERIAL_MISSIONS = [
     '외곽 온천 변이세포 채집',
     25 * MINUTE_SECONDS,
     450,
-    { ...researched('gene-analysis', 2), parkLevel: 15 },
+    { ...researched('gene-analysis', 1), labLevel: 3, parkLevel: 15 },
     [sample(ResearchMaterial.MUTATION_CELL, MaterialQuality.MIDDLE, 1)],
   ),
   collection(

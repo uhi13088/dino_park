@@ -26,6 +26,7 @@ export {
   useDinosaurs,
   useDinosaurCodex,
   useClaimStarterPark,
+  useDinosaurPlacementPreview,
   usePlaceDinosaur,
   useRemoveDinosaurFromPark,
   useDinosaur,

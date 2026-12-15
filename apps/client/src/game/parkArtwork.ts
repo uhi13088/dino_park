@@ -1,10 +1,16 @@
-import { BUILDING_DATA, FUEL_DEPOT_TYPE_ID, SECURITY_CENTER_TYPE_ID } from '@dino-park/game-data';
+import {
+  BUILDING_DATA,
+  FUEL_DEPOT_TYPE_ID,
+  METAL_WORKSHOP_TYPE_ID,
+  SECURITY_CENTER_TYPE_ID,
+} from '@dino-park/game-data';
 import {
   BuildingCategory,
   FIRST_HYBRID_HABITAT_ID,
   FIRST_HYBRID_LAB_ID,
   FIRST_HYBRID_SPECIES_ID,
   PARK_ADMISSION,
+  PARK_DINOSAUR_RIDES,
   type BuildingResponse,
 } from '@dino-park/shared';
 import { buildingIds } from './buildingRasterManifest.json';
@@ -23,8 +29,24 @@ const platformCovered = '/assets/buildings/viewing-platform-lv5.webp';
 const parasaurolophusFolder = '/assets/dinosaurs/parasaurolophus';
 
 export const entranceGateId = PARK_ADMISSION.entranceTypeId;
-const openGatePath = buildingRaster(`${entranceGateId}-open`);
+export const isParkEntrance = (typeId: string) => typeId === entranceGateId;
+const openGatePath = '/assets/buildings/entrance-pavilion-bay-open.webp';
+const closedGatePath = '/assets/buildings/entrance-pavilion-bay-closed.webp';
+export const entranceGateThumbnail = (isOpen = false): string =>
+  isOpen ? openGatePath : closedGatePath;
 export type BuildingRaster = { path: string; groundAnchorY?: number };
+const rideStationArtwork = { path: buildingRaster('visitor-tour-train') } satisfies BuildingRaster;
+
+export function getBuildingArtworkSpan({ width, height }: { width: number; height: number }) {
+  const tiles = Math.min(width, height);
+  // Leave some ground visible between buildings on adjacent tiles.
+  const inset = Math.min(0.16, tiles / 8);
+  return tiles - 2 * inset;
+}
+
+export function getBuildingGroundAnchor(width: number, height: number, raster?: BuildingRaster) {
+  return raster?.groundAnchorY ?? Math.max(0.5, 1 - width / (4 * height));
+}
 
 export const HABITAT_FENCE_UPGRADE_LEVEL = 5;
 export const SAFARI_CARNIVORE_FENCE_HEIGHT = 32;
@@ -46,7 +68,7 @@ const reinforcedHabitatArtwork = new Map<string, BuildingRaster>(
 );
 
 const existingBuildingArtwork = new Map<string, BuildingRaster>([
-  [entranceGateId, { path: buildingRaster(entranceGateId), groundAnchorY: 0.604 }],
+  [entranceGateId, { path: closedGatePath }],
   [PARK_ADMISSION.platformTypeId, { path: platformDefault }],
   [FIRST_HYBRID_LAB_ID, { path: buildingRaster(FIRST_HYBRID_LAB_ID), groundAnchorY: 0.644 }],
   [
@@ -54,6 +76,7 @@ const existingBuildingArtwork = new Map<string, BuildingRaster>([
     { path: buildingRaster('production-lumberyard'), groundAnchorY: 0.748 },
   ],
   ['production-quarry', { path: buildingRaster('production-quarry'), groundAnchorY: 0.664 }],
+  [METAL_WORKSHOP_TYPE_ID, { path: buildingRaster(METAL_WORKSHOP_TYPE_ID), groundAnchorY: 0.71 }],
   [FUEL_DEPOT_TYPE_ID, { path: buildingRaster(FUEL_DEPOT_TYPE_ID), groundAnchorY: 0.61 }],
   ['habitat-carnivore', { path: buildingRaster('habitat-carnivore-electric') }],
   [
@@ -95,6 +118,7 @@ export const parasaurolophusArtwork = {
 export const dinosaurRasterArtwork = new Map([
   [parasaurolophusArtwork.speciesId, { path: parasaurolophusArtwork.idle, width: 66 }],
   ['iguanodon', { path: '/assets/dinosaurs/iguanodon/idle.webp', width: 76 }],
+  ['edmontosaurus', { path: '/assets/dinosaurs/edmontosaurus/idle.webp', width: 90 }],
   ['triceratops', { path: '/assets/dinosaurs/triceratops/idle.webp', width: 78 }],
   ['stegosaurus', { path: '/assets/dinosaurs/stegosaurus/idle.webp', width: 96 }],
   ['tyrannosaurus-rex', { path: '/assets/dinosaurs/tyrannosaurus-rex/idle.webp', width: 112 }],
@@ -103,7 +127,7 @@ export const dinosaurRasterArtwork = new Map([
 
 export const parkTexturePaths = [
   ...[...dinosaurArt, ...starterHabitats].map(placeholder),
-  ...Array.from(existingBuildingArtwork.values(), ({ path }) => path),
+  ...new Set(Array.from(existingBuildingArtwork.values(), ({ path }) => path)),
   openGatePath,
   platformCovered,
 ];
@@ -144,6 +168,7 @@ export function getBuildingRasterArtwork(
   typeId: string,
   completedLevel = 1,
 ): BuildingRaster | undefined {
+  if (typeId === PARK_DINOSAUR_RIDES.buildingTypeId) return rideStationArtwork;
   const reinforced =
     completedLevel >= HABITAT_FENCE_UPGRADE_LEVEL
       ? reinforcedHabitatArtwork.get(typeId)
@@ -155,6 +180,6 @@ export function buildingArtwork(typeId: string, completedLevel = 1, gateOpen = f
   if (typeId === PARK_ADMISSION.platformTypeId) {
     return completedLevel >= 5 ? platformCovered : platformDefault;
   }
-  if (typeId === entranceGateId && gateOpen) return openGatePath;
+  if (isParkEntrance(typeId)) return entranceGateThumbnail(gateOpen);
   return getBuildingRasterArtwork(typeId, completedLevel)?.path ?? fallbackBuildingArtwork(typeId);
 }

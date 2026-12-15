@@ -1,0 +1,332 @@
+[
+  {
+    "id": "first-guests",
+    "level": 1,
+    "title": "파라의 첫 관람객",
+    "action": "파라를 돌보고 전시를 개장해 첫 입장 목표 10명을 채우세요.",
+    "nextUse": "첫 관람대 공사비에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 150
+    }
+  },
+  {
+    "id": "first-iguanodon",
+    "level": 2,
+    "title": "초원에서 온 이구아노돈",
+    "action": "초원 정찰에서 받은 이구아노돈 알을 부화하고 개체를 받으세요.",
+    "nextUse": "화석 계곡에서 원종 알을 찾는 파견 준비비에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 50
+    }
+  },
+  {
+    "id": "first-triceratops",
+    "level": 3,
+    "title": "트리케라톱스 부화",
+    "action": "트리케라톱스 알을 부화하고 개체를 받으세요.",
+    "nextUse": "부모 공룡 한 마리에게 사료를 주세요.",
+    "reward": {
+      "kind": "feed",
+      "amount": 1
+    }
+  },
+  {
+    "id": "first-stegosaurus",
+    "level": 3,
+    "title": "스테고사우루스 부화",
+    "action": "스테고사우루스 알을 부화하고 개체를 받으세요.",
+    "nextUse": "부모 공룡 한 마리에게 사료를 주세요.",
+    "reward": {
+      "kind": "feed",
+      "amount": 1
+    }
+  },
+  {
+    "id": "safety-inspection",
+    "level": 4,
+    "title": "첫 합성 전 안전 점검",
+    "action": "두 원종과 보안센터를 준비하고 첫 합성 화면에서 안전 점검을 마치세요.",
+    "nextUse": "첫 스테고케라톱스 합성비에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 200
+    }
+  },
+  {
+    "id": "first-hybrid-exhibit",
+    "level": 5,
+    "title": "첫 하이브리드 전시",
+    "action": "첫 스테고케라톱스를 호환 서식지에 전시하세요.",
+    "nextUse": "입장 수속 연구에 필요한 목재 5개 중 2개를 마련해요.",
+    "reward": {
+      "kind": "wood",
+      "amount": 2
+    }
+  },
+  {
+    "id": "growth-5",
+    "level": 5,
+    "title": "첫 전시의 운영 기반",
+    "action": "DNA 연구소 완공, 입장 수속 연구, 폐연구소 촉매 회수, 유료 입장 100명 중 한 목표의 XP를 받으세요.",
+    "nextUse": "입장 수속이나 환경 적응 연구에 석재를 쓰세요.",
+    "reward": {
+      "kind": "stone",
+      "amount": 2
+    }
+  },
+  {
+    "id": "growth-6",
+    "level": 6,
+    "title": "운영과 탐험 중 첫 선택",
+    "action": "환경 적응 연구 뒤 운영 또는 탐험 경로 하나의 XP를 받으세요.",
+    "nextUse": "다음 전시를 열거나 화석 계곡을 재조사할 때 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 60
+    }
+  },
+  {
+    "id": "growth-7",
+    "level": 7,
+    "title": "두 번째 성장 투자",
+    "action": "전시 4곳과 동시 관람객 70명을 달성하거나, 현장 지도화와 원정 보고서를 갖춰 선택 경로 XP를 받으세요.",
+    "nextUse": "다음 시설 강화나 단서 대조 연구에 목재를 쓰세요.",
+    "reward": {
+      "kind": "wood",
+      "amount": 3
+    }
+  },
+  {
+    "id": "growth-8",
+    "level": 8,
+    "title": "파크 기반 다지기",
+    "action": "사료 공장 강화와 수확, 조사 보고서 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "정문이나 창고 강화에 석재를 보태세요.",
+    "reward": {
+      "kind": "stone",
+      "amount": 3
+    }
+  },
+  {
+    "id": "growth-9",
+    "level": 9,
+    "title": "첫 저장 시설 투자",
+    "action": "창고 강화, 전시 4곳 운영 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "시설 고도화 연구나 서식지 확장을 준비하세요.",
+    "reward": {
+      "kind": "wood",
+      "amount": 4
+    }
+  },
+  {
+    "id": "growth-10",
+    "level": 10,
+    "title": "혼잡한 곳 살피기",
+    "action": "전시 한 곳의 혼잡을 실제로 줄이거나 다른 성장 목표를 달성해 첫 분야 XP를 받으세요.",
+    "nextUse": "공룡이 있는 구역의 확장이나 시설 강화에 석재를 쓰세요.",
+    "reward": {
+      "kind": "stone",
+      "amount": 4
+    }
+  },
+  {
+    "id": "growth-11",
+    "level": 11,
+    "title": "정문과 전시 점검",
+    "action": "입장 수속 연구, 전시 혼잡 개선 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "시설 강화나 다음 공사에 목재를 보태세요.",
+    "reward": {
+      "kind": "wood",
+      "amount": 4
+    }
+  },
+  {
+    "id": "growth-12",
+    "level": 12,
+    "title": "다음 원종 준비",
+    "action": "지정 원종 알 회수, 전시 5곳 운영 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "새로 들인 공룡을 돌보는 데 쓰세요.",
+    "reward": {
+      "kind": "feed",
+      "amount": 2
+    }
+  },
+  {
+    "id": "growth-13",
+    "level": 13,
+    "title": "시설과 연구 넓히기",
+    "action": "사료 공장 강화와 수확, 육식 원종 연구 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "전시 중인 공룡의 다음 급식에 쓰세요.",
+    "reward": {
+      "kind": "feed",
+      "amount": 2
+    }
+  },
+  {
+    "id": "growth-14",
+    "level": 14,
+    "title": "새 조사 지역 준비",
+    "action": "현장 지도화 연구, 딜로포사우루스 알 회수 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "변이 분화구 기초 조사 준비비에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 100
+    }
+  },
+  {
+    "id": "growth-15",
+    "level": 15,
+    "title": "변이 조사와 전시 정비",
+    "action": "외곽 온천 표본대 보고서 수령, 전시 5곳 운영 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "해안 조사에 필요한 연구나 시설 강화에 목재를 쓰세요.",
+    "reward": {
+      "kind": "wood",
+      "amount": 5
+    }
+  },
+  {
+    "id": "growth-16",
+    "level": 16,
+    "title": "해안의 첫 표본",
+    "action": "이크티오사우루스 지정 알 회수, 관람대 강화 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "다음 원정의 파견 준비비에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 120
+    }
+  },
+  {
+    "id": "growth-17",
+    "level": 17,
+    "title": "관람 동선과 원정 범위",
+    "action": "정문 강화, 플레시오사우루스 지정 알 회수 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "다음 시설 강화나 서식지 확장에 석재를 쓰세요.",
+    "reward": {
+      "kind": "stone",
+      "amount": 5
+    }
+  },
+  {
+    "id": "growth-18",
+    "level": 18,
+    "title": "넓힌 서식지의 첫 손님",
+    "action": "확장한 칸의 공룡에 유료 관람을 받거나 다른 성장 목표를 달성해 첫 분야 XP를 받으세요.",
+    "nextUse": "해양 생물 사육 연구에 필요한 목재를 마련해요.",
+    "reward": {
+      "kind": "wood",
+      "amount": 5
+    }
+  },
+  {
+    "id": "growth-19",
+    "level": 19,
+    "title": "해양관 개장 준비",
+    "action": "해양 생물 사육 연구, 전시 7곳 운영 등 네 분야 중 하나에서 첫 성장 XP를 받으세요.",
+    "nextUse": "해양관 기본 공사비 35,000골드의 5%를 마련해요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 1750
+    }
+  },
+  {
+    "id": "marine-observation",
+    "level": 20,
+    "title": "해양관 첫 유료 관람",
+    "action": "해양 생물 사육을 연구하고 해양관에 호환종을 전시해 첫 유료 관람을 받으세요.",
+    "nextUse": "다음 해안 조사 준비비에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 150
+    }
+  },
+  {
+    "id": "milestone-21",
+    "level": 21,
+    "title": "전시와 탐사 재개",
+    "action": "파견 보고서 한 건을 받거나 전시 한 곳의 혼잡을 줄이세요.",
+    "nextUse": "사육 관리 Lv.1 연구비 3,000골드에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 200
+    }
+  },
+  {
+    "id": "milestone-24",
+    "level": 24,
+    "title": "다음 공사와 연구",
+    "action": "기술 한 단계를 연구하거나 시설 한 곳의 강화를 마치세요.",
+    "nextUse": "금고 Lv.3 강화에 필요한 목재 25개 중 3개를 마련해요.",
+    "reward": {
+      "kind": "wood",
+      "amount": 3
+    }
+  },
+  {
+    "id": "milestone-28",
+    "level": 28,
+    "title": "새 관람 공간과 조사 지점",
+    "action": "서로 다른 두 스팟의 보고서를 받거나 확장한 서식지에서 첫 유료 관람을 받으세요.",
+    "nextUse": "흔적 대조 Lv.2 연구비 4,400골드에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 300
+    }
+  },
+  {
+    "id": "milestone-32",
+    "level": 32,
+    "title": "사육과 관람 환경",
+    "action": "사육 연구 한 단계를 마치거나 관람 공간을 개선해 해당 전시의 혼잡을 줄이세요.",
+    "nextUse": "교감 훈련 Lv.1 연구에 필요한 석재 20개 중 3개를 마련해요.",
+    "reward": {
+      "kind": "stone",
+      "amount": 3
+    }
+  },
+  {
+    "id": "milestone-36",
+    "level": 36,
+    "title": "생산시설의 첫 수확",
+    "action": "운영 연구 한 단계를 마치거나 생산시설을 강화한 뒤 그 시설에서 수확하세요.",
+    "nextUse": "생산 공정 Lv.1 연구비 5,000골드에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 350
+    }
+  },
+  {
+    "id": "milestone-40",
+    "level": 40,
+    "title": "파크 밖과 안의 확장",
+    "action": "서로 다른 두 지역의 보고서를 받거나 서로 다른 시설 두 곳의 강화를 마치세요.",
+    "nextUse": "현장 지도화 Lv.2 연구에 필요한 목재 30개 중 4개를 마련해요.",
+    "reward": {
+      "kind": "wood",
+      "amount": 4
+    }
+  },
+  {
+    "id": "milestone-45",
+    "level": 45,
+    "title": "두 분야의 새 성과",
+    "action": "시설 완공·강화, 연구 완료, 파견 보고서 수령, 전시 운영 개선 중 두 분야에서 새 성과를 내세요.",
+    "nextUse": "환경 적응 Lv.4 연구비 10,000골드에 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 550
+    }
+  },
+  {
+    "id": "milestone-50",
+    "level": 50,
+    "title": "다음 파크 프로젝트",
+    "action": "Lv.49에서 두 번째 성장 목표의 XP를 받아 파크 Lv.50에 도달하세요.",
+    "nextUse": "다음 연구나 전시 공사를 시작할 때 보태세요.",
+    "reward": {
+      "kind": "gold",
+      "amount": 800
+    }
+  }
+]

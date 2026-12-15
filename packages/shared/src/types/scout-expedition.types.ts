@@ -3,6 +3,7 @@ import type { DriveMissionId } from './drive-expedition.types';
 
 export type ScoutReward =
   | { type: 'egg'; speciesId: string; hatchSeconds: number }
+  | { type: 'report'; title: string }
   | {
       type: 'materials';
       items: { material: ResearchMaterial; quality: MaterialQuality; amount: number }[];
@@ -55,6 +56,7 @@ export interface ScoutReport {
 }
 
 export interface ParkScout {
+  transferFrom?: string;
   id: string;
   name: string;
   experience: number;
@@ -62,6 +64,8 @@ export interface ParkScout {
   mobilityLevel: number;
   responseLevel: number;
   assignment: ScoutReport | null;
+  reservation?: Pick<ScoutReport, 'spotId' | 'missionId'> & { startsAt: string };
+  readyReports?: ScoutReport[];
 }
 
 export type ScoutMissionBlocker =
@@ -69,6 +73,22 @@ export type ScoutMissionBlocker =
   | { kind: 'lab' | 'park'; level: number };
 
 export interface ScoutExpeditionState {
+  fieldNotes?: { risk: number; compare: number; goals: number };
+  repeatedMaterials?: string[];
+  hybridSurvey?: HybridSurveyProgress;
+  surveyRefund?: number;
+  suggested?: {
+    id: string;
+    stars: number;
+    spot: string;
+    title: string;
+    gold: number;
+    seconds: number;
+    scoutId: string;
+  };
+  growthHint?: string;
+  cappedMissions?: string[];
+  repeatTargets?: string[];
   serverNow: string;
   gold: number;
   fuel: number;
@@ -77,7 +97,16 @@ export interface ScoutExpeditionState {
   scouts: ParkScout[];
   hireDiamondCost: number | null;
   hireBlockedReason?: string;
-  missions: Record<string, { blockedReason?: string; blocker?: ScoutMissionBlocker }>;
+  supportBySpot?: Record<string, number>;
+  missions: Record<
+    string,
+    {
+      blockedReason?: string;
+      blocker?: ScoutMissionBlocker;
+      leaderDurationReductionPercent?: number;
+      repeatTerms?: Pick<ScoutMission, 'seconds' | 'reward'>;
+    }
+  >;
   lastReport?: ScoutReport;
 }
 
@@ -87,10 +116,44 @@ export interface DispatchScoutRequest {
   missionId: string;
 }
 
+export interface ReserveScoutRequest extends DispatchScoutRequest {
+  afterAssignmentId: string;
+}
+
 export interface HireScoutRequest {
   slot: number;
 }
 
 export function scoutTravelSeconds(seconds: number, mobilityLevel: number): number {
   return Math.max(30, Math.ceil((seconds * (11 - mobilityLevel)) / 10));
+}
+
+export interface HybridSurveyTrip {
+  spotId: string;
+  missionId: string;
+  material: ResearchMaterial;
+  amount: number;
+  seconds: number;
+  gold: number;
+}
+export interface HybridSurveyEstimate {
+  scoutId: string;
+  trips: HybridSurveyTrip[];
+  seconds: number;
+  gold: number;
+  signature: string;
+  remaining: { material: ResearchMaterial; amount: number }[];
+  blockedReason?: string;
+}
+export interface HybridSurveyProgress {
+  id: string;
+  scoutId: string;
+  selection: import('./experimental-hybrid.types').ExperimentalHybridSelection;
+  prepaid: number;
+  reserved: number;
+  started: number;
+  skipped: number;
+  total: number;
+  ready: number;
+  endsAt: string;
 }

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  ParkGrowthResponse,
-  ParkGrowthRouteId,
-  ParkGrowthStage,
-  ParkResponse,
+import {
+  PARK_GROWTH_CARRYOVER_GOAL_ID,
+  type ParkGrowthResponse,
+  type ParkGrowthRouteId,
+  type ParkGrowthStage,
+  type ParkResponse,
 } from '@dino-park/shared';
 import { api, tokenManager } from '../client';
 import { queryKeys } from './index';
@@ -15,7 +16,12 @@ const growthPath = '/parks/me/growth';
 
 type GrowthAction =
   | { kind: 'start-research'; stage?: ParkGrowthStage }
-  | { kind: 'claim'; goalId: ParkGrowthResponse['goals'][number]['id']; stage?: ParkGrowthStage }
+  | {
+      kind: 'claim';
+      goalId: ParkGrowthResponse['goals'][number]['id'] | typeof PARK_GROWTH_CARRYOVER_GOAL_ID;
+      stage?: ParkGrowthStage;
+    }
+  | { kind: 'claim-pair'; stage: ParkGrowthStage; ids: string[] }
   | { kind: 'claim-route'; routeId: ParkGrowthRouteId; stage: 6 | 7 };
 
 const growthStageKey = (stage: ParkGrowthStage) => [...parkGrowthKey, stage] as const;
@@ -41,6 +47,8 @@ export function useParkGrowth(stage: ParkGrowthStage = 5) {
     refetchInterval: (query) => {
       const state = query.state.data;
       if (state && 'research' in state && state.research.status === 'running') return 1000;
+      if (state && 'choices' in state && state.choices && state.level >= state.targetLevel)
+        return false;
       if (state && 'routes' in state && state.routes) {
         if (state.level >= state.targetLevel) return false;
       } else if (state?.goals.every(({ status }) => status === 'claimed')) return false;
@@ -55,14 +63,19 @@ export function useParkGrowthAction() {
   return useMutation({
     mutationFn: async (action: GrowthAction) => {
       const path =
-        action.kind === 'claim'
-          ? `${growthPath}/goals/${action.goalId}/claim`
-          : action.kind === 'claim-route'
-            ? `${growthPath}/routes/${action.routeId}/claim`
-            : `${growthPath}/research/start`;
+        action.kind === 'claim-pair'
+          ? growthPath + '/goals/claim-pair'
+          : action.kind === 'claim'
+            ? `${growthPath}/goals/${action.goalId}/claim`
+            : action.kind === 'claim-route'
+              ? `${growthPath}/routes/${action.routeId}/claim`
+              : `${growthPath}/research/start`;
       const stage = action.stage ?? 5;
       return validateStage(
-        await api.post<ParkGrowthResponse>(`${path}${stageQuery(stage)}`, {}),
+        await api.post<ParkGrowthResponse>(
+          `${path}${stageQuery(stage)}`,
+          action.kind === 'claim-pair' ? { ids: action.ids } : {},
+        ),
         stage,
       );
     },
@@ -84,6 +97,7 @@ export function useParkGrowthAction() {
         park ? { ...park, level: state.level, exp: state.exp } : undefined,
       );
       for (const key of [
+        queryKeys.parkGuide(),
         queryKeys.parkMe(),
         queryKeys.parkOperations(),
         queryKeys.currency(),
@@ -93,5 +107,14 @@ export function useParkGrowthAction() {
       ])
         void client.invalidateQueries({ queryKey: key });
     },
+  });
+}
+
+export function useManageExhibit(stage: ParkGrowthStage) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post(growthPath + '/stable/' + encodeURIComponent(id) + stageQuery(stage), {}),
+    onSuccess: () => client.invalidateQueries({ queryKey: growthStageKey(stage) }),
   });
 }

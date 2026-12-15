@@ -4,10 +4,17 @@ import { SECURITY_CENTER_TYPE_ID, resolveDinosaurSpecies } from '@dino-park/game
 import {
   PARK_SAFARI,
   SAFARI_ZONES,
+  getBoundaryFloorArea,
+  getPathDiagonalShoulders,
+  getSafariBarrierGold,
   getSafariExpansionGold,
   getSafariTour,
+  inspectSafariContainment,
   inspectSafariLayout,
   isSafariRouteUsable,
+  getParkLandBounds,
+  readParkParcelBounds,
+  resolveParkIslandLayout,
   type ParkSafariResponse,
   type SafariBounds,
   type SafariDinosaur,
@@ -23,8 +30,11 @@ import {
   entranceExit,
   footprint,
   safariExhibitSafetyIssue,
+  type AdmissionWorld,
 } from './park-admission.logic';
+import { parkFenceCutTiles } from './park-fence-state';
 import { ParkOperationsService } from './park-operations.service';
+import { assertNormalParkOperation } from './park-recovery.state';
 import { readSafariLayout, readSafariState, type SafariState } from './park-safari-state';
 
 const safariParkQuery = {
@@ -37,8 +47,21 @@ type Tx = Prisma.TransactionClient;
 
 const key = ({ x, y }: SafariTile) => `${x},${y}`;
 
+function parkSafariBounds(
+  park: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY' | 'earlyParcel' | 'islandParcelIds'>,
+): SafariBounds {
+  const { gridSizeX, gridSizeY } = park;
+  const earlyParcel = readParkParcelBounds(park.earlyParcel);
+  const islandParcelIds = park.islandParcelIds;
+  const bounds = getParkLandBounds(gridSizeX, gridSizeY, earlyParcel, islandParcelIds);
+  return earlyParcel || islandParcelIds?.length
+    ? { ...bounds, baseWidth: gridSizeX, baseHeight: gridSizeY, earlyParcel, islandParcelIds }
+    : bounds;
+}
+
 function listSafariDinosaurs(park: SafariPark): SafariDinosaur[] {
   return park.dinosaurs.flatMap((dinosaur) => {
+    if (dinosaur.isRelief) return [];
     const species = resolveDinosaurSpecies(dinosaur);
     if (!species) return [];
     const zoneKind = PARK_SAFARI.species[species.id as keyof typeof PARK_SAFARI.species];
@@ -68,7 +91,7 @@ function validateDinosaurs(layout: SafariLayout, available: SafariDinosaur[]) {
       assigned.add(id);
       space += dinosaur.space;
     }
-    if (space > zone.tiles.length)
+    if (space > getBoundaryFloorArea(zone.tiles, zone.cornerCuts))
       throw new BadRequestException('공룡들이 함께 지낼 수 있도록 우리를 넓혀주세요.');
     if (kind === 'carnivore' && zone.dinosaurIds.length > 1)
       throw new BadRequestException('티라노사우루스는 한 우리에 한 마리씩 배치해주세요.');
@@ -76,18 +99,29 @@ function validateDinosaurs(layout: SafariLayout, available: SafariDinosaur[]) {
   return [...assigned];
 }
 
-function blockedTilesForSafari(park: SafariPark, at: number) {
+function safariPlacementMap(park: SafariPark, at: number) {
   const admission = admissionSnapshot(park, at);
   const exit = admission.entrance && entranceExit(admission.entrance, park);
-  const reserved = [
-    ...park.buildings.flatMap(footprint),
+  const solidTiles = park.buildings.flatMap(footprint);
+  const protectedTiles = [
+    ...new Map(
+      [...admission.pathTiles, ...(exit ? [exit] : [])].map((tile) => [key(tile), tile]),
+    ).values(),
+  ];
+  const blocked = [
+    ...solidTiles,
+    ...parkFenceCutTiles(park.fenceLayout),
     ...park.dinosaurs
       .filter(({ isInPark }) => isInPark)
       .map(({ positionX: x, positionY: y }) => ({ x, y })),
-    ...admission.pathTiles,
-    ...(exit ? [exit] : []),
+    ...protectedTiles,
+    ...admission.pathEdges.flatMap(({ from, to }) => getPathDiagonalShoulders(from, to)),
   ];
-  return [...new Map(reserved.map((tile) => [key(tile), tile])).values()];
+  return {
+    blockedTiles: [...new Map(blocked.map((tile) => [key(tile), tile])).values()],
+    protectedTiles,
+    solidTiles,
+  };
 }
 
 function withAvailableDinosaurs(layout: SafariLayout, available: SafariDinosaur[]): SafariLayout {
@@ -100,8 +134,8 @@ function withAvailableDinosaurs(layout: SafariLayout, available: SafariDinosaur[
     }),
   });
   return {
+    ...layout,
     zones: { herbivore: filter('herbivore'), carnivore: filter('carnivore') },
-    stops: layout.stops,
   };
 }
 
@@ -127,6 +161,7 @@ function updateSavedRoute(
     const migratedLayout = { ...layout, stops: [first, stop] };
     const { issue, path } = inspectSafariLayout(migratedLayout, bounds, blocked, {
       existingCarnivoreTiles: tiles,
+      existingCarnivoreCuts: layout.zones.carnivore.cornerCuts,
     });
     if (!issue) return { ...saved, revision, layout: migratedLayout, path };
   }
@@ -156,11 +191,12 @@ export class ParkSafariService {
   }
 
   save(userId: string, revision: number, input: unknown) {
-    const layout = readSafariLayout(input);
-    if (!layout) throw new BadRequestException('우리, 장식, 정차 지점의 배치를 확인해주세요.');
+    const requested = readSafariLayout(input);
+    if (!requested)
+      throw new BadRequestException('우리, 장식, 정차 지점과 2차 차단선 배치를 확인해주세요.');
     return this.prisma.$transaction(async (tx) => {
       const { settledAt } = await this.operations.settleInTransaction(tx, userId, true, undefined, {
-        dinosaurIds: SAFARI_ZONES.flatMap((kind) => layout.zones[kind].dinosaurIds),
+        dinosaurIds: SAFARI_ZONES.flatMap((kind) => requested.zones[kind].dinosaurIds),
       });
       const at = settledAt.getTime();
       const park = await tx.park.findUniqueOrThrow({ where: { userId }, include: safariParkQuery });
@@ -169,6 +205,16 @@ export class ParkSafariService {
           `파크 Lv.${PARK_SAFARI.unlockParkLevel}부터 사파리를 꾸밀 수 있어요.`,
         );
       const saved = readSafariState(park.safariLayout);
+      const layout: SafariLayout = { ...requested, zones: { ...requested.zones } };
+      if (layout.secondaryBarrier === undefined && saved.layout.secondaryBarrier?.length) {
+        layout.secondaryBarrier = saved.layout.secondaryBarrier;
+      }
+      for (const kind of SAFARI_ZONES) {
+        const savedCuts = saved.layout.zones[kind].cornerCuts;
+        if (layout.zones[kind].cornerCuts === undefined && savedCuts?.length) {
+          layout.zones[kind] = { ...layout.zones[kind], cornerCuts: savedCuts };
+        }
+      }
       if (revision !== saved.revision) {
         if (
           revision + 1 === saved.revision &&
@@ -178,17 +224,28 @@ export class ParkSafariService {
         throw new ConflictException('다른 화면에서 사파리를 바꿨어요. 최신 배치를 불러와주세요.');
       }
 
-      const blocked = blockedTilesForSafari(park, at);
-      const bounds = { width: park.gridSizeX, height: park.gridSizeY };
-      const review = inspectSafariLayout(layout, bounds, blocked, {
+      const { blockedTiles } = safariPlacementMap(park, at);
+      const bounds = parkSafariBounds(park);
+      const review = inspectSafariLayout(layout, bounds, blockedTiles, {
         existingCarnivoreTiles: saved.layout.zones.carnivore.tiles,
+        existingCarnivoreCuts: saved.layout.zones.carnivore.cornerCuts,
       });
       if (review.issue) throw new BadRequestException(review.issue);
       const assigned = validateDinosaurs(layout, listSafariDinosaurs(park));
       const safetyIssue = safariExhibitSafetyIssue(park, layout.zones.carnivore.dinosaurIds, at);
       if (safetyIssue) throw new BadRequestException(safetyIssue);
-      const gold = getSafariExpansionGold(layout, saved.purchasedTiles);
-      if (gold) await this.resources.spendGold(tx, userId, gold, '사파리 우리 부지 구매');
+      const expansionGold = getSafariExpansionGold(layout, saved.purchasedTiles);
+      const barrierGold = getSafariBarrierGold(layout, saved.layout);
+      const total = expansionGold + barrierGold;
+      if (total) {
+        assertNormalParkOperation(park);
+        const reason = expansionGold
+          ? barrierGold
+            ? '사파리 2차 차단선 설치 및 부지 구매'
+            : '사파리 우리 부지 구매'
+          : '사파리 2차 차단선 설치';
+        await this.resources.spendGold(tx, userId, total, reason);
+      }
       if (assigned.length)
         await tx.dinosaur.updateMany({
           where: { parkId: park.id, isInPark: true, id: { in: assigned } },
@@ -201,7 +258,9 @@ export class ParkSafariService {
           herbivore: Math.max(saved.purchasedTiles.herbivore, layout.zones.herbivore.tiles.length),
           carnivore: Math.max(saved.purchasedTiles.carnivore, layout.zones.carnivore.tiles.length),
         },
-        path: isSafariRouteUsable(layout, bounds, blocked, saved.path) ? saved.path : review.path,
+        path: isSafariRouteUsable(layout, bounds, blockedTiles, saved.path)
+          ? saved.path
+          : review.path,
       };
       await updateSafariState(tx, park.id, next);
       return this.response(tx, userId, at);
@@ -218,13 +277,17 @@ export class ParkSafariService {
       existing ?? tx.park.findUniqueOrThrow({ where: { userId }, include: safariParkQuery }),
       tx.currency.findUniqueOrThrow({ where: { userId }, select: { gold: true } }),
     ]);
-    const bounds = { width: park.gridSizeX, height: park.gridSizeY };
-    const blocked = blockedTilesForSafari(park, at);
+    const bounds = parkSafariBounds(park);
+    const map = safariPlacementMap(park, at);
     const original = readSafariState(park.safariLayout);
-    const saved = updateSavedRoute(original, bounds, blocked);
+    const saved = updateSavedRoute(original, bounds, map.blockedTiles);
     if (saved !== original) await updateSafariState(tx, park.id, saved);
     const dinosaurs = listSafariDinosaurs(park);
     const layout = withAvailableDinosaurs(saved.layout, dinosaurs);
+    const { blockedTiles, protectedTiles, solidTiles } =
+      saved === original
+        ? map
+        : safariPlacementMap({ ...park, safariLayout: saved as unknown as Prisma.JsonValue }, at);
     const carnivoreUnavailableReason = park.buildings.some(
       (building) => building.typeId === SECURITY_CENTER_TYPE_ID && activeAt(building, at),
     )
@@ -235,13 +298,19 @@ export class ParkSafariService {
       parkLevel: park.level,
       gold,
       bounds,
-      blockedTiles:
-        saved === original
-          ? blocked
-          : blockedTilesForSafari(
-              { ...park, safariLayout: saved as unknown as Prisma.JsonValue },
-              at,
-            ),
+      islandLayout: resolveParkIslandLayout(
+        park.gridSizeX,
+        park.gridSizeY,
+        readParkParcelBounds(park.earlyParcel),
+      ),
+      blockedTiles,
+      protectedTiles,
+      solidTiles,
+      containment: inspectSafariContainment(layout, bounds, {
+        protectedTiles,
+        solidTiles,
+        route: saved.path,
+      }),
       dinosaurs,
       layout,
       purchasedTiles: saved.purchasedTiles,

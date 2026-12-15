@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   DispatchScoutRequest,
+  ExperimentalHybridStart,
   HireScoutRequest,
+  ReserveScoutRequest,
   ScoutExpeditionState,
 } from '@dino-park/shared';
 import { api, tokenManager } from '../client';
@@ -14,14 +16,17 @@ const endpoint = '/explorations/scouts';
 const scoutKey = queryKeys.scoutExpedition();
 
 export type ScoutAction =
+  | { kind: 'survey'; request: ExperimentalHybridStart & { signature: string; scoutId: string } }
+  | { kind: 'survey-claim' | 'survey-cancel'; id: string }
   | { kind: 'hire'; request: HireScoutRequest }
   | { kind: 'dispatch'; request: DispatchScoutRequest }
+  | { kind: 'reserve'; request: ReserveScoutRequest }
   | { kind: 'claim'; id: string };
 
-export function useScoutExpedition() {
+export function useScoutExpedition(enabled = true) {
   return useQuery({
     queryKey: scoutKey,
-    enabled: tokenManager.isAuthenticated(),
+    enabled: enabled && tokenManager.isAuthenticated(),
     queryFn: ({ signal }) => api.get<ScoutExpeditionState>(endpoint, { signal }),
     staleTime: 2500,
     refetchOnMount: 'always',
@@ -33,18 +38,37 @@ export function useScoutAction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (action: ScoutAction) => {
+      if (action.kind === 'survey')
+        return api.post<ScoutExpeditionState>(endpoint + '/survey/start', action.request);
+      if (action.kind === 'survey-claim' || action.kind === 'survey-cancel')
+        return api.post<ScoutExpeditionState>(
+          endpoint +
+            '/survey/' +
+            encodeURIComponent(action.id) +
+            (action.kind === 'survey-claim' ? '/claim' : '/cancel'),
+          {},
+        );
       if (action.kind === 'hire')
         return api.post<ScoutExpeditionState>(`${endpoint}/hire`, action.request);
       if (action.kind === 'dispatch')
         return api.post<ScoutExpeditionState>(`${endpoint}/dispatch`, action.request);
+      if (action.kind === 'reserve')
+        return api.post<ScoutExpeditionState>(`${endpoint}/reserve`, action.request);
       return api.post<ScoutExpeditionState>(`${endpoint}/reports/${action.id}/claim`);
     },
-    onMutate: () => cancelResourceReads(client),
+    onMutate: () =>
+      Promise.all([cancelResourceReads(client), client.cancelQueries({ queryKey: scoutKey })]),
     onSuccess: (state, action) => {
       client.setQueryData(scoutKey, state);
-      for (const key of [queryKeys.currency(), resourcesQueryKey])
+      for (const key of [queryKeys.currency(), queryKeys.parkRecovery(), resourcesQueryKey])
         void client.invalidateQueries({ queryKey: key });
-      if (action.kind === 'claim') {
+      for (const key of [
+        ['experimental-hybrids'],
+        ['experimental-hybrid-quote'],
+        ['survey-estimate'],
+      ])
+        void client.invalidateQueries({ queryKey: key });
+      if (action.kind === 'claim' || action.kind === 'survey-claim') {
         for (const key of [
           queryKeys.firstExpedition(),
           queryKeys.hatching,

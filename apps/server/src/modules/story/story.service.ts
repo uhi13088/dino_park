@@ -1,20 +1,23 @@
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-  ConflictException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import type { Prisma, StoryProgress } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { STORY_CHAPTERS, getChapterById, getSceneById } from '@dino-park/game-data';
+import { STORY_CHAPTERS, getChapterById as getMainChapterById } from '@dino-park/game-data';
 import { EARLY_SYNTHESIS_SAFETY_FLAG } from '@dino-park/shared';
-import type { StoryChapter, StoryChoice, StoryReward } from '@dino-park/shared';
-import { storySceneRequirement } from './story-scene-gates';
+import type { StoryChapter, StoryChoice } from '@dino-park/shared';
+import { personalChapterRequirement, storySceneRequirement } from './story-scene-gates';
+import {
+  getPersonalStoryChapter,
+  legacySeasonFlagId,
+  PERSONAL_STORY_CHAPTERS,
+} from './personal-story-definitions';
 
 type StoryDatabase = Prisma.TransactionClient;
 type SceneAction = { sceneId?: string; nextSceneId?: string; choiceId?: string };
 
 const isFollowup = (chapter: StoryChapter) => chapter.order >= 4;
+const getChapterById = (id: string) => getMainChapterById(id) ?? getPersonalStoryChapter(id);
+const getSceneById = (chapterId: string, sceneId: string) =>
+  getChapterById(chapterId)?.scenes.find(({ id }) => id === sceneId);
 
 // 호감도 레벨별 필요 경험치
 const AFFINITY_THRESHOLDS = [0, 50, 150, 300, 500, 750, 1050, 1400, 1800, 2250];
@@ -88,11 +91,16 @@ export class StoryService {
         titleKo: chapter.titleKo,
         order: chapter.order,
         scenes: chapter.scenes,
-        rewards: isFollowup(chapter) ? [] : chapter.rewards,
+        rewards: [],
         unlockCondition: chapter.unlockCondition,
       },
       progress: progress || null,
-      isUnlocked: await this.isChapterUnlocked(userId, chapter),
+      isUnlocked:
+        !!progress ||
+        (await this.hasLegacySeasonChapter(userId, chapterId)) ||
+        ((await this.isChapterUnlocked(userId, chapter)) &&
+          (!getPersonalStoryChapter(chapterId) ||
+            !(await personalChapterRequirement(this.prisma, userId, chapterId)))),
       requirement: progress?.sceneId
         ? await storySceneRequirement(this.prisma, userId, progress.sceneId)
         : undefined,
@@ -139,6 +147,64 @@ export class StoryService {
     );
   }
 
+  async getPersonalStories(userId: string) {
+    const seasonIds = PERSONAL_STORY_CHAPTERS.filter(({ season }) => season === 1).map(({ id }) =>
+      legacySeasonFlagId(id),
+    );
+    const [progress, flags] = await Promise.all([
+      this.prisma.storyProgress.findMany({ where: { userId } }),
+      this.prisma.storyFlag.findMany({
+        where: { userId, flagId: { in: seasonIds }, value: { equals: true } },
+        select: { flagId: true },
+      }),
+    ]);
+    const byChapter = new Map(progress.map((item) => [item.chapterId, item]));
+    const legacyCompleted = new Set(flags.map(({ flagId }) => flagId));
+    const completedChapter = (id: string) =>
+      !!byChapter.get(id)?.completed || legacyCompleted.has(legacySeasonFlagId(id));
+    return Promise.all(
+      PERSONAL_STORY_CHAPTERS.map(async (chapter) => {
+        const saved = byChapter.get(chapter.id);
+        const completed = completedChapter(chapter.id);
+        const priorId = String(chapter.unlockCondition.value);
+        const priorDone = completedChapter(priorId);
+        const blocked =
+          priorDone && !saved && !completed
+            ? await personalChapterRequirement(this.prisma, userId, chapter.id)
+            : undefined;
+        const isUnlocked = !!saved || completed || (!!priorDone && !blocked);
+        const prior = getChapterById(priorId);
+        return {
+          id: chapter.id,
+          title: chapter.title,
+          titleKo: chapter.titleKo,
+          group: chapter.group,
+          season: chapter.season,
+          isUnlocked,
+          isStarted: !!saved || completed,
+          isCompleted: completed,
+          currentSceneId: saved?.sceneId ?? null,
+          unlockRequirement: isUnlocked
+            ? undefined
+            : (blocked?.message ?? `${prior?.titleKo ?? '앞 장'}부터 마치세요.`),
+        };
+      }),
+    );
+  }
+
+  private async hasLegacySeasonChapter(
+    userId: string,
+    chapterId: string,
+    tx: StoryDatabase = this.prisma,
+  ) {
+    if (!/^s1-ch[1-5]$/.test(chapterId)) return false;
+    const record = await tx.storyFlag.findUnique({
+      where: { userId_flagId: { userId, flagId: legacySeasonFlagId(chapterId) } },
+      select: { value: true },
+    });
+    return record?.value === true;
+  }
+
   // ================================================================
   // 챕터 시작/진행
   // ================================================================
@@ -157,13 +223,26 @@ export class StoryService {
       const key = { userId_chapterId: { userId, chapterId } };
       const existing = await tx.storyProgress.findUnique({ where: key });
       if (existing) return this.sceneState(tx, userId, chapter, existing);
-      if (!(await this.isChapterUnlocked(userId, chapter, tx)))
+      const legacyCompleted = await this.hasLegacySeasonChapter(userId, chapterId, tx);
+      if (!legacyCompleted && !(await this.isChapterUnlocked(userId, chapter, tx)))
         throw new BadRequestException('이 챕터는 아직 해금되지 않았습니다.');
+
+      if (!legacyCompleted && getPersonalStoryChapter(chapterId)) {
+        const blocked = await personalChapterRequirement(tx, userId, chapterId);
+        if (blocked) throw new BadRequestException(blocked.message);
+      }
 
       const firstScene = await this.openingScene(tx, userId, chapter);
       const progress = await tx.storyProgress.upsert({
         where: key,
-        create: { userId, chapterId, sceneId: firstScene.id, choices: [], effects: {} },
+        create: {
+          userId,
+          chapterId,
+          sceneId: legacyCompleted ? null : firstScene.id,
+          completed: legacyCompleted,
+          choices: [],
+          effects: {},
+        },
         update: {},
       });
       return this.sceneState(tx, userId, chapter, progress);
@@ -206,7 +285,7 @@ export class StoryService {
       requirement: currentScene
         ? await storySceneRequirement(tx, userId, currentScene.id)
         : undefined,
-      rewards: progress.completed ? (isFollowup(chapter) ? [] : chapter.rewards) : undefined,
+      rewards: progress.completed ? [] : undefined,
     };
   }
 
@@ -227,6 +306,8 @@ export class StoryService {
         (action.choiceId && choices.includes(action.choiceId))
       )
         return this.sceneState(tx, userId, chapter, progress);
+      if (getPersonalStoryChapter(chapterId) && !action.sceneId)
+        throw new BadRequestException('현재 장면을 확인하고 진행하세요.');
 
       const index = chapter.scenes.findIndex((scene) => scene.id === progress.sceneId);
       const current = chapter.scenes[index];
@@ -246,12 +327,9 @@ export class StoryService {
         : choice?.nextSceneId
           ? getSceneById(chapterId, choice.nextSceneId)
           : chapter.scenes[index + 1];
-      if (isFollowup(chapter) && action.nextSceneId && action.nextSceneId !== canonical?.id)
+      if (action.nextSceneId && action.nextSceneId !== canonical?.id)
         throw new BadRequestException('현재 장면에서 이어지는 이야기로 진행해주세요.');
-      const next =
-        !isFollowup(chapter) && !choice && action.nextSceneId
-          ? getSceneById(chapterId, action.nextSceneId)
-          : canonical;
+      const next = canonical;
       if (!next) await this.assertMilestoneComplete(userId, chapterId, tx);
       if (choice) await this.processChoiceEffects(userId, choice, tx);
 
@@ -328,88 +406,7 @@ export class StoryService {
       throw new BadRequestException('챕터를 완료해야 보상을 받을 수 있습니다.');
     }
 
-    if (isFollowup(chapter)) return { rewards: [], message: '이야기 완료 기록을 확인했어요.' };
-
-    // 이미 보상을 받았는지 확인
-    const rewardFlag = `reward_claimed_${chapterId}`;
-    const alreadyClaimed = await this.hasStoryFlag(userId, rewardFlag);
-    if (alreadyClaimed) {
-      throw new ConflictException('이미 보상을 수령했습니다.');
-    }
-
-    // 보상 지급
-    const grantedRewards = await this.grantRewards(userId, chapter.rewards);
-
-    // 보상 수령 플래그 설정
-    await this.setStoryFlag(userId, rewardFlag, true);
-
-    return {
-      rewards: grantedRewards,
-      message: `${chapter.titleKo} 챕터 보상을 수령했습니다!`,
-    };
-  }
-
-  /**
-   * 보상 지급 처리
-   */
-  private async grantRewards(userId: string, rewards: StoryReward[]) {
-    const grantedRewards: Array<{ type: string; id?: string; amount?: number }> = [];
-
-    for (const reward of rewards) {
-      switch (reward.type) {
-        case 'gold':
-          if (reward.amount) {
-            await this.prisma.currency.update({
-              where: { userId },
-              data: { gold: { increment: reward.amount } },
-            });
-            grantedRewards.push({ type: 'gold', amount: reward.amount });
-          }
-          break;
-
-        case 'diamond':
-          if (reward.amount) {
-            await this.prisma.currency.update({
-              where: { userId },
-              data: { diamond: { increment: reward.amount } },
-            });
-            grantedRewards.push({ type: 'diamond', amount: reward.amount });
-          }
-          break;
-
-        case 'character':
-          if (reward.id) {
-            // 캐릭터 해금 = 호감도 시스템에 추가
-            await this.unlockCharacter(userId, reward.id);
-            grantedRewards.push({ type: 'character', id: reward.id });
-          }
-          break;
-
-        case 'dinosaur':
-          if (reward.id) {
-            // 공룡 해금 플래그 설정 (실제 공룡 생성은 별도 처리)
-            await this.setStoryFlag(userId, `dinosaur_unlocked_${reward.id}`, true);
-            grantedRewards.push({ type: 'dinosaur', id: reward.id });
-          }
-          break;
-
-        case 'building':
-          if (reward.id) {
-            await this.setStoryFlag(userId, `building_unlocked_${reward.id}`, true);
-            grantedRewards.push({ type: 'building', id: reward.id });
-          }
-          break;
-
-        case 'title':
-          if (reward.id) {
-            await this.setStoryFlag(userId, `title_unlocked_${reward.id}`, true);
-            grantedRewards.push({ type: 'title', id: reward.id });
-          }
-          break;
-      }
-    }
-
-    return grantedRewards;
+    return { rewards: [], message: '이야기 완료 기록을 확인했어요.' };
   }
 
   // ================================================================
@@ -573,7 +570,7 @@ export class StoryService {
     const flag = await this.prisma.storyFlag.findUnique({
       where: { userId_flagId: { userId, flagId } },
     });
-    return flag ? JSON.parse(flag.value as string) : null;
+    return flag ? (typeof flag.value === 'string' ? JSON.parse(flag.value) : flag.value) : null;
   }
 
   /**
@@ -581,11 +578,17 @@ export class StoryService {
    */
   async getAllStoryFlags(userId: string) {
     const flags = await this.prisma.storyFlag.findMany({
-      where: { userId },
+      where: {
+        userId,
+        NOT: [
+          { flagId: { startsWith: 'park-routine:' } },
+          { flagId: { in: ['park-duty:v1', 'park-order:v1'] } },
+        ],
+      },
     });
     return flags.reduce(
       (acc, flag) => {
-        acc[flag.flagId] = JSON.parse(flag.value as string);
+        acc[flag.flagId] = typeof flag.value === 'string' ? JSON.parse(flag.value) : flag.value;
         return acc;
       },
       {} as Record<string, unknown>,
@@ -615,7 +618,9 @@ export class StoryService {
           const prevProgress = await tx.storyProgress.findUnique({
             where: { userId_chapterId: { userId, chapterId: value } },
           });
-          return prevProgress?.completed ?? false;
+          return (
+            !!prevProgress?.completed || (await this.hasLegacySeasonChapter(userId, value, tx))
+          );
         }
         return false;
 
@@ -671,12 +676,15 @@ export class StoryService {
     const chapter = getChapterById(chapterId);
     if (!progress || !chapter) throw new NotFoundException('진행 중인 챕터를 찾을 수 없습니다.');
     if (progress.completed) return progress;
-    if (isFollowup(chapter)) throw new BadRequestException('마지막 장면까지 진행해주세요.');
-    await this.assertMilestoneComplete(userId, chapterId);
-    return this.prisma.storyProgress.update({
-      where: { userId_chapterId: { userId, chapterId } },
-      data: { completed: true },
-    });
+    const terminal = chapter.scenes.at(-1);
+    if (
+      isFollowup(chapter) ||
+      !terminal ||
+      progress.sceneId !== terminal.id ||
+      terminal.choices?.length
+    )
+      throw new BadRequestException('마지막 장면까지 진행해주세요.');
+    return (await this.advanceScene(userId, chapterId, { sceneId: terminal.id })).progress;
   }
 
   private async assertMilestoneComplete(
@@ -707,7 +715,7 @@ export class StoryService {
    */
   async getStoryStats(userId: string) {
     const progress = await this.prisma.storyProgress.findMany({
-      where: { userId },
+      where: { userId, chapterId: { in: STORY_CHAPTERS.map(({ id }) => id) } },
     });
 
     const completedChapters = progress.filter((p) => p.completed).length;

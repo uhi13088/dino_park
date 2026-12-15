@@ -36,10 +36,13 @@ export function getExpeditionEnergy(
 export function getHatchingSlots(
   buildings: Array<Pick<Building, 'typeId' | 'status'>>,
   eggs: Array<Pick<HatchingQueue, 'readyToStart' | 'completed'>>,
+  extra = 0,
 ) {
   return {
     used: eggs.filter((egg) => !egg.readyToStart && !egg.completed).length,
-    total: buildings.some((b) => b.typeId === 'research-hatchery' && b.status === 'ACTIVE') ? 3 : 1,
+    total: buildings.some((b) => b.typeId === 'research-hatchery' && b.status === 'ACTIVE')
+      ? 3 + extra
+      : 1,
   };
 }
 

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FUEL_DEPOT_TYPE_ID } from '@dino-park/game-data';
+import { FEED_FACTORY_TYPE_ID, FUEL_DEPOT_TYPE_ID } from '@dino-park/game-data';
 import type { ResourcesResponse } from '@dino-park/shared';
 import ResourcePanel from './ResourcePanel';
 
@@ -96,6 +96,38 @@ beforeEach(() => {
   mocks.upgrade.mockResolvedValue(undefined);
 });
 
+it('offers feed harvest without a production order or a feed purchase button', async () => {
+  mocks.state!.feed = { amount: 2, capacity: 100 };
+  mocks.state!.facilities.push({
+    typeId: FEED_FACTORY_TYPE_ID,
+    name: '사료 공장',
+    unlockLevel: 5,
+    cost: 4000,
+    constructionSeconds: 60,
+    building: { id: 'feed-factory', status: 'ACTIVE', completesAt: null },
+    recipe: { material: 'feed', batchQuantity: 1, batchCost: 0, batchSeconds: 3600, maxLots: 4 },
+    passive: { stored: 4, capacity: 4, nextReadyAt: null },
+    job: {
+      id: 'feed-1.feed-factory',
+      lots: 4,
+      quantity: 4,
+      readyAt: new Date().toISOString(),
+      ready: true,
+      claimBlocked: false,
+    },
+  });
+  mocks.claim.mockResolvedValue({ harvestedQuantity: 4 });
+  openPanel();
+  const factory = within(screen.getByRole('article', { name: '사료 공장' }));
+  expect(factory.getByText('1시간마다 사료 1개 자동 생산')).toBeVisible();
+  expect(factory.getByText('파크 사료 재고 2 / 100개')).toBeVisible();
+  fireEvent.click(factory.getByRole('button', { name: '사료 4개 수확' }));
+  await waitFor(() => expect(mocks.claim).toHaveBeenCalledWith('feed-1.feed-factory'));
+  expect(mocks.start).not.toHaveBeenCalled();
+  expect(factory.queryByRole('button', { name: /구매/ })).not.toBeInTheDocument();
+  expect(await screen.findByRole('status', { name: '사료 4개 획득' })).toBeVisible();
+});
+
 describe('scout fuel depot', () => {
   const depot: ResourcesResponse['facilities'][number] = {
     typeId: FUEL_DEPOT_TYPE_ID,
@@ -176,6 +208,7 @@ describe('early ordinary resource panel', () => {
         material: 'wood',
         quantity: 2,
         requestId: expect.any(String),
+        quotedGold: 40,
       }),
     );
     expect(mocks.cancel.mock.invocationCallOrder[0]).toBeLessThan(
@@ -270,7 +303,27 @@ describe('early ordinary resource panel', () => {
       material: 'metal',
       quantity: 8,
       requestId: mocks.purchase.mock.calls[0][0].requestId,
+      quotedGold: 640,
     });
+  });
+
+  it('quotes both stock price tiers before submitting a mixed purchase', async () => {
+    const state = mocks.state!;
+    state.parkLevel = 6;
+    state.inventory[0].amount = 15;
+    openPanel();
+    fireEvent.change(screen.getByRole('spinbutton', { name: '목재 구매 수량' }), {
+      target: { value: '10' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '목재 구매 · 300골드' }));
+    await waitFor(() =>
+      expect(mocks.purchase).toHaveBeenCalledWith({
+        material: 'wood',
+        quantity: 10,
+        requestId: expect.any(String),
+        quotedGold: 300,
+      }),
+    );
   });
   it('shows completed capacity while the Lv.5 appearance is still under construction', () => {
     Object.assign(mocks.state!.platformUpgrade!, {
@@ -284,5 +337,144 @@ describe('early ordinary resource panel', () => {
     expect(screen.getByText(/Lv.5 확장 중.*10분 00초/)).toBeVisible();
     expect(screen.getByText(/현재 관람석 80석 · 완공 후 100석/)).toBeVisible();
     expect(screen.queryByRole('button', { name: /확장$/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('steelworks production', () => {
+  const steelworks: ResourcesResponse['facilities'][number] = {
+    typeId: 'production-metal-workshop',
+    name: '제철소',
+    unlockLevel: 5,
+    cost: 4000,
+    constructionMaterials: { wood: 20, stone: 20 },
+    constructionSeconds: 180,
+    building: null,
+    recipe: { material: 'metal', batchQuantity: 10, batchCost: 0, batchSeconds: 600, maxLots: 3 },
+    passive: { stored: 0, capacity: 30, nextReadyAt: null },
+    job: null,
+  };
+
+  it('shows the first hybrid requirement and checks both building materials before placing', () => {
+    const state = mocks.state!;
+    state.parkLevel = 5;
+    state.facilities.push({
+      ...steelworks,
+      unavailableReason: '첫 스테고케라톱스를 수령하면 지을 수 있어요.',
+    });
+    const client = new QueryClient();
+    const place = vi.fn();
+    const pane = () => (
+      <QueryClientProvider client={client}>
+        <ResourcePanel onPlaceBuilding={place} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(pane());
+    const card = within(screen.getByRole('article', { name: '제철소' }));
+    const build = card.getByRole('button', { name: '제철소 배치 · 4,000골드' });
+    expect(build).toBeDisabled();
+    expect(card.getByText('첫 스테고케라톱스를 수령하면 지을 수 있어요.')).toBeVisible();
+
+    state.facilities[1] = steelworks;
+    state.inventory.push({ material: 'metal', name: '금속', amount: 0, buyPrice: 80 });
+    state.inventory[0].amount = 20;
+    rerender(pane());
+    expect(card.getByText('석재가 부족해요.')).toBeVisible();
+    expect(card.getByText(/석재 20개/)).toBeVisible();
+    expect(build).toBeDisabled();
+
+    state.inventory[1].amount = 20;
+    rerender(pane());
+    fireEvent.click(build);
+    expect(place).toHaveBeenCalledWith(steelworks.typeId);
+  });
+
+  it('shows automatic production and its next cycle without a manual order', () => {
+    const state = mocks.state!;
+    state.parkLevel = 5;
+    state.gold = 0;
+    state.inventory.push({ material: 'metal', name: '금속', amount: 0, buyPrice: 80 });
+    state.facilities.push({
+      ...steelworks,
+      building: { id: 'steelworks', status: 'ACTIVE', completesAt: null },
+      passive: {
+        stored: 0,
+        capacity: 30,
+        nextReadyAt: new Date(Date.now() + 600_000).toISOString(),
+      },
+    });
+    openPanel();
+    const card = within(screen.getByRole('article', { name: '제철소' }));
+    expect(card.getByText('10분마다 금속 10개 자동 생산')).toBeVisible();
+    expect(card.getByText('생산비 없음')).toBeVisible();
+    expect(card.getByText('시설 보관량 0 / 30개')).toBeVisible();
+    expect(card.getByText('다음 생산까지')).toBeVisible();
+    expect(card.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(card.queryByRole('button', { name: /생산 시작/ })).not.toBeInTheDocument();
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it('preserves a full buffer until the warehouse can receive a harvest', async () => {
+    const state = mocks.state!;
+    state.parkLevel = 5;
+    state.gold = 0;
+    state.inventory.push({ material: 'metal', name: '금속', amount: 100, buyPrice: 80 });
+    const job = {
+      id: 'steelworks',
+      lots: 3,
+      quantity: 30,
+      readyAt: new Date().toISOString(),
+      ready: true,
+      claimBlocked: true,
+    };
+    const active = {
+      ...steelworks,
+      building: { id: 'steelworks', status: 'ACTIVE', completesAt: null },
+      passive: { stored: 30, capacity: 30, nextReadyAt: null },
+      job,
+    };
+    state.facilities.push(active);
+    mocks.claim.mockResolvedValue(undefined);
+    const client = new QueryClient();
+    const pane = () => (
+      <QueryClientProvider client={client}>
+        <ResourcePanel onPlaceBuilding={vi.fn()} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(pane());
+    const card = within(screen.getByRole('article', { name: '제철소' }));
+    const harvest = card.getByRole('button', { name: '금속 30개 수확' });
+    expect(card.getByText('시설 보관량 30 / 30개')).toBeVisible();
+    expect(card.getByText(/보관함이 가득 찼어요/)).toBeVisible();
+    expect(harvest).toBeDisabled();
+    expect(mocks.claim).not.toHaveBeenCalled();
+
+    state.inventory[2].amount = 70;
+    state.facilities[1] = { ...active, job: { ...job, claimBlocked: false } };
+    rerender(pane());
+    fireEvent.click(harvest);
+    await waitFor(() => expect(mocks.claim).toHaveBeenCalledWith('steelworks'));
+    expect(await screen.findByRole('status', { name: '금속 30개 획득' })).toHaveTextContent('+30');
+  });
+
+  it('shows the amount the server actually credits when a cycle finishes during the tap', async () => {
+    const state = mocks.state!;
+    state.inventory.push({ material: 'metal', name: '금속', amount: 0, buyPrice: 80 });
+    state.facilities.push({
+      ...steelworks,
+      building: { id: 'steelworks', status: 'ACTIVE', completesAt: null },
+      passive: { stored: 20, capacity: 30, nextReadyAt: new Date().toISOString() },
+      job: {
+        id: 'first-steelworks-harvest',
+        lots: 2,
+        quantity: 20,
+        readyAt: new Date().toISOString(),
+        ready: true,
+        claimBlocked: false,
+      },
+    });
+    mocks.claim.mockResolvedValue({ harvestedQuantity: 30 });
+    openPanel();
+    fireEvent.click(screen.getByRole('button', { name: '금속 20개 수확' }));
+    expect(await screen.findByRole('status', { name: '금속 30개 획득' })).toHaveTextContent('+30');
   });
 });

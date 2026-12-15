@@ -61,20 +61,6 @@ export const GIFT_ITEMS: GiftItem[] = [
 
   // 특별 선물 (친밀도 높은 친구)
   {
-    id: 'gift-special-dna',
-    name: 'DNA Gift Box',
-    nameKo: 'DNA 선물 상자',
-    type: 'special',
-    rewards: [
-      { type: 'dna', quantity: 50 },
-      { type: 'friendPoint', quantity: 20 },
-    ],
-    cooldownHours: 72,
-    maxDailyGifts: 3,
-    requiredFriendLevel: 7,
-    isActive: true,
-  },
-  {
     id: 'gift-special-treasure',
     name: 'Treasure Box',
     nameKo: '보물 상자',
@@ -82,7 +68,6 @@ export const GIFT_ITEMS: GiftItem[] = [
     rewards: [
       { type: 'gold', quantity: 10000 },
       { type: 'diamond', quantity: 20 },
-      { type: 'dna', quantity: 30 },
       { type: 'friendPoint', quantity: 30 },
     ],
     cooldownHours: 168, // 7일
@@ -114,7 +99,6 @@ export const GIFT_ITEMS: GiftItem[] = [
     type: 'event',
     rewards: [
       { type: 'diamond', quantity: 50 },
-      { type: 'dna', quantity: 100 },
       { type: 'friendPoint', quantity: 100 },
     ],
     cooldownHours: 0,
@@ -151,10 +135,7 @@ export const INTIMACY_REWARDS: IntimacyReward[] = [
   },
   {
     level: 4,
-    rewards: [
-      { type: 'dna', quantity: 50 },
-      { type: 'friendPoint', quantity: 50 },
-    ],
+    rewards: [{ type: 'friendPoint', quantity: 50 }],
     unlocks: ['visit-bonus-10%'],
   },
   {
@@ -167,10 +148,7 @@ export const INTIMACY_REWARDS: IntimacyReward[] = [
   },
   {
     level: 6,
-    rewards: [
-      { type: 'dna', quantity: 100 },
-      { type: 'friendPoint', quantity: 100 },
-    ],
+    rewards: [{ type: 'friendPoint', quantity: 100 }],
     unlocks: ['visit-bonus-20%'],
   },
   {
@@ -201,7 +179,6 @@ export const INTIMACY_REWARDS: IntimacyReward[] = [
     level: 10,
     rewards: [
       { type: 'diamond', quantity: 300 },
-      { type: 'dna', quantity: 300 },
       { type: 'item', id: 'friend-frame-gold', quantity: 1 },
     ],
     unlocks: ['treasure-gift', 'friend-frame-gold', 'best-friend-title'],
@@ -327,28 +304,6 @@ export const FRIEND_POINT_SHOP: FriendPointShopItem[] = [
     isActive: true,
     sortOrder: 5,
   },
-  {
-    id: 'fp-dna-small',
-    name: 'DNA Sample',
-    nameKo: 'DNA 샘플',
-    description: '30 DNA',
-    price: 150,
-    rewards: [{ type: 'dna', quantity: 30 }],
-    weeklyLimit: 5,
-    isActive: true,
-    sortOrder: 6,
-  },
-  {
-    id: 'fp-dna-large',
-    name: 'DNA Vial',
-    nameKo: 'DNA 바이알',
-    description: '100 DNA',
-    price: 400,
-    rewards: [{ type: 'dna', quantity: 100 }],
-    weeklyLimit: 2,
-    isActive: true,
-    sortOrder: 7,
-  },
 
   // 특별 아이템
   {
@@ -422,42 +377,27 @@ export const RANKING_REWARDS: Record<string, RankingReward[]> = {
     {
       rankMin: 1,
       rankMax: 1,
-      rewards: [
-        { type: 'diamond', quantity: 400 },
-        { type: 'dna', quantity: 500 },
-      ],
+      rewards: [{ type: 'diamond', quantity: 400 }],
     },
     {
       rankMin: 2,
       rankMax: 3,
-      rewards: [
-        { type: 'diamond', quantity: 250 },
-        { type: 'dna', quantity: 300 },
-      ],
+      rewards: [{ type: 'diamond', quantity: 250 }],
     },
     {
       rankMin: 4,
       rankMax: 10,
-      rewards: [
-        { type: 'diamond', quantity: 120 },
-        { type: 'dna', quantity: 150 },
-      ],
+      rewards: [{ type: 'diamond', quantity: 120 }],
     },
     {
       rankMin: 11,
       rankMax: 50,
-      rewards: [
-        { type: 'diamond', quantity: 60 },
-        { type: 'dna', quantity: 80 },
-      ],
+      rewards: [{ type: 'diamond', quantity: 60 }],
     },
     {
       rankMin: 51,
       rankMax: 100,
-      rewards: [
-        { type: 'diamond', quantity: 30 },
-        { type: 'dna', quantity: 50 },
-      ],
+      rewards: [{ type: 'diamond', quantity: 30 }],
     },
   ],
   revenue: [

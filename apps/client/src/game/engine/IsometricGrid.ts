@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js';
+import { getParkOwnedPlots, type ParkEntranceSide, type ParkParcelBounds } from '@dino-park/shared';
 
 /**
  * 2.5D 아이소메트릭 그리드 시스템
@@ -17,26 +18,28 @@ export const ISO_CONFIG = {
  * 그리드 좌표를 화면 좌표로 변환
  */
 export function gridToScreen(gridX: number, gridY: number): { x: number; y: number } {
-  const screenX = (gridX - gridY) * (ISO_CONFIG.TILE_WIDTH / 2) + ISO_CONFIG.ORIGIN_X;
-  const screenY = (gridX + gridY) * (ISO_CONFIG.TILE_HEIGHT / 2) + ISO_CONFIG.ORIGIN_Y;
+  // Both purchasable land axes run inland from the bay.
+  const screenX = (gridX + gridY) * (ISO_CONFIG.TILE_WIDTH / 2) + ISO_CONFIG.ORIGIN_X;
+  const screenY = (gridY - gridX) * (ISO_CONFIG.TILE_HEIGHT / 2) + ISO_CONFIG.ORIGIN_Y;
   return { x: screenX, y: screenY };
 }
 
 /**
- * 화면 좌표를 그리드 좌표로 변환
+ * Project a continuous point before choosing its nearest gameplay tile.
  */
+export function screenToGridPoint(screenX: number, screenY: number): { x: number; y: number } {
+  const span = (screenX - ISO_CONFIG.ORIGIN_X) / (ISO_CONFIG.TILE_WIDTH / 2);
+  const depth = (screenY - ISO_CONFIG.ORIGIN_Y) / (ISO_CONFIG.TILE_HEIGHT / 2);
+  return { x: (span - depth) / 2, y: (span + depth) / 2 };
+}
+
 export function screenToGrid(screenX: number, screenY: number): { x: number; y: number } {
-  const adjustedX = screenX - ISO_CONFIG.ORIGIN_X;
-  const adjustedY = screenY - ISO_CONFIG.ORIGIN_Y;
+  const { x, y } = screenToGridPoint(screenX, screenY);
+  return { x: Math.round(x), y: Math.round(y) };
+}
 
-  const gridX = Math.round(
-    (adjustedX / (ISO_CONFIG.TILE_WIDTH / 2) + adjustedY / (ISO_CONFIG.TILE_HEIGHT / 2)) / 2,
-  );
-  const gridY = Math.round(
-    (adjustedY / (ISO_CONFIG.TILE_HEIGHT / 2) - adjustedX / (ISO_CONFIG.TILE_WIDTH / 2)) / 2,
-  );
-
-  return { x: gridX, y: gridY };
+export function isBackFacingParkEdge(side: ParkEntranceSide): boolean {
+  return side === 'top' || side === 'right';
 }
 
 /**
@@ -45,9 +48,15 @@ export function screenToGrid(screenX: number, screenY: number): { x: number; y: 
 export class IsometricGrid extends PIXI.Container {
   private gridWidth: number;
   private gridHeight: number;
+  private earlyParcel: ParkParcelBounds | null = null;
+  private islandParcelIds: readonly string[] = [];
+  private landKey = '';
   private baseGround = new PIXI.Graphics();
   private entities: PIXI.Container;
+  private entityDepthFloors = new WeakMap<PIXI.Container, number>();
   private gridLines = new PIXI.Graphics();
+  private parcelHighlight = new PIXI.Graphics({ eventMode: 'none' });
+  private islandParcelHighlight = new PIXI.Graphics({ eventMode: 'none', label: 'island-parcels' });
   private highlight = new PIXI.Graphics();
 
   constructor(width: number, height: number) {
@@ -59,7 +68,14 @@ export class IsometricGrid extends PIXI.Container {
     // 레이어 구조
     this.entities = new PIXI.Container(); // 공룡, 건물 등
 
-    this.addChild(this.baseGround, this.gridLines, this.entities, this.highlight);
+    this.addChild(
+      this.baseGround,
+      this.gridLines,
+      this.entities,
+      this.parcelHighlight,
+      this.islandParcelHighlight,
+      this.highlight,
+    );
     this.gridLines.visible = false;
 
     // 기본 그리드 생성
@@ -67,29 +83,39 @@ export class IsometricGrid extends PIXI.Container {
   }
 
   private drawGridGround(): void {
-    const start = -0.5;
-    const right = this.gridWidth + start;
-    const bottom = this.gridHeight + start;
-    const corners = [
-      gridToScreen(start, start),
-      gridToScreen(right, start),
-      gridToScreen(right, bottom),
-      gridToScreen(start, bottom),
-    ];
-    this.baseGround
-      .clear()
-      .poly(corners.flatMap(({ x, y }) => [x, y]))
-      .fill(0x97ab61);
+    this.baseGround.clear();
     this.gridLines.clear();
-    for (let x = start; x <= right; x++) {
-      const from = gridToScreen(x, start);
-      const to = gridToScreen(x, bottom);
-      this.gridLines.moveTo(from.x, from.y).lineTo(to.x, to.y);
-    }
-    for (let y = start; y <= bottom; y++) {
-      const from = gridToScreen(start, y);
-      const to = gridToScreen(right, y);
-      this.gridLines.moveTo(from.x, from.y).lineTo(to.x, to.y);
+    const areas = getParkOwnedPlots(
+      this.gridWidth,
+      this.gridHeight,
+      this.earlyParcel,
+      this.islandParcelIds,
+    );
+    for (const area of areas) {
+      const left = area.x - 0.5;
+      const top = area.y - 0.5;
+      const right = left + area.width;
+      const bottom = top + area.height;
+      this.baseGround
+        .poly(
+          [
+            gridToScreen(left, top),
+            gridToScreen(right, top),
+            gridToScreen(right, bottom),
+            gridToScreen(left, bottom),
+          ].flatMap(({ x, y }) => [x, y]),
+        )
+        .fill(0x97ab61);
+      for (let x = left; x <= right; x++) {
+        const from = gridToScreen(x, top);
+        const to = gridToScreen(x, bottom);
+        this.gridLines.moveTo(from.x, from.y).lineTo(to.x, to.y);
+      }
+      for (let y = top; y <= bottom; y++) {
+        const from = gridToScreen(left, y);
+        const to = gridToScreen(right, y);
+        this.gridLines.moveTo(from.x, from.y).lineTo(to.x, to.y);
+      }
     }
     this.gridLines.stroke({ width: 1, color: 0x33592c, alpha: 0.62 });
   }
@@ -107,13 +133,14 @@ export class IsometricGrid extends PIXI.Container {
     crowdMarkers: PIXI.Container;
     shuttlePath: PIXI.Container;
     shuttleTraffic: PIXI.Container;
+    harborTraffic: PIXI.Container;
   }): void {
     // Scenery supplies one continuous meadow on both sides of the fence.
     this.baseGround.visible = false;
     this.addChildAt(scenery.ground, 1);
     this.addChildAt(scenery.backFence, 3);
     this.addChildAt(scenery.frontFence, this.children.length - 1);
-    this.entities.addChild(scenery.visitors, scenery.shuttleTraffic);
+    this.entities.addChild(scenery.visitors, scenery.shuttleTraffic, scenery.harborTraffic);
     this.addChildAt(scenery.crowdMarkers, this.children.length - 1);
     this.addChildAt(scenery.exterior, 0);
     this.addChildAt(scenery.shuttlePath, this.children.indexOf(scenery.ground) + 1);
@@ -123,10 +150,19 @@ export class IsometricGrid extends PIXI.Container {
     this.addChildAt(ground, this.getChildIndex(this.gridLines));
   }
 
-  setGridSize(width: number, height: number): void {
-    if (this.gridWidth === width && this.gridHeight === height) return;
+  setGridSize(
+    width: number,
+    height: number,
+    parcel: ParkParcelBounds | null = null,
+    islandParcelIds: readonly string[] = [],
+  ): void {
+    const key = JSON.stringify([width, height, parcel, islandParcelIds]);
+    if (this.landKey === key) return;
+    this.landKey = key;
     this.gridWidth = width;
     this.gridHeight = height;
+    this.earlyParcel = parcel;
+    this.islandParcelIds = islandParcelIds;
     this.drawGridGround();
   }
 
@@ -153,6 +189,83 @@ export class IsometricGrid extends PIXI.Container {
       .poly(perimeter)
       .fill({ color: valid ? 0xffdf96 : 0xf06355, alpha: 0.12 })
       .stroke({ color: edgeColor, width: 2.5 });
+  }
+
+  highlightTiles(tiles: readonly { x: number; y: number }[], valid: boolean): void {
+    this.highlight.clear();
+    const halfWidth = ISO_CONFIG.TILE_WIDTH / 2;
+    const halfHeight = ISO_CONFIG.TILE_HEIGHT / 2;
+    for (const tile of tiles) {
+      const { x, y } = gridToScreen(tile.x, tile.y);
+      this.highlight.poly([
+        x,
+        y - halfHeight,
+        x + halfWidth,
+        y,
+        x,
+        y + halfHeight,
+        x - halfWidth,
+        y,
+      ]);
+      this.highlight
+        .fill({ color: valid ? 0xffdf96 : 0xf06355, alpha: 0.12 })
+        .stroke({ color: valid ? 0xffdda1 : 0xffb9aa, width: 2.5 });
+    }
+  }
+
+  previewParcel(area: ParkParcelBounds | null): void {
+    this.parcelHighlight.clear();
+    if (!area) return;
+    const left = area.x - 0.5;
+    const top = area.y - 0.5;
+    const right = left + area.width;
+    const bottom = top + area.height;
+    this.parcelHighlight
+      .poly(
+        [
+          gridToScreen(left, top),
+          gridToScreen(right, top),
+          gridToScreen(right, bottom),
+          gridToScreen(left, bottom),
+        ].flatMap(({ x, y }) => [x, y]),
+      )
+      .fill({ color: 0xffd37a, alpha: 0.3 })
+      .stroke({ color: 0xffdc83, width: 5 });
+  }
+
+  previewIslandParcels(
+    parcels: ReadonlyArray<{ bounds: ParkParcelBounds; available: boolean; selected: boolean }>,
+  ): void {
+    this.islandParcelHighlight.clear();
+    for (const {
+      bounds: { x, y, width, height },
+      available,
+      selected,
+    } of parcels) {
+      const left = x - 0.5;
+      const top = y - 0.5;
+      const right = left + width;
+      const bottom = top + height;
+      const color = selected ? 0xffe095 : available ? 0xd3b478 : 0xd2dcc1;
+      this.islandParcelHighlight
+        .poly(
+          [
+            gridToScreen(left, top),
+            gridToScreen(right, top),
+            gridToScreen(right, bottom),
+            gridToScreen(left, bottom),
+          ].flatMap((point) => [point.x, point.y]),
+        )
+        .fill({
+          color: selected ? 0xffbf39 : color,
+          alpha: selected ? 0.48 : available ? 0.1 : 0.02,
+        })
+        .stroke({
+          color,
+          alpha: selected ? 1 : available ? 0.74 : 0.32,
+          width: selected ? 22 : available ? 8 : 5,
+        });
+    }
   }
 
   highlightTile(position: { x: number; y: number } | null): void {
@@ -186,17 +299,24 @@ export class IsometricGrid extends PIXI.Container {
     this.sortEntities();
   }
 
+  setEntityDepthFloor(entity: PIXI.Container, depth?: number): void {
+    if (depth === undefined) this.entityDepthFloors.delete(entity);
+    else this.entityDepthFloors.set(entity, depth);
+  }
+
   /**
    * 엔티티 Z-정렬 (public으로 변경하여 GameEngine에서 호출 가능)
    */
   sortEntities(): void {
-    this.entities.children.sort((a, b) => a.zIndex - b.zIndex || a.y - b.y);
+    const depth = (entity: PIXI.Container) =>
+      Math.max(entity.y, this.entityDepthFloors.get(entity) ?? -Infinity);
+    this.entities.children.sort((a, b) => a.zIndex - b.zIndex || depth(a) - depth(b));
   }
 
   /**
    * 그리드 크기 getter
    */
-  getGridSize(): { width: number; height: number } {
+  getGridSize(): { width: number; height: number; minX?: number; minY?: number } {
     return { width: this.gridWidth, height: this.gridHeight };
   }
 }

@@ -1,12 +1,32 @@
-import type { Building, Dinosaur, Park, ParkTechnologyResearch } from '@prisma/client';
+import { type SupportWorld, teamOf, support } from '../great-figure/figure-support';
+import type { ResearchId } from '@dino-park/game-data';
+import { researchAt, effectOf, giantPermit } from '@dino-park/game-data';
+import {
+  GIANT_CARE_RESEARCH,
+  GIANT_EXHIBITION_SPECIES,
+  giantPastureLevel,
+  habitatMatchesSpecies,
+} from '@dino-park/game-data';
+import type { GuestFacilityStop } from './park-guest-facility-visits';
+import type {
+  Building,
+  Dinosaur,
+  FirstSynthesisJob,
+  Park,
+  ParkTechnologyResearch,
+} from '@prisma/client';
 import {
   ENTRANCE_RESEARCH,
   ENVIRONMENT_ADAPTATION_RESEARCH,
+  HERBIVORE_FRIENDS_SPECIES,
+  THEMED_EXHIBITION_RESEARCH,
   SECURITY_CENTER_LEVEL_ONE_STATS,
   SECURITY_CENTER_LEVEL_TWO_UPGRADE,
   SECURITY_CENTER_TYPE_ID,
   TECHNOLOGY_RESEARCH_POLICY,
   getBuildingById,
+  getParkEntranceStats,
+  hasEditableHabitatFence,
   resolveDinosaurSpecies,
   getViewingPlatformStats,
   getViewingPlatformUpgrade,
@@ -17,25 +37,97 @@ import {
   DinosaurOrigin,
   HAPPINESS_DECAY_PER_HOUR,
   HUNGER_INCREASE_PER_HOUR,
+  ICE_CREAM_STALL_ID,
+  ICE_CREAM_STALL_UNLOCK_LEVEL,
   PARK_ADMISSION,
-  getParkEntranceSides,
-  resolveParkEntranceSide,
+  PARK_DINOSAUR_RIDES,
+  PARK_LEADER_BENEFITS,
+  PARK_RESORT,
+  getPathDiagonalShoulders,
+  getParkLandEntranceSides,
+  getSafariBarrierEdgeKey,
+  getSafariBarrierTiles,
+  getSafariCornerSeams,
+  habitatCanExpand,
+  habitatFootprintOffsets,
+  ownsParkTile,
+  isProtectedFirstSynthesisResult,
+  readHabitatExpansionOffsets,
   type ExhibitViewingExperience,
+  type ParkHabitatViewing,
   type ParkOperationsResponse,
+  type ParkViewingRoute,
 } from '@dino-park/shared';
 import { dinosaurCompetitiveStats } from '../dinosaur/dinosaur-competitive-stats';
+import { habitatFenceCuts, parkFenceCutTiles } from './park-fence-state';
+import { readParkRoadTiles, roadTileKey } from './park-road-state';
 import { shuttleSnapshot } from './park-shuttle.logic';
-import { readSafariState, safariReservedTiles } from './park-safari-state';
+import { readSafariState, safariWalkBlockedTiles } from './park-safari-state';
+import { harborSnapshot } from './park-harbor.logic';
+import { readRecoveryOpening } from './park-recovery.state';
+import {
+  activeExhibitViewing,
+  localViewingCapacity,
+  readExhibitViewing,
+} from './park-exhibit-viewing.state';
+import {
+  measureHabitatEnrichment,
+  openHabitatTiles,
+  hasGiantSpace,
+  readHabitatEnrichment,
+  worldEnrichment,
+} from './park-habitat-enrichment.logic';
+import {
+  chooseIceCreamRoute,
+  iceCreamComfort,
+  ParkIceCreamSettlement,
+} from './park-ice-cream.logic';
+
+const environmentResearch: Record<string, ResearchId> = {
+  'habitat-pterosaur-dome': 'care-aerial',
+  'habitat-marine-aquarium': 'care-marine',
+  'habitat-desert': 'care-desert',
+  'habitat-glacier': 'care-glacier',
+  'habitat-volcanic': 'care-volcanic',
+};
+export function environmentCare(habitat: string | undefined, levels: ReadonlyMap<string, number>) {
+  const id = habitat && environmentResearch[habitat];
+  return id ? effectOf(levels, id) : 0;
+}
 
 export type Tile = { x: number; y: number };
-type VisitorRouteNode = { tile: Tile; distance: number; parent: VisitorRouteNode | null };
-export type AdmissionDinosaur = Omit<Dinosaur, 'hybridSpecies'> &
-  Partial<Pick<Dinosaur, 'hybridSpecies'>>;
-export type AdmissionWorld = Pick<
-  Park,
-  'gridSizeX' | 'gridSizeY' | 'isOpen' | 'admissionCareCompleted'
-> &
-  Partial<Pick<Park, 'level' | 'shuttleService' | 'safariLayout'>> & {
+type VisitorRouteNode = {
+  tile: Tile;
+  distance: number;
+  parent: VisitorRouteNode | null;
+};
+
+function routeToTile(node: VisitorRouteNode) {
+  const tiles: Tile[] = [];
+  for (let current: VisitorRouteNode | null = node; current; current = current.parent)
+    tiles.push(current.tile);
+  return tiles.reverse();
+}
+export type AdmissionDinosaur = Omit<Dinosaur, 'hybridSpecies' | 'isRelief'> &
+  Partial<Pick<Dinosaur, 'hybridSpecies' | 'isRelief'>>;
+export type AdmissionWorld = SupportWorld &
+  Pick<Park, 'gridSizeX' | 'gridSizeY' | 'isOpen' | 'admissionCareCompleted'> &
+  Partial<
+    Pick<Park, 'level' | 'shuttleService' | 'safariLayout' | 'leaderId' | 'leaderSelectedAt'>
+  > & {
+    fenceLayout?: unknown;
+    harborService?: unknown;
+    roadLayout?: unknown;
+    earlyParcel?: unknown;
+    islandParcelIds?: string[];
+    exhibitViewing?: unknown;
+    iceCreamService?: unknown;
+    recoveryOpening?: unknown;
+    themedExhibition?: string | null;
+    firstSynthesis?: Pick<
+      FirstSynthesisJob,
+      'claimedAt' | 'resultDinosaurId' | 'exhibitedAt'
+    > | null;
     buildings: Building[];
     dinosaurs: AdmissionDinosaur[];
     technologyResearch?: Array<
@@ -45,20 +137,77 @@ export type AdmissionWorld = Pick<
   };
 
 export const careResearch = {
-  where: { technologyId: ENVIRONMENT_ADAPTATION_RESEARCH.technologyId },
+  where: { technologyId: { startsWith: 'care-' } },
   select: { technologyId: true, level: true, completesAt: true },
 } as const;
+export const firstExhibitionSelection = {
+  select: { claimedAt: true, resultDinosaurId: true, exhibitedAt: true },
+} as const;
+const FACILITY_MAINTENANCE_RESEARCH = 'ops-maintenance';
 export const admissionResearch = {
-  where: { OR: [{ technologyId: ENTRANCE_RESEARCH.technologyId }, careResearch.where] },
+  where: {
+    OR: [
+      { technologyId: ENTRANCE_RESEARCH.technologyId },
+      { technologyId: THEMED_EXHIBITION_RESEARCH },
+      { technologyId: GIANT_CARE_RESEARCH },
+      { technologyId: FACILITY_MAINTENANCE_RESEARCH },
+      { technologyId: { startsWith: 'ops-' } },
+      careResearch.where,
+    ],
+  },
   select: careResearch.select,
 };
-const key = ({ x, y }: Tile) => `${x},${y}`;
+
+function completedAdmissionResearchLevel(
+  world: Pick<AdmissionWorld, 'technologyResearch'>,
+  technologyId: string,
+  at: number,
+) {
+  return (world.technologyResearch ?? []).reduce(
+    (level, research) =>
+      research.technologyId === technologyId && research.completesAt.getTime() <= at
+        ? Math.max(level, research.level ?? 1)
+        : level,
+    0,
+  );
+}
+const key = roadTileKey;
 const adjacent = ({ x, y }: Tile): Tile[] => [
   { x: x - 1, y },
   { x: x + 1, y },
   { x, y: y - 1 },
   { x, y: y + 1 },
 ];
+
+// A diagonal step costs approximately sqrt(2) times a side-to-side step.
+const roadStepLength = (from: Tile, to: Tile) => (from.x === to.x || from.y === to.y ? 10 : 14);
+
+type RoadNode = { tile: Tile; distance: number };
+
+function traceVisitorRoads<T extends RoadNode>(
+  starts: T[],
+  neighbors: (tile: Tile) => Tile[],
+  visit: (parent: T, tile: Tile, distance: number) => T,
+) {
+  const reached = new Map<string, T>();
+  const queue: T[][] = [starts];
+  for (const start of starts)
+    if (!reached.has(key(start.tile))) reached.set(key(start.tile), start);
+  for (let distance = 0; distance < queue.length; distance++) {
+    for (const current of queue[distance] ?? []) {
+      if (reached.get(key(current.tile)) !== current) continue;
+      for (const next of neighbors(current.tile)) {
+        const nextKey = key(next);
+        const nextDistance = distance + roadStepLength(current.tile, next);
+        if ((reached.get(nextKey)?.distance ?? Infinity) <= nextDistance) continue;
+        const node = visit(current, next, nextDistance);
+        reached.set(nextKey, node);
+        (queue[nextDistance] ??= []).push(node);
+      }
+    }
+  }
+  return reached;
+}
 
 export function buildingSize(building: Pick<Building, 'typeId'>) {
   return getBuildingById(building.typeId)?.size ?? { width: 1, height: 1 };
@@ -77,19 +226,23 @@ export function activeAt(building: Building, at: number) {
   // The previously completed level still operates during these expansions.
   if (
     building.status === 'UPGRADING' &&
-    (building.typeId === PARK_ADMISSION.platformTypeId ||
+    (building.typeId === PARK_ADMISSION.entranceTypeId ||
+      building.typeId === PARK_ADMISSION.platformTypeId ||
       building.typeId === SECURITY_CENTER_TYPE_ID)
   )
     return true;
   return building.status === 'ACTIVE' || (completionTime(building) ?? Infinity) <= at;
 }
 
-function completedOperatingLevel(building: Building, at: number) {
+export function completedOperatingLevel(building: Building, at: number) {
   const extending = building.status === 'UPGRADING' && (completionTime(building) ?? Infinity) > at;
   return Math.max(1, building.level - Number(extending));
 }
 
 function operatingMaintenance(building: Building, at: number) {
+  if (building.typeId === PARK_ADMISSION.entranceTypeId) {
+    return getParkEntranceStats(completedOperatingLevel(building, at)).maintenanceCost;
+  }
   if (building.typeId === PARK_ADMISSION.platformTypeId) {
     return getViewingPlatformStats(completedOperatingLevel(building, at)).maintenanceCost;
   }
@@ -135,15 +288,48 @@ function hasHazardousUpkeep(species: NonNullable<ReturnType<typeof resolveDinosa
 
 export function contains(building: Building, tile: Tile) {
   const { width, height } = buildingSize(building);
+  const x = tile.x - building.positionX;
+  const y = tile.y - building.positionY;
   return (
-    tile.x >= building.positionX &&
-    tile.x < building.positionX + width &&
-    tile.y >= building.positionY &&
-    tile.y < building.positionY + height
+    (x >= 0 && x < width && y >= 0 && y < height) ||
+    buildingExtraTiles(building).some((point) => point.x === x && point.y === y)
   );
 }
 
 type ExhibitOccupancy = Pick<AdmissionWorld, 'buildings' | 'dinosaurs' | 'safariLayout'>;
+
+export function giantPastureIssue(
+  world: Pick<AdmissionWorld, 'technologyResearch' | 'fenceLayout'>,
+  species: ReturnType<typeof resolveDinosaurSpecies>,
+  building: Building | undefined,
+  at: number,
+) {
+  const permit = giantPermit(species);
+  if (
+    permit > 1 &&
+    building &&
+    habitatMatchesSpecies(species, building) &&
+    completedAdmissionResearchLevel(world, GIANT_CARE_RESEARCH, at) < permit
+  )
+    return '거대종 사육 Lv.' + permit + ' 연구를 먼저 완료하세요.';
+  const required = giantPastureLevel(species);
+  if (!required) return null;
+  if (completedAdmissionResearchLevel(world, GIANT_CARE_RESEARCH, at) < 1)
+    return '거대종 사육 Lv.1 연구를 먼저 완료하세요.';
+  if (
+    !building ||
+    building.typeId !== 'habitat-grassland' ||
+    completedOperatingLevel(building, at) < required
+  )
+    return '초원 서식지 Lv.' + required + ' 이상이 필요해요.';
+  const tiles = openHabitatTiles(
+    localBuildingFootprint(building),
+    readHabitatEnrichment(building)?.props ?? [],
+  );
+  if (!hasGiantSpace(tiles, habitatFenceCuts(world.fenceLayout, building.id)))
+    return '초원을 넓히고 나무와 연못, 울타리를 피해 가로세로 네 칸씩 이어진 자리를 비워 주세요.';
+  return null;
+}
 
 function compatibleHabitat(
   buildings: readonly Building[],
@@ -152,9 +338,7 @@ function compatibleHabitat(
 ) {
   const species = resolveDinosaurSpecies(dinosaur);
   return buildings.find(
-    (building) =>
-      species?.habitat.some((tag) => building.typeId === `habitat-${tag}`) &&
-      contains(building, tile),
+    (building) => habitatMatchesSpecies(species, building) && contains(building, tile),
   );
 }
 
@@ -251,43 +435,159 @@ export function exhibitSafetyIssue(
     : null;
 }
 
-export function footprint(building: Building): Tile[] {
+export function buildingExtraTiles(
+  building: Pick<Building, 'typeId'> & { habitatTiles?: unknown },
+) {
+  return habitatCanExpand(building.typeId)
+    ? (readHabitatExpansionOffsets(building.habitatTiles) ?? [])
+    : [];
+}
+
+export function localBuildingFootprint(building: Building): Tile[] {
   const { width, height } = buildingSize(building);
-  return Array.from({ length: width * height }, (_, index) => ({
-    x: building.positionX + (index % width),
-    y: building.positionY + Math.floor(index / width),
+  return habitatFootprintOffsets(width, height, buildingExtraTiles(building));
+}
+
+export function footprint(building: Building): Tile[] {
+  return localBuildingFootprint(building).map(({ x, y }) => ({
+    x: building.positionX + x,
+    y: building.positionY + y,
   }));
 }
+
+export function clippedHabitatTiles(building: Building, fenceLayout: unknown) {
+  return new Set(
+    habitatFenceCuts(fenceLayout, building.id).map(({ tile }) =>
+      key({ x: building.positionX + tile.x, y: building.positionY + tile.y }),
+    ),
+  );
+}
+
+type ViewingWalk = { tiles: Tile[]; cornerIndex?: number };
+
+function viewingWalk(
+  arrival: Tile,
+  joinsFrontage: (outside: Tile, inside: Tile) => boolean,
+  isHabitatTile: (tile: Tile) => boolean,
+  neighbors: ReadonlyMap<string, Tile[]>,
+): ViewingWalk {
+  const fence = adjacent(arrival).find((tile) => joinsFrontage(arrival, tile));
+  if (!fence) return { tiles: [] };
+  const inward = { x: fence.x - arrival.x, y: fence.y - arrival.y };
+  const offset = (tile: Tile, step: Tile) => ({ x: tile.x + step.x, y: tile.y + step.y });
+  const canStep = (from: Tile, to: Tile) =>
+    neighbors.get(key(from))?.some(({ x, y }) => x === to.x && y === to.y);
+  const followSide = (start: Tile, step: Tile, face: Tile) => {
+    const tiles: Tile[] = [];
+    let current = start;
+    for (let i = 0; i < 2; i++) {
+      const next = offset(current, step);
+      if (!canStep(current, next) || !joinsFrontage(next, offset(next, face))) break;
+      tiles.push(next);
+      current = next;
+    }
+    return tiles;
+  };
+  const follow = (direction: number): ViewingWalk => {
+    const along = { x: inward.y * direction, y: inward.x * direction };
+    const first = [arrival, ...followSide(arrival, along, inward)];
+    const end = first[first.length - 1];
+    const corner = offset(end, along);
+    if (isHabitatTile(offset(corner, inward)) || !canStep(end, corner)) return { tiles: first };
+    const second = followSide(corner, inward, { x: -along.x, y: -along.y });
+    return second.length
+      ? { tiles: [...first, corner, ...second], cornerIndex: first.length }
+      : { tiles: first };
+  };
+  const forward = follow(1);
+  const backward = follow(-1);
+  if ((forward.cornerIndex !== undefined) !== (backward.cornerIndex !== undefined))
+    return forward.cornerIndex !== undefined ? forward : backward;
+  return forward.tiles.length >= backward.tiles.length ? forward : backward;
+}
+
+function authoredViewingRoutes(
+  habitat: Building,
+  access: Tile[],
+  walkable: ReadonlyMap<string, VisitorRouteNode>,
+  neighbors: ReadonlyMap<string, Tile[]>,
+): ParkViewingRoute[] {
+  const stops = new Set(access.map(key));
+  const traversable = new Set(stops);
+  for (const tile of footprint(habitat)) {
+    for (const dx of [-1, 1]) {
+      for (const dy of [-1, 1]) {
+        const corner = key({ x: tile.x + dx, y: tile.y + dy });
+        const faces = neighbors.get(corner)?.filter((face) => stops.has(key(face)));
+        if (faces?.length === 2) traversable.add(corner);
+      }
+    }
+  }
+  const seen = new Set<string>();
+  const routes: ParkViewingRoute[] = [];
+  for (const start of access) {
+    if (seen.has(key(start))) continue;
+    const viewingPath = [start];
+    let lastStop = 0;
+    const tour = (tile: Tile) => {
+      const id = key(tile);
+      seen.add(id);
+      if (stops.has(id)) lastStop = viewingPath.length - 1;
+      for (const next of neighbors.get(id) ?? []) {
+        const nextId = key(next);
+        if (!traversable.has(nextId) || seen.has(nextId)) continue;
+        viewingPath.push(next);
+        tour(next);
+        viewingPath.push(tile);
+      }
+    };
+    tour(start);
+    viewingPath.length = lastStop + 1;
+    const destination = viewingPath[lastStop];
+    routes.push({
+      arrivalPath: routeToTile(walkable.get(key(start))!),
+      viewingPath,
+      departurePath: routeToTile(walkable.get(key(destination))!).reverse(),
+    });
+  }
+  return routes;
+}
+
 function entrancePlot(building: Building) {
   return { x: building.positionX, y: building.positionY, ...buildingSize(building) };
 }
 
 export function entranceSides(
   building: Building,
-  world: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY'>,
+  world: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY' | 'earlyParcel' | 'islandParcelIds'>,
 ) {
-  return getParkEntranceSides(world.gridSizeX, world.gridSizeY, entrancePlot(building));
+  return getParkLandEntranceSides(
+    world.gridSizeX,
+    world.gridSizeY,
+    world.earlyParcel,
+    entrancePlot(building),
+    world.islandParcelIds,
+  );
 }
 
 export function onBoundary(
   building: Building,
-  world: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY'>,
+  world: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY' | 'earlyParcel' | 'islandParcelIds'>,
 ) {
   return entranceSides(building, world).length > 0;
 }
 
-function entranceSide(building: Building, world: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY'>) {
-  return resolveParkEntranceSide(
-    world.gridSizeX,
-    world.gridSizeY,
-    entrancePlot(building),
-    building.entranceSide,
-  );
+export function entranceSide(
+  building: Building,
+  world: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY' | 'earlyParcel' | 'islandParcelIds'>,
+) {
+  const sides = entranceSides(building, world);
+  return sides.find((side) => side === building.entranceSide) ?? sides[0] ?? null;
 }
 
 export function entranceExit(
   building: Building,
-  world: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY'>,
+  world: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY' | 'earlyParcel' | 'islandParcelIds'>,
 ): Tile | null {
   const { x, y, width, height } = entrancePlot(building);
   switch (entranceSide(building, world)) {
@@ -304,12 +604,22 @@ export function entranceExit(
   }
 }
 
-export type DinosaurCareWorld = Pick<AdmissionWorld, 'buildings' | 'technologyResearch'>;
+export type DinosaurCareWorld = Pick<
+  AdmissionWorld,
+  'buildings' | 'technologyResearch' | 'leaderId' | 'leaderSelectedAt' | 'firstSynthesis'
+>;
 type CareDinosaur = Pick<Dinosaur, 'lastFedAt' | 'happiness' | 'hunger'> &
   Partial<
     Pick<
       Dinosaur,
-      'careProgress' | 'speciesId' | 'positionX' | 'positionY' | 'isInPark' | 'hybridSpecies'
+      | 'id'
+      | 'careProgress'
+      | 'speciesId'
+      | 'positionX'
+      | 'positionY'
+      | 'isInPark'
+      | 'hybridSpecies'
+      | 'isRelief'
     >
   >;
 
@@ -328,11 +638,7 @@ function compatibleHabitatAvailableAt(dino: CareDinosaur, world: DinosaurCareWor
   const species = resolveDinosaurSpecies({ ...dino, speciesId: dino.speciesId });
   let availableAt = Infinity;
   for (const building of world?.buildings ?? []) {
-    if (
-      !species?.habitat.some((tag) => building.typeId === `habitat-${tag}`) ||
-      !contains(building, tile)
-    )
-      continue;
+    if (!habitatMatchesSpecies(species, building) || !contains(building, tile)) continue;
     const createdAt = building.createdAt.getTime();
     const start = building.status === 'ACTIVE' ? createdAt : (completionTime(building) ?? Infinity);
     availableAt = Math.min(availableAt, Math.max(createdAt, start));
@@ -341,8 +647,15 @@ function compatibleHabitatAvailableAt(dino: CareDinosaur, world: DinosaurCareWor
 }
 
 function dinosaurCareTimeline(dino: CareDinosaur, world: DinosaurCareWorld | undefined) {
-  const fedAt = dino.lastFedAt.getTime();
   const checkpoint = dino.careProgress;
+  const nurseryUntil =
+    checkpoint &&
+    typeof checkpoint === 'object' &&
+    !Array.isArray(checkpoint) &&
+    typeof checkpoint.nurseryUntil === 'number'
+      ? checkpoint.nurseryUntil
+      : 0;
+  const fedAt = Math.max(dino.lastFedAt.getTime(), nurseryUntil);
   const validCheckpoint =
     checkpoint &&
     !Array.isArray(checkpoint) &&
@@ -359,15 +672,30 @@ function dinosaurCareTimeline(dino: CareDinosaur, world: DinosaurCareWorld | und
   const adaptationSteps = (world?.technologyResearch ?? [])
     .filter(({ technologyId }) => technologyId === ENVIRONMENT_ADAPTATION_RESEARCH.technologyId)
     .sort((left, right) => left.completesAt.getTime() - right.completesAt.getTime());
-  const researchedAt = adaptationSteps[0]?.completesAt.getTime() ?? Infinity;
-  const protectedFrom = adaptationSteps.length
+  const alexStartsAt =
+    world?.leaderId === 'alex' ? (world.leaderSelectedAt?.getTime() ?? Infinity) : Infinity;
+  const protectionStartsAt = Math.min(
+    alexStartsAt,
+    adaptationSteps[0]?.completesAt.getTime() ?? Infinity,
+  );
+  const protectedFrom = Number.isFinite(protectionStartsAt)
     ? Math.max(checkpointAt, compatibleHabitatAvailableAt(dino, world))
     : Infinity;
   const phases: Array<{ from: number; saved: number; reduction: number }> = [];
   if (Number.isFinite(protectedFrom)) {
-    for (const { level = 1, completesAt } of adaptationSteps) {
-      const from = Math.max(protectedFrom, completesAt.getTime());
-      const reduction = (TECHNOLOGY_RESEARCH_POLICY.careAdaptationPercent[level - 1] ?? 0) / 100;
+    const changes = adaptationSteps.map(({ level = 1, completesAt }) => ({
+      from: Math.max(protectedFrom, completesAt.getTime()),
+      research: (TECHNOLOGY_RESEARCH_POLICY.careAdaptationPercent[level - 1] ?? 0) / 100,
+    }));
+    if (Number.isFinite(alexStartsAt))
+      changes.push({ from: Math.max(protectedFrom, alexStartsAt), research: 0 });
+    changes.sort((a, b) => a.from - b.from);
+    let research = 0;
+    for (const change of changes) {
+      const { from } = change;
+      research = Math.max(research, change.research);
+      const leader = from >= alexStartsAt ? PARK_LEADER_BENEFITS.alexCarePercent / 100 : 0;
+      const reduction = leader + research * (1 - leader);
       const previous = phases[phases.length - 1];
       if (reduction <= (previous?.reduction ?? 0)) continue;
       const saved = previous
@@ -384,7 +712,7 @@ function dinosaurCareTimeline(dino: CareDinosaur, world: DinosaurCareWorld | und
     return savedMs;
   };
   return {
-    researchedAt,
+    protectionStartsAt,
     savedAt,
     elapsedAt: (at: number) => Math.max(0, at - fedAt - savedAt(at)),
     wallAt: (elapsed: number) => {
@@ -401,9 +729,21 @@ function dinosaurCareTimeline(dino: CareDinosaur, world: DinosaurCareWorld | und
 
 /** Preserve the exact decay phase before moving a dinosaur or changing habitat eligibility. */
 export function dinosaurCareCheckpoint(dino: CareDinosaur, world: DinosaurCareWorld, at: number) {
+  if (dino.id && isProtectedFirstSynthesisResult(world.firstSynthesis, dino.id))
+    return { at, savedMs: Math.max(0, at - dino.lastFedAt.getTime()) };
   const timeline = dinosaurCareTimeline(dino, world);
-  if (timeline.researchedAt > at) return undefined;
-  return { at, savedMs: timeline.savedAt(at) };
+  if (timeline.protectionStartsAt > at) return undefined;
+  const saved = dino.careProgress;
+  return {
+    at,
+    savedMs: timeline.savedAt(at),
+    ...(saved &&
+    typeof saved === 'object' &&
+    !Array.isArray(saved) &&
+    typeof saved.nurseryUntil === 'number'
+      ? { nurseryUntil: saved.nurseryUntil }
+      : {}),
+  };
 }
 
 export function dinosaurCareBoundaries(
@@ -412,13 +752,18 @@ export function dinosaurCareBoundaries(
   from: number,
   end: number,
 ) {
+  if (dino.isRelief || (dino.id && isProtectedFirstSynthesisResult(world.firstSynthesis, dino.id)))
+    return [];
   const timeline = dinosaurCareTimeline(dino, world);
   const elapsed = timeline.elapsedAt(from) + CARE_BOUNDARY_EPSILON_MS;
   const times: number[] = [];
-  for (const rate of [HAPPINESS_DECAY_PER_HOUR, HUNGER_INCREASE_PER_HOUR]) {
+  for (const [rate, remainingSteps] of [
+    [HAPPINESS_DECAY_PER_HOUR, dino.happiness],
+    [HUNGER_INCREASE_PER_HOUR, 100 - dino.hunger],
+  ]) {
     const period = CARE_MS_PER_HOUR / rate;
-    for (let next = (Math.floor(elapsed / period) + 1) * period; ; next += period) {
-      const at = timeline.wallAt(next);
+    for (let step = Math.floor(elapsed / period) + 1; step <= remainingSteps; step++) {
+      const at = timeline.wallAt(step * period);
       if (at >= end) break;
       if (at > from) times.push(at);
     }
@@ -427,6 +772,8 @@ export function dinosaurCareBoundaries(
 }
 
 export function currentDinosaurState(dino: CareDinosaur, at: number, world?: DinosaurCareWorld) {
+  if (dino.isRelief || (dino.id && isProtectedFirstSynthesisResult(world?.firstSynthesis, dino.id)))
+    return { happiness: dino.happiness, hunger: dino.hunger };
   const elapsed = dinosaurCareTimeline(dino, world).elapsedAt(at) + CARE_BOUNDARY_EPSILON_MS;
   const hours = elapsed / CARE_MS_PER_HOUR;
   return {
@@ -435,45 +782,171 @@ export function currentDinosaurState(dino: CareDinosaur, at: number, world?: Din
   };
 }
 
-export function admissionSnapshot(world: AdmissionWorld, at: number) {
-  const inside = (t: Tile) =>
-    t.x >= 0 && t.y >= 0 && t.x < world.gridSizeX && t.y < world.gridSizeY;
+function parkWalkingMap(world: AdmissionWorld, at: number) {
+  const inside = ({ x, y }: Tile) =>
+    ownsParkTile(world.gridSizeX, world.gridSizeY, world.earlyParcel, x, y, world.islandParcelIds);
+  const existingBuildings = world.buildings.filter(
+    (building) => building.createdAt.getTime() <= at,
+  );
+  const placedDinosaurs = world.dinosaurs.filter((d) => d.isInPark && d.createdAt.getTime() <= at);
+  const safari = world.safariLayout ? readSafariState(world.safariLayout) : null;
+  const occupied = [
+    ...existingBuildings.flatMap(footprint),
+    ...parkFenceCutTiles(world.fenceLayout),
+    ...(safari ? safariWalkBlockedTiles(safari) : []),
+    ...placedDinosaurs.map(({ positionX: x, positionY: y }) => ({ x, y })),
+  ];
+  const blocked = new Set(occupied.map(key));
+  const roadBlockedTiles = [
+    ...new Map(
+      [...occupied, ...(safari ? getSafariBarrierTiles(safari.layout) : [])].map(
+        (tile) => [key(tile), tile] as const,
+      ),
+    ).values(),
+  ];
+  const segments = safari?.layout.secondaryBarrier;
+  const barriers = segments?.length ? new Set(segments.map(getSafariBarrierEdgeKey)) : undefined;
+  const authoredTiles = readParkRoadTiles(world.roadLayout)?.filter(inside) ?? null;
+  const roadSet = authoredTiles && new Set(authoredTiles.map(key));
+  const canWalk = (tile: Tile) => inside(tile) && !blocked.has(key(tile));
+  const onRoad = (tile: Tile) => canWalk(tile) && (!roadSet || roadSet.has(key(tile)));
+  const steps = (from: Tile) => {
+    if (!onRoad(from)) return [];
+    const { x, y } = from;
+    return [
+      ...adjacent(from),
+      { x: x - 1, y: y - 1 },
+      { x: x + 1, y: y + 1 },
+      { x: x - 1, y: y + 1 },
+      { x: x + 1, y: y - 1 },
+    ].filter(
+      (to) =>
+        onRoad(to) &&
+        getPathDiagonalShoulders(from, to).every(
+          (tile) => canWalk(tile) && !roadSet?.has(key(tile)),
+        ) &&
+        !(
+          barriers &&
+          getSafariCornerSeams(from, to).some((seam) => barriers.has(getSafariBarrierEdgeKey(seam)))
+        ),
+    );
+  };
+  return {
+    authoredTiles,
+    roadBlockedTiles,
+    existingBuildings,
+    placedDinosaurs,
+    onRoad,
+    barriers,
+    steps,
+  };
+}
+
+export function authoredRoadReservedTiles(world: AdmissionWorld, at = Date.now()) {
+  if (!Array.isArray(world.roadLayout) || !world.roadLayout.length) return [];
+  const { authoredTiles, steps } = parkWalkingMap(world, at);
+  return (authoredTiles ?? []).flatMap((tile) => [
+    tile,
+    ...steps(tile).flatMap((to) => getPathDiagonalShoulders(tile, to)),
+  ]);
+}
+
+export function admissionSnapshot(
+  world: AdmissionWorld,
+  at: number,
+  viewingQuoteHabitatId?: string,
+) {
+  const opening = readRecoveryOpening(world.recoveryOpening);
+  const recovery = opening && opening.startedAt <= at ? opening : null;
+  const team = recovery ? [] : teamOf(world);
+  const fieldStaff = new Set<string>();
+  const assignments = new Map<string, Set<string>>();
+  // The founder is a record with no facility assignment.
+  if (team.some((f) => f.figureId === 'gf-047' && f.level < 10)) fieldStaff.add('gf-047');
+  const factor = (
+    key: 'upkeep' | 'safety' | 'demand' | 'stress',
+    target: Parameters<typeof support>[2],
+    used = true,
+  ) => {
+    if (!team.length) return 0;
+    const bonus = support(team, key, target);
+    if (
+      used &&
+      bonus.figureId &&
+      team.some(
+        (f) =>
+          f.figureId === bonus.figureId &&
+          f.level < 10 &&
+          world.buildings.some((b) => b.id === f.assignedBuildingId && activeAt(b, at)),
+      )
+    ) {
+      fieldStaff.add(bonus.figureId);
+      if (target?.habitatId) {
+        const ids = assignments.get(bonus.figureId) ?? new Set<string>();
+        ids.add(target.habitatId);
+        assignments.set(bonus.figureId, ids);
+      }
+    }
+    return bonus.percent;
+  };
+  const recoveryDinosaur = recovery
+    ? world.dinosaurs.find(
+        (dinosaur) => dinosaur.id === recovery.dinosaurId && dinosaur.createdAt.getTime() <= at,
+      )
+    : undefined;
   const entrances = world.buildings.filter((b) => b.typeId === PARK_ADMISSION.entranceTypeId);
   const entrance =
     entrances.find((b) => onBoundary(b, world) && activeAt(b, at)) ?? entrances[0] ?? null;
   const side = entrance && entranceSide(entrance, world);
   const boundaryReady = !!entrance && !!side && activeAt(entrance, at);
-  const existingBuildings = world.buildings.filter(
-    (building) => building.createdAt.getTime() <= at,
-  );
-  const placedDinosaurs = world.dinosaurs.filter((d) => d.isInPark && d.createdAt.getTime() <= at);
-  const blocked = new Set(existingBuildings.flatMap(footprint).map(key));
-  safariReservedTiles(world.safariLayout).forEach((tile) => blocked.add(key(tile)));
-  // Free-roaming dinosaurs are not a safe visitor path. Habitats themselves remain fenced.
-  placedDinosaurs.forEach((d) => blocked.add(key({ x: d.positionX, y: d.positionY })));
+  const {
+    authoredTiles,
+    roadBlockedTiles,
+    existingBuildings,
+    placedDinosaurs,
+    onRoad,
+    barriers,
+    steps,
+  } = parkWalkingMap(world, at);
+  const neighborsByTile = new Map<string, Tile[]>();
+  const routeNeighbors = (from: Tile) => {
+    const tileKey = key(from);
+    const known = neighborsByTile.get(tileKey);
+    if (known) return known;
+    const tiles = steps(from);
+    neighborsByTile.set(key(from), tiles);
+    return tiles;
+  };
   const start = boundaryReady ? entranceExit(entrance!, world) : null;
-  const walkable = new Map<string, VisitorRouteNode>();
-  if (start && inside(start) && !blocked.has(key(start))) {
-    const first: VisitorRouteNode = { tile: start, distance: 0, parent: null };
-    const queue = [first];
-    walkable.set(key(start), first);
-    for (let i = 0; i < queue.length; i++) {
-      const parent = queue[i];
-      for (const tile of adjacent(parent.tile)) {
-        const tileKey = key(tile);
-        if (!inside(tile) || blocked.has(tileKey) || walkable.has(tileKey)) continue;
-        const visit = { tile, distance: parent.distance + 1, parent };
-        walkable.set(tileKey, visit);
-        queue.push(visit);
+  const walkable = traceVisitorRoads<VisitorRouteNode>(
+    start && onRoad(start) ? [{ tile: start, distance: 0, parent: null }] : [],
+    routeNeighbors,
+    (parent, tile, distance) => ({ tile, distance, parent }),
+  );
+  const paths = new Map<string, Tile>();
+  const pathEdges = new Map<string, { from: Tile; to: Tile }>();
+  if (authoredTiles) {
+    for (const from of authoredTiles) {
+      if (!onRoad(from)) continue;
+      paths.set(key(from), from);
+      for (const to of routeNeighbors(from)) {
+        const edge = { from, to };
+        const id = getSafariBarrierEdgeKey(edge);
+        if (!pathEdges.has(id)) pathEdges.set(id, edge);
       }
     }
   }
-  const paths = new Map<string, Tile>();
   const access = new Map<string, Tile[]>();
   const visitorPaths = new Map<string, Tile[]>();
   const connect = (building: Building) => {
+    const clipped = clippedHabitatTiles(building, world.fenceLayout);
     const candidates = footprint(building)
-      .flatMap(adjacent)
+      .filter((tile) => !clipped.has(key(tile)))
+      .flatMap((from) =>
+        adjacent(from).filter(
+          (to) => !authoredTiles || !barriers?.has(getSafariBarrierEdgeKey({ from, to })),
+        ),
+      )
       .flatMap((tile) => walkable.get(key(tile)) ?? [])
       .sort((a, b) => a.distance - b.distance);
     const target = candidates[0];
@@ -484,7 +957,11 @@ export function admissionSnapshot(world: AdmissionWorld, at: number) {
     );
     const route: Tile[] = [];
     for (let current: VisitorRouteNode | null = target; current; current = current.parent) {
-      paths.set(key(current.tile), current.tile);
+      if (!authoredTiles) paths.set(key(current.tile), current.tile);
+      if (!authoredTiles && current.parent) {
+        const edge = { from: current.parent.tile, to: current.tile };
+        pathEdges.set(getSafariBarrierEdgeKey(edge), edge);
+      }
       route.push(current.tile);
     }
     visitorPaths.set(building.id, route.reverse());
@@ -499,33 +976,121 @@ export function admissionSnapshot(world: AdmissionWorld, at: number) {
   const platforms = existingBuildings.filter(
     (b) => b.typeId === PARK_ADMISSION.platformTypeId && activeAt(b, at) && connect(b),
   );
+  const connectedRideVenueIds = existingBuildings
+    .filter(
+      (b) =>
+        !recovery &&
+        b.typeId === PARK_DINOSAUR_RIDES.buildingTypeId &&
+        activeAt(b, at) &&
+        connect(b),
+    )
+    .map(({ id }) => id);
+  const resort = existingBuildings.find(
+    (building) => building.typeId === PARK_RESORT.buildingTypeId,
+  );
+  const resortPath =
+    !recovery && resort && activeAt(resort, at) && connect(resort)
+      ? visitorPaths.get(resort.id)
+      : undefined;
   type Exhibit = { id: string; dinosaurIds: string[]; interest: number };
   const exhibits = new Map<string, Exhibit>();
+  const enrichment = new Map<string, ReturnType<typeof measureHabitatEnrichment>>();
+  for (const habitat of habitats) {
+    if (!readHabitatEnrichment(habitat)) continue;
+    const clipped = clippedHabitatTiles(habitat, world.fenceLayout);
+    const residents = placedDinosaurs
+      .filter((dino) => contains(habitat, { x: dino.positionX, y: dino.positionY }))
+      .map((dino) => ({ ...dino, ...currentDinosaurState(dino, at, world) }));
+    enrichment.set(
+      habitat.id,
+      measureHabitatEnrichment(
+        footprint(habitat),
+        worldEnrichment(habitat),
+        residents,
+        access.get(habitat.id) ?? [],
+        clipped.size,
+        factor('stress', { typeId: habitat.typeId, habitatId: habitat.id }, residents.length > 0),
+      ),
+    );
+  }
   const visible: AdmissionDinosaur[] = [];
   const groups = new Map<
     string,
     Array<{ id: string; appeal: number; quality: number; exhibit: Exhibit }>
   >();
-  for (const dinosaur of placedDinosaurs) {
+  const activeDinosaurs = recoveryDinosaur ? [recoveryDinosaur] : recovery ? [] : placedDinosaurs;
+  for (const dinosaur of activeDinosaurs) {
+    if (!recovery && dinosaur.isRelief) continue;
     const species = resolveDinosaurSpecies(dinosaur);
     if (!species) continue;
-    const habitat = habitats.find(
-      (building) =>
-        contains(building, { x: dinosaur.positionX, y: dinosaur.positionY }) &&
-        species.habitat.some((tag) => building.typeId === `habitat-${tag}`),
-    );
-    if (!habitat) continue;
-    const exhibit = exhibits.get(habitat.id) ?? { id: habitat.id, dinosaurIds: [], interest: 0 };
+    const habitat =
+      dinosaur.isInPark &&
+      habitats.find(
+        (building) =>
+          (!recovery || building.id === recovery.habitatId) &&
+          contains(building, { x: dinosaur.positionX, y: dinosaur.positionY }) &&
+          habitatMatchesSpecies(species, building) &&
+          // New aquatic and carnivore permits gate placement only. Preserve existing exhibits.
+          (!giantPastureLevel(species) || !giantPastureIssue(world, species, building, at)),
+      );
+    const temporary = !habitat && dinosaur.isRelief && recovery;
+    if (!habitat && !temporary) continue;
+    const id = habitat ? habitat.id : `recovery-${dinosaur.id}`;
+    if (temporary && start) {
+      paths.set(key(start), start);
+      visitorPaths.set(id, [start]);
+    }
+    const exhibit = exhibits.get(id) ?? { id, dinosaurIds: [], interest: 0 };
     exhibit.dinosaurIds.push(dinosaur.id);
-    exhibits.set(habitat.id, exhibit);
+    exhibits.set(id, exhibit);
     visible.push(dinosaur);
 
     const state = currentDinosaurState(dinosaur, at, world);
-    const quality = (0.5 + (0.5 * state.happiness) / 100) * (state.hunger > 80 ? 0.5 : 1);
+    const stress = enrichment.get(id)?.stress ?? 0;
+    const quality =
+      (0.5 + (0.5 * state.happiness) / 100) * (state.hunger > 80 ? 0.5 : 1) * (1 - stress / 500);
     const appeal = dinosaurCompetitiveStats(dinosaur)?.appeal ?? species.stats.popularity;
     const group = groups.get(species.id) ?? [];
     group.push({ id: dinosaur.id, appeal, quality, exhibit });
     groups.set(species.id, group);
+  }
+  const viewingWalks = new Map<string, ViewingWalk>();
+  const viewingRoutes = new Map<string, ParkViewingRoute[]>();
+  for (const habitat of habitats) {
+    if (!exhibits.has(habitat.id) || !hasEditableHabitatFence(habitat.typeId)) continue;
+    if (authoredTiles) {
+      const routes = authoredViewingRoutes(
+        habitat,
+        access.get(habitat.id) ?? [],
+        walkable,
+        neighborsByTile,
+      );
+      viewingRoutes.set(habitat.id, routes);
+      if (routes[0]?.viewingPath.length > 1)
+        viewingWalks.set(habitat.id, { tiles: routes[0].viewingPath });
+      continue;
+    }
+    const arrival = visitorPaths.get(habitat.id)?.at(-1);
+    if (!arrival) continue;
+    const clipped = clippedHabitatTiles(habitat, world.fenceLayout);
+    const walk = viewingWalk(
+      arrival,
+      (outside, inside) =>
+        contains(habitat, inside) &&
+        !clipped.has(key(inside)) &&
+        !barriers?.has(getSafariBarrierEdgeKey({ from: outside, to: inside })),
+      (tile) => contains(habitat, tile),
+      neighborsByTile,
+    );
+    const route = walk.tiles;
+    if (route.length < 2) continue;
+    viewingWalks.set(habitat.id, walk);
+    route.slice(1).forEach((to, index) => {
+      paths.set(key(to), to);
+      const edge = { from: route[index], to };
+      const edgeKey = getSafariBarrierEdgeKey(edge);
+      if (!pathEdges.has(edgeKey)) pathEdges.set(edgeKey, edge);
+    });
   }
   let attraction = 0,
     weightedQuality = 0;
@@ -546,36 +1111,161 @@ export function admissionSnapshot(world: AdmissionWorld, at: number) {
       });
   }
   const quality = attraction ? weightedQuality / attraction : 0;
-  const demand = (8 + 4 * attraction + 4 * Math.max(0, groups.size - 1)) * quality;
-  const baseGateCapacity =
-    entrance && boundaryReady ? (getBuildingById(entrance.typeId)?.baseStats.capacity ?? 100) : 0;
-  const entryResearchLevel = (world.technologyResearch ?? []).reduce(
-    (level, research) =>
-      research.technologyId === ENTRANCE_RESEARCH.technologyId &&
-      research.completesAt.getTime() <= at
-        ? Math.max(level, research.level ?? 1)
-        : level,
-    0,
+  const stall =
+    !recovery && (world.level ?? 0) >= ICE_CREAM_STALL_UNLOCK_LEVEL
+      ? existingBuildings.find(
+          (building) => building.typeId === ICE_CREAM_STALL_ID && activeAt(building, at),
+        )
+      : undefined;
+  const stallRoute =
+    stall &&
+    chooseIceCreamRoute(
+      stall.id,
+      footprint(stall).flatMap((from) =>
+        adjacent(from).flatMap((to) => {
+          const node = walkable.get(key(to));
+          if (!node || !paths.has(key(to)) || barriers?.has(getSafariBarrierEdgeKey({ from, to })))
+            return [];
+          return [routeToTile(node)];
+        }),
+      ),
+      new Map(
+        [...exhibits].map(([id, exhibit]) => [
+          id,
+          { interest: exhibit.interest, path: visitorPaths.get(id) ?? [] },
+        ]),
+      ),
+    );
+  const levels = researchAt(world.technologyResearch, at);
+  const guestStops = new Map<string, GuestFacilityStop>();
+  if (!recovery && world.isOpen && (world.level ?? 0) >= 20 && exhibits.size) {
+    // Only a road on an actual exhibit itinerary can serve passing guests.
+    const tourTiles = new Set<string>();
+    for (const id of exhibits.keys()) {
+      for (const tile of visitorPaths.get(id) ?? []) tourTiles.add(key(tile));
+      for (const tile of viewingWalks.get(id)?.tiles ?? []) tourTiles.add(key(tile));
+      for (const route of viewingRoutes.get(id) ?? [])
+        for (const tile of [...route.arrivalPath, ...route.viewingPath, ...route.departurePath])
+          tourTiles.add(key(tile));
+    }
+    // Multi-source walk distances respect actual road links and barriers. Older
+    // exhibits win ties even when the database returns a different row order.
+    const opened = new Map(existingBuildings.map((b) => [b.id, b.createdAt.getTime()]));
+    const sources = [...exhibits.keys()]
+      .sort((a, b) => (opened.get(a) ?? 0) - (opened.get(b) ?? 0) || a.localeCompare(b))
+      .flatMap((id) =>
+        (viewingWalks.get(id)?.tiles ?? visitorPaths.get(id)?.slice(-1) ?? [])
+          .filter((tile) => walkable.has(key(tile)))
+          .map((tile) => ({ tile, distance: 0, id })),
+      );
+    const districts = traceVisitorRoads(sources, routeNeighbors, (parent, tile, distance) => ({
+      id: parent.id,
+      tile,
+      distance,
+    }));
+    for (const b of existingBuildings) {
+      const definition = getBuildingById(b.typeId);
+      if (
+        definition?.category !== BuildingCategory.AMENITY ||
+        b.typeId === ICE_CREAM_STALL_ID ||
+        !activeAt(b, at)
+      )
+        continue;
+      let nearest: VisitorRouteNode | undefined;
+      for (const from of footprint(b))
+        for (const to of adjacent(from)) {
+          const node = walkable.get(key(to));
+          if (
+            node &&
+            tourTiles.has(key(to)) &&
+            !barriers?.has(getSafariBarrierEdgeKey({ from, to })) &&
+            (!nearest || node.distance < nearest.distance)
+          )
+            nearest = node;
+        }
+      if (nearest) {
+        const district = districts.get(key(nearest.tile))?.id;
+        guestStops.set(b.id, {
+          building: b.id,
+          district,
+          type: b.typeId,
+          rank: completedOperatingLevel(b, at),
+          tile: key(nearest.tile),
+          distance: nearest.distance / 10, // Road distances are stored in tenths of a tile.
+          seats: Math.ceil(
+            (Math.max(1, definition.baseStats.capacity ?? 1) *
+              (100 + effectOf(levels, 'ops-comfort'))) /
+              100,
+          ),
+        });
+      }
+    }
+  }
+  const iceCream =
+    stallRoute && new ParkIceCreamSettlement(world.iceCreamService).summary(stallRoute, at);
+  const themeLevel = completedAdmissionResearchLevel(world, THEMED_EXHIBITION_RESEARCH, at);
+  const themedUnlocked = themeLevel >= 1;
+  const giant = world.themedExhibition === 'giant-footprints' && themeLevel >= 2;
+  const themedEnabled = giant || world.themedExhibition === 'herbivore-friends';
+  const giants = GIANT_EXHIBITION_SPECIES;
+  const themedMissingSpecies = (giant ? giants : HERBIVORE_FRIENDS_SPECIES).filter(
+    (id) => !groups.has(id),
+  );
+  const themedActive = !recovery && themedUnlocked && themedEnabled && !themedMissingSpecies.length;
+  const demand =
+    (8 + 4 * attraction + 4 * Math.max(0, groups.size - 1)) *
+    quality *
+    (1 + effectOf(levels, 'ops-marketing') / 100) *
+    (1 +
+      factor('demand', {
+        theme: themedActive,
+        landscaped: world.buildings.some(
+          (b) =>
+            b.typeId.startsWith('decoration-') && b.typeId !== 'decoration-path' && activeAt(b, at),
+        ),
+      }) /
+        100) *
+    (themedActive
+      ? 1 + (themeLevel >= 3 ? effectOf(levels, 'ops-exhibitions') : giant ? 6 : 3) / 100
+      : 1);
+  const entryResearchLevel = completedAdmissionResearchLevel(
+    world,
+    ENTRANCE_RESEARCH.technologyId,
+    at,
   );
   const entryBonus = TECHNOLOGY_RESEARCH_POLICY.entryBonusPercent[entryResearchLevel - 1] ?? 0;
-  const gateCapacity = (baseGateCapacity * (100 + entryBonus)) / 100;
+  const entranceLevel = entrance ? completedOperatingLevel(entrance, at) : null;
+  // Temporary relief uses a gate-side reception even if an old save lacks a usable park gate.
+  const reliefGate = !!recoveryDinosaur?.isRelief && visible.length > 0;
+  const operatingEntranceLevel = recovery && (entranceLevel || reliefGate) ? 1 : entranceLevel;
+  const entranceRate = operatingEntranceLevel
+    ? (getParkEntranceStats(operatingEntranceLevel).capacity *
+        (100 + (recovery ? 0 : entryBonus))) /
+      100
+    : 0;
+  const entranceConnected = (boundaryReady || reliefGate) && exhibits.size > 0;
+  const gateCapacity = entranceConnected ? entranceRate : 0;
   const occupancyCapacity = exhibits.size
     ? PARK_ADMISSION.baseCapacity + (exhibits.size - 1) * PARK_ADMISSION.additionalExhibitCapacity
     : 0;
-  const exhibitCapacity = (occupancyCapacity * 60) / PARK_ADMISSION.visitSeconds;
-  const capacity = Math.min(gateCapacity, exhibitCapacity);
-  const admittingVisitors = world.isOpen && boundaryReady && visible.length > 0;
+  const visitSeconds = effectOf(levels, 'ops-flow', PARK_ADMISSION.visitSeconds);
+  const exhibitCapacity = (occupancyCapacity * 60) / visitSeconds;
+  const harbor = harborSnapshot(world.harborService, world.level ?? 1, at);
+  const capacity = Math.min(gateCapacity, exhibitCapacity, harbor.visitorsPerMinute);
+  const admittingVisitors = world.isOpen && gateCapacity > 0 && visible.length > 0;
   const healthy = visible.some((d) => {
     const s = currentDinosaurState(d, at, world);
     return s.happiness >= 80 && s.hunger <= 20;
   });
   // Existing feed/interaction history survives hunger and happiness decay.
   const careCompleted =
-    world.admissionCareCompleted || visible.some((d) => d.intimacy > 0) || healthy;
+    world.admissionCareCompleted || visible.some((d) => d.intimacy > 0) || healthy || !!recovery;
   const requirements: string[] = [];
-  if (!entrance) requirements.push('입구 게이트를 준비해주세요.');
-  else if (!boundaryReady) requirements.push('입구를 파크 테두리로 무료 이동해주세요.');
-  if (boundaryReady && !habitats.length)
+  if (!reliefGate) {
+    if (!entrance) requirements.push('입구 게이트를 준비해주세요.');
+    else if (!boundaryReady) requirements.push('입구를 파크 테두리로 무료 이동해주세요.');
+  }
+  if (boundaryReady && !habitats.length && !visible.length)
     requirements.push('입구와 서식지 사이에 방문객 길이 필요해요.');
   if (!visible.length) requirements.push('길이 닿는 서식지에 공룡을 배치해주세요.');
   if (visible.length && !careCompleted)
@@ -594,11 +1284,32 @@ export function admissionSnapshot(world: AdmissionWorld, at: number) {
     exhibitInterest: weightedQuality,
     visitorPaths,
     operatingVisitorsPerMinute,
-    isOperating: admittingVisitors && careCompleted,
+    isOperating: !recovery && admittingVisitors && careCompleted,
   });
+  const maintenanceRank = completedAdmissionResearchLevel(world, FACILITY_MAINTENANCE_RESEARCH, at);
+  const maintenancePercent =
+    TECHNOLOGY_RESEARCH_POLICY.facilityMaintenancePercent[maintenanceRank - 1] ?? 0;
+  const reliefHabitat = recovery && habitats.find(({ id }) => exhibits.has(id));
+  const reliefHabitatCost = reliefHabitat
+    ? operatingMaintenance(reliefHabitat, at)
+    : (getBuildingById('habitat-grassland')?.baseStats.maintenanceCost ?? 0);
+  const recoverySecurity =
+    recovery && visible.some((dinosaur) => dinosaurExhibitRiskPoints(dinosaur) > 0)
+      ? world.buildings.find((b) => b.typeId === SECURITY_CENTER_TYPE_ID && activeAt(b, at))
+      : undefined;
+  const facilityMaintenance = recovery
+    ? Number(boundaryReady || reliefGate) * getParkEntranceStats(1).maintenanceCost +
+      reliefHabitatCost +
+      (recoverySecurity ? operatingMaintenance(recoverySecurity, at) : 0)
+    : world.buildings
+        .filter((b) => activeAt(b, at))
+        .reduce((sum, b) => {
+          const cost = operatingMaintenance(b, at);
+          return sum + cost * (1 - factor('upkeep', { typeId: b.typeId }, cost > 0) / 100);
+        }, 0);
   const hourlyMaintenance =
-    world.dinosaurs
-      .filter((d) => d.createdAt.getTime() <= at)
+    (recovery ? visible : world.dinosaurs)
+      .filter((d) => d.createdAt.getTime() <= at && (recovery || !d.isRelief))
       .reduce((sum, dinosaur) => {
         const species = resolveDinosaurSpecies(dinosaur);
         if (!species) return sum;
@@ -606,37 +1317,117 @@ export function admissionSnapshot(world: AdmissionWorld, at: number) {
           exhibitsReceivingSecurity.has(dinosaur.id) && hasHazardousUpkeep(species)
             ? SECURITY_CENTER_LEVEL_TWO_UPGRADE.hazardousUpkeepReductionPercent / 100
             : 0;
-        return sum + species.stats.maintenanceCost * (1 - reduction);
+        const risk = hasHazardousUpkeep(species) ? effectOf(levels, 'care-isolation') : 0;
+        const habitat = dinosaur.isInPark
+          ? habitats.find((h) => contains(h, { x: dinosaur.positionX, y: dinosaur.positionY }))
+          : undefined;
+        const environment = environmentCare(habitat?.typeId, levels);
+        return (
+          sum +
+          species.stats.maintenanceCost *
+            (habitat && (hasHazardousUpkeep(species) || habitat.typeId === 'habitat-pterosaur-dome')
+              ? 1 - factor('safety', { typeId: habitat.typeId, habitatId: habitat.id }) / 100
+              : 1) *
+            (1 - reduction) *
+            (1 - risk / 100) *
+            (1 - effectOf(levels, 'care-upkeep') / 100) *
+            (1 - environment / 100)
+        );
       }, 0) +
-    world.buildings
-      .filter((b) => activeAt(b, at))
-      .reduce((sum, b) => sum + operatingMaintenance(b, at), 0) +
-    shuttle.hourlyGold;
+    (facilityMaintenance * (100 - maintenancePercent)) / 100 +
+    (recovery ? 0 : shuttle.hourlyGold);
+  const savedViewing = readExhibitViewing(world.exhibitViewing);
+  const viewingFrontages = new Map<string, Array<{ tile: Tile; face: number }>>();
+  const localViewing = new Map<string, ParkHabitatViewing>();
+  for (const habitat of habitats) {
+    const level = savedViewing.get(habitat.id);
+    if (
+      (!level && habitat.id !== viewingQuoteHabitatId) ||
+      !exhibits.has(habitat.id) ||
+      !hasEditableHabitatFence(habitat.typeId)
+    )
+      continue;
+    const clipped = clippedHabitatTiles(habitat, world.fenceLayout);
+    const publicStops = new Map(
+      (access.get(habitat.id) ?? [])
+        .filter((tile) => paths.has(key(tile)))
+        .map((tile) => [key(tile), tile]),
+    );
+    const edges = new Map<string, { tile: Tile; face: number }>();
+    for (const inside of footprint(habitat)) {
+      if (clipped.has(key(inside))) continue;
+      adjacent(inside).forEach((outside, face) => {
+        const stop = publicStops.get(key(outside));
+        if (!stop || barriers?.has(getSafariBarrierEdgeKey({ from: inside, to: stop }))) return;
+        edges.set(`${key(stop)}:${face}`, { tile: stop, face });
+      });
+    }
+    const frontage = [...edges.values()];
+    viewingFrontages.set(habitat.id, frontage);
+    const improvement = level && activeExhibitViewing(frontage, level);
+    if (improvement) localViewing.set(habitat.id, improvement);
+  }
   return {
     entrance,
+    entranceLevel,
+    entranceRate,
+    entranceConnected,
     entranceSide: side,
     boundaryReady,
     pathTiles: [...paths.values()],
+    connectedRoadTiles: [...walkable.values()].map(({ tile }) => tile),
+    pathEdges: [...pathEdges.values()],
+    roadsAuthored: authoredTiles !== null,
+    roadBlockedTiles,
     connectedHabitatIds: habitats.map((habitat) => habitat.id),
     connectedPlatformIds: platforms.map((platform) => platform.id),
+    guestStops,
+    connectedRideVenueIds,
+    resortPath,
     exhibitedDinosaurIds: visible.map((dinosaur) => dinosaur.id),
+    themedExhibition: {
+      unlocked: themedUnlocked,
+      enabled: themedEnabled,
+      active: themedActive,
+      missingSpecies: [...themedMissingSpecies],
+      ...(themeLevel >= 2 && {
+        giants: { selected: giant, missing: giants.filter((id) => !groups.has(id)) },
+      }),
+    },
     requirements,
     canOpen: requirements.length === 0,
     demand,
+    visitSeconds,
+    offlineBoost: effectOf(levels, 'ops-offline'),
     capacity,
     occupancyCapacity,
     gateCapacity,
     exhibitCapacity,
     exhibits,
     exhibitInterest: weightedQuality,
+    enrichment,
+    stallRoute,
+    iceCream,
+    routeLeader: world.leaderId === 'sora',
+    viewingFrontages,
+    localViewing,
     platforms,
-    walkable,
+    neighborsByTile,
     access,
     visitorPaths,
+    viewingWalks,
+    viewingRoutes,
     entranceResearchCompleted: entryResearchLevel > 0,
     admittingVisitors,
     visitorsPerMinute: admittingVisitors ? operatingVisitorsPerMinute : 0,
+    fieldStaff: [...fieldStaff]
+      .filter(
+        (id) => !assignments.has(id) || [...assignments.get(id)!].some((h) => exhibits.has(h)),
+      )
+      .sort(),
     hourlyMaintenance,
+    isRecovery: !!recovery,
+    harbor,
     shuttle,
   };
 }
@@ -644,28 +1435,17 @@ export function admissionSnapshot(world: AdmissionWorld, at: number) {
 type AdmissionSnapshot = ReturnType<typeof admissionSnapshot>;
 
 /** Route each platform to the closest active exhibit using accessible perimeter tiles. */
-function platformAssignments(snapshot: AdmissionSnapshot) {
-  type Route = { exhibitId: string; distance: number };
-  const nearest = new Map<string, Route>();
-  const queue: Tile[] = [];
-  for (const exhibitId of [...snapshot.exhibits.keys()].sort((a, b) => a.localeCompare(b, 'en'))) {
-    for (const tile of snapshot.access.get(exhibitId) ?? []) {
-      const tileKey = key(tile);
-      if (nearest.has(tileKey)) continue;
-      nearest.set(tileKey, { exhibitId, distance: 0 });
-      queue.push(tile);
-    }
-  }
-  for (let i = 0; i < queue.length; i++) {
-    const tile = queue[i];
-    const route = nearest.get(key(tile))!;
-    for (const nextTile of adjacent(tile)) {
-      const nextKey = key(nextTile);
-      if (!snapshot.walkable.has(nextKey) || nearest.has(nextKey)) continue;
-      nearest.set(nextKey, { exhibitId: route.exhibitId, distance: route.distance + 1 });
-      queue.push(nextTile);
-    }
-  }
+export function platformAssignments(snapshot: AdmissionSnapshot) {
+  const starts = [...snapshot.exhibits.keys()]
+    .sort((a, b) => a.localeCompare(b, 'en'))
+    .flatMap((exhibitId) =>
+      (snapshot.access.get(exhibitId) ?? []).map((tile) => ({ tile, exhibitId, distance: 0 })),
+    );
+  const nearest = traceVisitorRoads(
+    starts,
+    (tile) => snapshot.neighborsByTile.get(key(tile)) ?? [],
+    ({ exhibitId }, tile, distance) => ({ tile, exhibitId, distance }),
+  );
   const assigned = new Map<string, string>();
   for (const platform of snapshot.platforms) {
     const routes = (snapshot.access.get(platform.id) ?? [])
@@ -676,24 +1456,62 @@ function platformAssignments(snapshot: AdmissionSnapshot) {
   return assigned;
 }
 
-function exhibitViewingCapacity(deckLevel: number) {
-  return deckLevel
+function exhibitViewingCapacity(deckLevel: number, localCapacity = 0) {
+  const deckCapacity = deckLevel
     ? getViewingPlatformStats(deckLevel).capacity
     : PARK_ADMISSION.baseExhibitViewingCapacity;
+  return Math.max(deckCapacity, localCapacity);
 }
 
 function viewingExperience(
   visitors: number,
   deckLevel: number,
   travelPenalty = 0,
+  localCapacity = 0,
 ): ExhibitViewingExperience {
-  const viewingCapacity = exhibitViewingCapacity(deckLevel);
+  const viewingCapacity = exhibitViewingCapacity(deckLevel, localCapacity);
   const crowdingPercent = visitors
     ? Math.round(100 * Math.max(0, 1 - viewingCapacity / visitors))
     : 0;
-  const satisfactionPercent =
-    Math.min(100, Math.round(75 + 5 * deckLevel - 0.3 * crowdingPercent)) - travelPenalty;
+  const satisfactionPercent = Math.max(
+    0,
+    Math.min(100, Math.round(75 + 5 * deckLevel - 0.3 * crowdingPercent) - travelPenalty),
+  );
   return { crowdingPercent, satisfactionPercent };
+}
+
+type ViewingAllocation = { id: string; visitors: number; viewingCapacity: number };
+
+export function redirectExhibitVisitors(allocations: readonly ViewingAllocation[]) {
+  const counts = new Map(allocations.map(({ id, visitors }) => [id, visitors]));
+  const spare = allocations
+    .filter(({ visitors, viewingCapacity }) => visitors < viewingCapacity)
+    .map(({ id, visitors, viewingCapacity }) => ({ id, seats: viewingCapacity - visitors }))
+    .sort((a, b) => b.seats - a.seats || a.id.localeCompare(b.id, 'en'));
+  const crowded = allocations
+    .filter(({ visitors, viewingCapacity }) => visitors > viewingCapacity)
+    .sort(
+      (a, b) =>
+        b.visitors - b.viewingCapacity - (a.visitors - a.viewingCapacity) ||
+        a.id.localeCompare(b.id, 'en'),
+    );
+  let redirectedVisitors = 0;
+  for (const { id, visitors, viewingCapacity } of crowded) {
+    let quota = Math.min(
+      visitors - viewingCapacity,
+      Math.floor((visitors * PARK_LEADER_BENEFITS.soraRedistributionPercent) / 100),
+    );
+    for (const receiver of spare) {
+      if (!quota) break;
+      const moved = Math.min(quota, receiver.seats);
+      counts.set(receiver.id, (counts.get(receiver.id) ?? 0) + moved);
+      counts.set(id, (counts.get(id) ?? 0) - moved);
+      receiver.seats -= moved;
+      quota -= moved;
+      redirectedVisitors += moved;
+    }
+  }
+  return { counts, redirectedVisitors };
 }
 
 export function admissionDiagnosis(
@@ -701,11 +1519,24 @@ export function admissionDiagnosis(
   platform: Building | undefined,
   at: number,
   occupancy = 0,
+  tourId?: string,
 ): NonNullable<ParkOperationsResponse['admission']> {
+  const viewingPenalty = (id: string) => {
+    const environment = snapshot.enrichment.get(id);
+    const obstruction = environment?.totalSpots
+      ? Math.round(20 * (1 - environment.visibleSpots / environment.totalSpots))
+      : 0;
+    const rest =
+      snapshot.iceCream?.connected && snapshot.stallRoute?.exhibitIds.includes(id)
+        ? iceCreamComfort(snapshot.iceCream)
+        : 0;
+    return (snapshot.shuttle.penaltyByExhibit.get(id) ?? 0) + obstruction - rest;
+  };
   const factors = [
     ['demand', snapshot.demand],
     ['entrance', snapshot.gateCapacity],
     ['exhibit', snapshot.exhibitCapacity],
+    ['harbor', snapshot.harbor.visitorsPerMinute],
   ] as const;
   const bottlenecks = snapshot.admittingVisitors
     ? factors
@@ -722,30 +1553,64 @@ export function admissionDiagnosis(
     const level = completedOperatingLevel(deck, at);
     bestDeck.set(exhibitId, Math.max(bestDeck.get(exhibitId) ?? 0, level));
   }
-  const visitorShare = (interest: number) =>
-    snapshot.exhibitInterest ? interest / snapshot.exhibitInterest : 1 / snapshot.exhibits.size;
+  const redirect = tourId && snapshot.exhibits.has(tourId);
+  const visitorShare = (interest: number, id: string) => {
+    const normal = snapshot.exhibitInterest
+      ? interest / snapshot.exhibitInterest
+      : 1 / snapshot.exhibits.size;
+    return redirect ? normal * 0.9 + (id === tourId ? 0.1 : 0) : normal;
+  };
+  const countsAt = (attendance: number) => {
+    const shares = [...snapshot.exhibits.values()].map(({ id, interest }) => {
+      const estimated = attendance * visitorShare(interest, id);
+      const visitors = Math.floor(estimated);
+      return { id, visitors, remainder: estimated - visitors };
+    });
+    // Distribute fractional people without changing the number already inside the park.
+    const remainder = attendance - shares.reduce((sum, { visitors }) => sum + visitors, 0);
+    shares.sort((a, b) => b.remainder - a.remainder || a.id.localeCompare(b.id, 'en'));
+    return new Map(shares.map(({ id, visitors }, i) => [id, visitors + Number(i < remainder)]));
+  };
+  const visitorCounts = countsAt(occupancy);
   const allocations = [...snapshot.exhibits.values()].map(({ id, dinosaurIds, interest }) => {
-    const estimated = occupancy * visitorShare(interest);
-    const visitors = Math.floor(estimated);
+    const estimated = occupancy * visitorShare(interest, id);
+    const visitors = visitorCounts.get(id) ?? 0;
     const deckLevel = bestDeck.get(id) ?? 0;
-    const exhibit = {
+    const viewing = snapshot.viewingWalks.get(id);
+    const local = snapshot.localViewing.get(id);
+    const extraCapacity = localViewingCapacity(local);
+    return {
       id,
       dinosaurIds,
       visitorPath: snapshot.visitorPaths.get(id),
+      viewingPath: viewing?.tiles,
+      viewingCornerIndex: viewing?.cornerIndex,
+      viewingTiles: snapshot.viewingRoutes.has(id) ? snapshot.access.get(id) : undefined,
+      viewingRoutes: snapshot.viewingRoutes.get(id),
       visitors,
-      viewingCapacity: exhibitViewingCapacity(deckLevel),
-      ...viewingExperience(estimated, deckLevel, snapshot.shuttle.penaltyByExhibit.get(id)),
+      ...(local && { localViewing: local }),
+      viewingCapacity: exhibitViewingCapacity(deckLevel, extraCapacity),
+      ...viewingExperience(estimated, deckLevel, viewingPenalty(id), extraCapacity),
     };
-    return { exhibit, remainder: estimated - visitors };
   });
-  // Distribute the rounding remainder without changing the total inside the park.
-  const visitorsToAllocate =
-    occupancy - allocations.reduce((sum, { exhibit }) => sum + exhibit.visitors, 0);
-  const rankedRemainders = [...allocations].sort(
-    (a, b) => b.remainder - a.remainder || a.exhibit.id.localeCompare(b.exhibit.id, 'en'),
-  );
-  for (const { exhibit } of rankedRemainders.slice(0, visitorsToAllocate)) exhibit.visitors++;
-  const exhibits = allocations.map(({ exhibit }) => exhibit);
+  const exhibits = allocations;
+  const redirected =
+    snapshot.routeLeader && exhibits.length > 1 ? redirectExhibitVisitors(exhibits) : undefined;
+  if (redirected?.redirectedVisitors) {
+    for (const exhibit of exhibits) {
+      const visitors = redirected.counts.get(exhibit.id) ?? exhibit.visitors;
+      exhibit.visitors = visitors;
+      Object.assign(
+        exhibit,
+        viewingExperience(
+          visitors,
+          bestDeck.get(exhibit.id) ?? 0,
+          viewingPenalty(exhibit.id),
+          localViewingCapacity(snapshot.localViewing.get(exhibit.id)),
+        ),
+      );
+    }
+  }
   let platformImpact: NonNullable<ParkOperationsResponse['admission']>['platformImpact'] = null;
   if (platform && (platform.status === 'ACTIVE' || platform.status === 'UPGRADING')) {
     const fromLevel = completedOperatingLevel(platform, at);
@@ -756,23 +1621,53 @@ export function admissionDiagnosis(
       const exhibit = exhibitId ? snapshot.exhibits.get(exhibitId) : undefined;
       const typicalVisitors = exhibit
         ? (Math.min(snapshot.demand, snapshot.capacity) *
-            PARK_ADMISSION.visitSeconds *
-            visitorShare(exhibit.interest)) /
+            snapshot.visitSeconds *
+            visitorShare(exhibit.interest, exhibit.id)) /
           60
         : 0;
       const effectiveLevel = exhibit ? (bestDeck.get(exhibit.id) ?? 0) : 0;
-      const travelPenalty = exhibit ? snapshot.shuttle.penaltyByExhibit.get(exhibit.id) : 0;
+      const travelPenalty = exhibit ? viewingPenalty(exhibit.id) : 0;
+      const extraCapacity = exhibit
+        ? localViewingCapacity(snapshot.localViewing.get(exhibit.id))
+        : 0;
+      const improvedLevel = Math.max(effectiveLevel, upgrade.targetLevel);
+      const visitorsAtLevel = (nextDeckLevel: number) => {
+        if (!snapshot.routeLeader || !exhibit) return typicalVisitors;
+        const expected = Math.round(
+          (Math.min(snapshot.demand, snapshot.capacity) * PARK_ADMISSION.visitSeconds) / 60,
+        );
+        const counts = countsAt(expected);
+        const redirected = redirectExhibitVisitors(
+          exhibits.map(({ id, viewingCapacity }) => ({
+            id,
+            visitors: counts.get(id) ?? 0,
+            viewingCapacity:
+              id === exhibit.id
+                ? exhibitViewingCapacity(nextDeckLevel, extraCapacity)
+                : viewingCapacity,
+          })),
+        );
+        return redirected.counts.get(exhibit.id) ?? typicalVisitors;
+      };
       platformImpact = {
         buildingId: platform.id,
         fromLevel,
         toLevel: upgrade.targetLevel,
         exhibitId,
-        before: exhibit ? viewingExperience(typicalVisitors, effectiveLevel, travelPenalty) : null,
+        before: exhibit
+          ? viewingExperience(
+              visitorsAtLevel(effectiveLevel),
+              effectiveLevel,
+              travelPenalty,
+              extraCapacity,
+            )
+          : null,
         after: exhibit
           ? viewingExperience(
-              typicalVisitors,
-              Math.max(effectiveLevel, upgrade.targetLevel),
+              visitorsAtLevel(improvedLevel),
+              improvedLevel,
               travelPenalty,
+              extraCapacity,
             )
           : null,
       };
@@ -781,7 +1676,11 @@ export function admissionDiagnosis(
   return {
     gatePerMinute: snapshot.gateCapacity,
     exhibitPerMinute: snapshot.exhibitCapacity,
+    harborPerMinute: snapshot.harbor.visitorsPerMinute,
     exhibitCount: snapshot.exhibits.size,
+    ...(redirected?.redirectedVisitors
+      ? { redirectedVisitors: redirected.redirectedVisitors }
+      : {}),
     bottlenecks,
     entranceResearchCompleted: snapshot.entranceResearchCompleted,
     exhibitedDinosaurIds: snapshot.exhibitedDinosaurIds,

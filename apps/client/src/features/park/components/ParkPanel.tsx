@@ -1,7 +1,13 @@
+import { canAddViewingPlatform, applyConstructionResearch } from '@dino-park/game-data';
 import { Link } from 'react-router-dom';
 import {
+  calculateMiraBuildingGold,
   getBuildingById,
+  hasEditableHabitatFence,
   getGenericBuildingUpgradeQuote,
+  getParkEntranceLanes,
+  getParkEntranceStats,
+  getParkEntranceUpgrade,
   resolveDinosaurSpecies,
   getViewingPlatformStats,
   MAX_VIEWING_PLATFORM_LEVEL,
@@ -10,43 +16,86 @@ import {
   GOLD_VAULT_ID,
   SECURITY_CENTER_TYPE_ID,
   FUEL_DEPOT_TYPE_ID,
+  isMiraBuildingEligible,
 } from '@dino-park/game-data';
 import {
   FEEDING_GOLD_COST,
   FIRST_HYBRID_SPECIES_ID,
+  HABITAT_ENRICHMENT_UNLOCK_LEVEL,
+  HABITAT_EXPANSION_LEVEL,
+  ICE_CREAM_STALL_ID,
+  ICE_CREAM_STALL_UNLOCK_LEVEL,
+  habitatCanExpand,
   PARK_ADMISSION,
+  PARK_HABITAT_VIEWING,
+  PARK_RESORT,
   type BuildingResponse,
   type DinosaurResponse,
+  type FirstSynthesisState,
   type ParkOperationsResponse,
+  type ParkLeaderId,
+  type ParkRecoveryResponse,
   type ResourcesResponse,
 } from '@dino-park/shared';
 import { Button } from '@/components/ui';
-import { entranceGateThumbnail } from '@/game/engine/EntranceGateArtwork';
 import {
   buildingArtwork,
   dinosaurArtwork,
+  entranceGateThumbnail,
   getCompletedBuildingArtworkLevel,
   HABITAT_FENCE_UPGRADE_LEVEL,
   hasHabitatFenceUpgrade,
+  isParkEntrance,
 } from '@/game/parkArtwork';
-import { useCurrency, useFeedDinosaur, useRemoveDinosaurFromPark, useUpgradeBuilding } from '@/api';
+import {
+  useCurrency,
+  useFeedDinosaur,
+  useInteractDinosaur,
+  useRemoveDinosaurFromPark,
+  useUpgradeBuilding,
+} from '@/api';
 import { useGameStore, useUIStore } from '@/stores';
 import { formatFacilityCountdown } from '@/utils/facilityCountdown';
 import HybridExhibitPanel from './HybridExhibitPanel';
 import ParkExhibitManagement from './ParkExhibitManagement';
+import ParkResortStatus from './ParkResortStatus';
+import ParkIceCreamStatus from './ParkIceCreamStatus';
 import SecurityCenterPanel from './SecurityCenterPanel';
 import FacilityCountdown from './FacilityCountdown';
+import PassiveProductionStatus from './PassiveProductionStatus';
+import ExhibitViewingPanel from './ExhibitViewingPanel';
+import HabitatKeeperPanel from './HabitatKeeperPanel';
 import { useParkHarvest } from './useParkHarvest';
+import { describeEntranceAdmission } from '../entranceAdmissionEstimate';
 import './ParkPanel.css';
+
+const parkAmenities = [
+  'amenity-info-center',
+  'decoration-flower-bed',
+  'decoration-street-lamp',
+  'decoration-dino-statue',
+].flatMap((id) => getBuildingById(id) ?? []);
+const resortType = getBuildingById(PARK_RESORT.buildingTypeId);
+const iceCreamType = getBuildingById(ICE_CREAM_STALL_ID);
+const gateRate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
 
 interface ParkPanelProps {
   dinosaurs: DinosaurResponse[];
   buildings: BuildingResponse[];
   operations?: ParkOperationsResponse;
+  recovery?: ParkRecoveryResponse;
   resources?: ResourcesResponse;
+  firstSynthesis?: FirstSynthesisState;
+  leaderId?: ParkLeaderId | null;
+  canReserveMiraProject?: boolean;
+  resortBuildIssue?: string;
   onShowResources: () => void;
   onShowPlatformUpgrade?: () => void;
   onShowProduction?: (buildingId: string) => void;
+  onEditFence?: (buildingId: string) => void;
+  onExpandHabitat?: (buildingId: string) => void;
+  onEditHabitat?: (buildingId: string) => void;
+  onEditRoads?: () => void;
   onReturnToGrowth?: () => void;
 }
 
@@ -54,10 +103,19 @@ export default function ParkPanel({
   dinosaurs,
   buildings,
   operations,
+  recovery,
   resources,
+  firstSynthesis,
+  leaderId,
+  canReserveMiraProject,
+  resortBuildIssue,
   onShowResources,
   onShowPlatformUpgrade,
   onShowProduction,
+  onEditFence,
+  onExpandHabitat,
+  onEditHabitat,
+  onEditRoads,
   onReturnToGrowth,
 }: ParkPanelProps) {
   const {
@@ -73,10 +131,15 @@ export default function ParkPanel({
   const { startPlacement, selectEntity } = useGameStore();
   const { data: currency } = useCurrency();
   const feed = useFeedDinosaur();
+  const interact = useInteractDinosaur();
   const withdraw = useRemoveDinosaurFromPark();
   const harvest = useParkHarvest();
   const upgrade = useUpgradeBuilding();
   const dinosaur = dinosaurs.find((item) => item.id === modalData?.dinosaurId);
+  const protectedDinosaurId =
+    firstSynthesis?.firstExhibition === 'protected' ? firstSynthesis.job?.resultDinosaurId : null;
+  const protectedDinosaur = !!dinosaur && dinosaur.id === protectedDinosaurId;
+  const freeStarterFeed = !!dinosaur && operations?.starterFeedDinosaurId === dinosaur.id;
   const building = buildings.find((item) => item.id === modalData?.buildingId);
   const showDinosaur = activeModal === 'dinosaur_detail' && dinosaur;
   const showBuilding = activeModal === 'building_detail' && building;
@@ -112,6 +175,45 @@ export default function ParkPanel({
   };
   const name = dinosaur ? (resolveDinosaurSpecies(dinosaur)?.nameKo ?? dinosaur.speciesId) : '';
   const buildingType = building ? getBuildingById(building.typeId) : undefined;
+  const resort = operations?.resort;
+  const buildingResort = resort?.buildingId === building?.id ? resort : undefined;
+  const stall = operations?.iceCream;
+  const buildingStall = stall?.buildingId === building?.id ? stall : undefined;
+  const showStallOffer =
+    operations &&
+    operations.parkLevel >= ICE_CREAM_STALL_UNLOCK_LEVEL &&
+    !buildings.some((item) => item.typeId === ICE_CREAM_STALL_ID);
+  const levels = new Map(Object.entries(resources?.completedResearch ?? {}));
+  const extra = [
+    'habitat-carnivore',
+    'habitat-desert',
+    'habitat-glacier',
+    'habitat-volcanic',
+    'habitat-pterosaur-dome',
+    'habitat-marine-aquarium',
+    'research-hatchery',
+    PARK_ADMISSION.platformTypeId,
+  ].flatMap((id) => {
+    const item = getBuildingById(id);
+    if (!item) return [];
+    const gate = item.unlockCondition.research;
+    if (gate && (levels.get(gate.technologyId) ?? 0) < gate.level) return [];
+    const count = buildings.filter((b) => b.typeId === id).length;
+    if (id === PARK_ADMISSION.platformTypeId && (!count || !canAddViewingPlatform(levels, count)))
+      return [];
+    if (id === 'habitat-carnivore' && (!levels.has('gene-common-carnivore') || count)) return [];
+    if (id === 'research-hatchery' && (count || !levels.has('care-hatch-capacity'))) return [];
+    return [item];
+  });
+  const offeredAmenities = [
+    ...extra,
+    ...(showStallOffer && iceCreamType ? [iceCreamType] : []),
+    ...(operations?.viewingPlatform ? parkAmenities : []),
+    ...(resort?.status === 'available' && resortType ? [resortType] : []),
+  ];
+  const mainGate = building?.typeId === PARK_ADMISSION.entranceTypeId;
+  const gate =
+    mainGate && operations?.entrance?.id === building?.id ? operations?.entrance : undefined;
   const isPlatform = building?.typeId === PARK_ADMISSION.platformTypeId;
   const isFuelDepot = building?.typeId === FUEL_DEPOT_TYPE_ID;
   const isSecurityCenter = showBuilding && building.typeId === SECURITY_CENTER_TYPE_ID;
@@ -121,24 +223,77 @@ export default function ParkPanel({
     (facility) => facility.building?.id === building?.id,
   );
   const job = production?.job;
+  const passiveProduction = production?.passive;
   const hasFenceUpgrade = building && hasHabitatFenceUpgrade(building.typeId);
+  const eligibleMiraBuilding = !!building && isMiraBuildingEligible(building.typeId);
+  const reserveUpgrade = !!canReserveMiraProject && eligibleMiraBuilding;
+  const reservedUntil = building?.startsAt;
+  const reserved = reservedUntil && Date.parse(reservedUntil) > Date.now();
+  const hasGenericUpgrade =
+    hasFenceUpgrade ||
+    building?.typeId === 'production-feed-factory' ||
+    (leaderId === 'mira' && eligibleMiraBuilding && !isPlatform);
   const artworkLevel = building ? getCompletedBuildingArtworkLevel(building) : 1;
-  const shownLevel = isPlatform || hasFenceUpgrade ? artworkLevel : building?.level;
+  const shownLevel = isPlatform || hasFenceUpgrade || mainGate ? artworkLevel : building?.level;
   const platformLevel = isPlatform ? artworkLevel : null;
   const platformStats = platformLevel === null ? null : getViewingPlatformStats(platformLevel);
-  const habitatUpgrade =
+  const entranceUpgrade =
+    mainGate && building && !isConstructing && !isUpgrading
+      ? getParkEntranceUpgrade(building.level + 1)
+      : undefined;
+  const gateUnlock =
+    entranceUpgrade && (operations?.parkLevel ?? 0) < entranceUpgrade.parkLevel
+      ? `파크 Lv.${entranceUpgrade.parkLevel}부터 강화할 수 있어요.`
+      : undefined;
+  const upgradeMaterials =
+    resources?.inventory.filter(
+      ({ material }) => (entranceUpgrade?.materials[material] ?? 0) > 0,
+    ) ?? [];
+  const missingGateMaterials = upgradeMaterials.filter(
+    ({ material, amount }) => amount < (entranceUpgrade?.materials[material] ?? 0),
+  );
+  const gateStats = mainGate ? getParkEntranceStats(artworkLevel) : undefined;
+  const gateEstimate =
+    entranceUpgrade && gateStats
+      ? describeEntranceAdmission(operations, entranceUpgrade.capacity - gateStats.capacity)
+      : undefined;
+  const upgradeQuote =
     building &&
     buildingType &&
-    hasFenceUpgrade &&
+    (hasGenericUpgrade || entranceUpgrade) &&
     !isConstructing &&
     !isUpgrading &&
     building.level < buildingType.maxLevel
+      ? (entranceUpgrade ?? getGenericBuildingUpgradeQuote(building.typeId, building.level + 1))
+      : null;
+  const habitatUpgrade =
+    building && upgradeQuote
       ? {
           targetLevel: building.level + 1,
-          ...getGenericBuildingUpgradeQuote(building.typeId, building.level + 1),
+          seconds: applyConstructionResearch(levels, 0, upgradeQuote.seconds).seconds,
+          gold:
+            building.nextLevelCost ??
+            calculateMiraBuildingGold(building.typeId, leaderId, upgradeQuote.gold),
         }
       : null;
   const gold = operations?.gold ?? resources?.gold ?? currency?.gold;
+  const feedBankPayment =
+    recovery?.status === 'active'
+      ? (recovery.loan?.actions.find(
+          ({ kind, id, gold }) =>
+            kind === 'feed' && id === dinosaur?.id && gold === FEEDING_GOLD_COST,
+        )?.coveredGold ?? 0)
+      : 0;
+  const feedInStock = (resources?.feed?.amount ?? 0) > 0;
+  const canAffordFeed =
+    feedInStock || freeStarterFeed || (gold ?? 0) + feedBankPayment >= FEEDING_GOLD_COST;
+  const canEditHabitat =
+    !!onEditHabitat &&
+    !isUpgrading &&
+    building?.typeId === 'habitat-grassland' &&
+    (operations?.parkLevel ?? 0) >= HABITAT_ENRICHMENT_UNLOCK_LEVEL;
+  const canExpandHabitat =
+    !!onExpandHabitat && !isUpgrading && (operations?.parkLevel ?? 0) >= HABITAT_EXPANSION_LEVEL;
   const lacksHabitatUpgradeGold =
     habitatUpgrade && gold !== undefined && gold < habitatUpgrade.gold;
   const habitatUpgradeError =
@@ -153,8 +308,10 @@ export default function ParkPanel({
         ? '전시 구역'
         : sidePanel === 'dinosaur_list'
           ? '내 공룡'
-          : '기본 시설';
+          : '시설·장식';
   const result = dinosaur?.isInPark && feed.variables === dinosaur.id ? feed.data : undefined;
+  const interactionResult = interact.variables === dinosaur?.id ? interact.data : undefined;
+  const interactionError = interact.variables === dinosaur?.id ? interact.error : undefined;
   const withdrawing = withdraw.isPending && withdraw.variables === dinosaur?.id;
   const withdrawFailed = withdraw.isError && withdraw.variables === dinosaur?.id;
   const occupiedHabitat =
@@ -221,16 +378,20 @@ export default function ParkPanel({
                   {name} · Lv.{dinosaur.level}
                 </p>
                 <p className="park-context__muted" role="status">
-                  {dinosaur.isInPark
-                    ? `배치 위치 (${dinosaur.positionX}, ${dinosaur.positionY})`
-                    : '배치 대기'}
+                  {dinosaur.isRelief
+                    ? '구호 전시 중'
+                    : protectedDinosaur
+                      ? '첫 전시 보호 중'
+                      : dinosaur.isInPark
+                        ? `배치 위치 (${dinosaur.positionX}, ${dinosaur.positionY})`
+                        : '배치 대기'}
                 </p>
-                {dinosaur.isInPark && (
+                {dinosaur.isInPark && !protectedDinosaur && !dinosaur.isRelief && (
                   <Button
                     type="button"
                     variant="outline"
                     className="mt-1"
-                    disabled={feed.isPending || withdraw.isPending}
+                    disabled={feed.isPending || interact.isPending || withdraw.isPending}
                     aria-busy={withdrawing}
                     onClick={() => withdraw.mutate(dinosaur.id)}
                   >
@@ -244,7 +405,7 @@ export default function ParkPanel({
                 배치 대기로 옮기지 못했어요. 다시 시도해주세요.
               </p>
             )}
-            {dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID && (
+            {dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID && !protectedDinosaur && (
               <HybridExhibitPanel key={dinosaur.id} selected={dinosaur} dinosaurs={dinosaurs} />
             )}
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
@@ -270,89 +431,160 @@ export default function ParkPanel({
               />
             </div>
             <p className="text-sm text-slate-600">
-              친밀도 {dinosaur.intimacy} · 먹이를 주면 배고픔이 줄고 행복도가 올라가요.
+              {dinosaur.isRelief
+                ? '일반 운영을 재개하면 구호 파라가 돌아가요.'
+                : protectedDinosaur
+                  ? '첫 전시 전까지 무료로 돌봄을 받아요.'
+                  : `친밀도 ${dinosaur.intimacy} · 먹이를 주면 배고픔이 줄고 행복도가 올라가요.`}
             </p>
             {result && (
               <p role="status" className="text-sm font-semibold text-green-800">
                 잘 먹었어요! 행복도 +{result.happinessGain}, 친밀도 +{result.intimacyGain}
               </p>
             )}
-            <div className="flex gap-2">
+            {!dinosaur.isRelief && (
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="min-h-11 flex-1 text-sm"
+                  disabled={feed.isPending || interact.isPending || withdrawing}
+                  onClick={() => place(dinosaur)}
+                >
+                  {protectedDinosaur
+                    ? '파크에 전시'
+                    : dinosaur.isInPark
+                      ? '위치 옮기기'
+                      : '배치하기'}
+                </Button>
+                {!protectedDinosaur && (
+                  <Button
+                    className="min-h-11 flex-1 bg-green-700 text-sm hover:bg-green-800"
+                    isLoading={feed.isPending}
+                    disabled={
+                      !dinosaur.isInPark ||
+                      interact.isPending ||
+                      withdrawing ||
+                      dinosaur.hunger === 0 ||
+                      !canAffordFeed
+                    }
+                    onClick={() => void handleFeed(dinosaur.id)}
+                  >
+                    {dinosaur.hunger === 0
+                      ? '배불러요'
+                      : feedInStock
+                        ? '먹이 주기 · 사료 1개'
+                        : freeStarterFeed
+                          ? '먹이 주기 · 무료'
+                          : feedBankPayment > 0
+                            ? '먹이 주기 · 복구 대출'
+                            : `먹이 주기 · ${FEEDING_GOLD_COST}골드`}
+                  </Button>
+                )}
+              </div>
+            )}
+            {dinosaur.isInPark && !protectedDinosaur && !dinosaur.isRelief && (
               <Button
                 variant="outline"
-                className="min-h-11 flex-1 text-sm"
+                className="min-h-11 w-full text-sm"
+                isLoading={interact.isPending}
                 disabled={feed.isPending || withdrawing}
-                onClick={() => place(dinosaur)}
+                onClick={() => interact.mutate(dinosaur.id)}
               >
-                {dinosaur.isInPark ? '위치 옮기기' : '배치하기'}
+                교감하기
               </Button>
-              <Button
-                className="min-h-11 flex-1 bg-green-700 text-sm hover:bg-green-800"
-                isLoading={feed.isPending}
-                disabled={
-                  !dinosaur.isInPark ||
-                  withdrawing ||
-                  dinosaur.hunger === 0 ||
-                  !currency ||
-                  currency.gold < FEEDING_GOLD_COST
-                }
-                onClick={() => void handleFeed(dinosaur.id)}
-              >
-                {dinosaur.hunger === 0 ? '배불러요' : `먹이 주기 · ${FEEDING_GOLD_COST}골드`}
-              </Button>
-            </div>
-            {!dinosaur.isInPark && (
+            )}
+            {interactionResult && (
+              <p role="status" className="text-sm text-green-800">
+                행복도 +{interactionResult.happinessGain} · 친밀도 +{interactionResult.intimacyGain}
+              </p>
+            )}
+            {interactionError && (
+              <p role="alert" className="text-sm text-red-700">
+                {interactionError.message}
+              </p>
+            )}
+            {!dinosaur.isInPark && !protectedDinosaur && !dinosaur.isRelief && (
               <p className="text-xs text-slate-600">먼저 파크에 배치한 뒤 먹이를 주세요.</p>
             )}
-            {currency && currency.gold < FEEDING_GOLD_COST && (
+            {!protectedDinosaur && !dinosaur.isRelief && gold !== undefined && !canAffordFeed && (
               <p className="text-sm text-red-700">
                 먹이를 주려면 {FEEDING_GOLD_COST}골드가 필요해요.
+              </p>
+            )}
+            {dinosaur.hunger > 0 && !feedInStock && !freeStarterFeed && feedBankPayment > 0 && (
+              <p className="text-sm text-green-800">
+                은행 결제 {feedBankPayment.toLocaleString('ko-KR')}골드
+                {FEEDING_GOLD_COST > feedBankPayment && (
+                  <>
+                    {' '}
+                    · 내 골드 {(FEEDING_GOLD_COST - feedBankPayment).toLocaleString('ko-KR')}골드
+                  </>
+                )}
               </p>
             )}
           </div>
         ) : showBuilding ? (
           <>
-            <div className="park-context__hero">
-              <div className="park-context__art">
-                <img
-                  src={
-                    building.typeId === PARK_ADMISSION.entranceTypeId
-                      ? entranceGateThumbnail(operations?.isOpen)
-                      : buildingArtwork(building.typeId, artworkLevel)
-                  }
-                  alt=""
-                  width="104"
-                  height="90"
-                />
-              </div>
-              <div className="park-context__details">
-                <div className="park-context__facts">
-                  <span className="park-context__level">Lv.{shownLevel}</span>
-                  <span
-                    className="park-context__muted"
-                    aria-label={`지도 좌표 ${building.positionX}, ${building.positionY}`}
-                  >
-                    ({building.positionX}, {building.positionY})
-                  </span>
+            {!buildingStall && (
+              <div className="park-context__hero">
+                <div className="park-context__art">
+                  <img
+                    src={
+                      isParkEntrance(building.typeId)
+                        ? entranceGateThumbnail(operations?.isOpen)
+                        : buildingArtwork(building.typeId, artworkLevel)
+                    }
+                    alt=""
+                    width="104"
+                    height="90"
+                  />
                 </div>
-                <p>{buildingType?.description}</p>
-                {isFuelDepot && resources?.fuel && (
-                  <p className="park-context__capacity">
-                    연료{' '}
-                    <strong>
-                      {resources.fuel.amount} / {resources.fuel.capacity}
-                    </strong>
-                  </p>
-                )}
-                {platformStats && (
-                  <p className="park-context__capacity">
-                    {isConstructing ? '완공 시 관람석' : '관람석'}{' '}
-                    <strong>{platformStats.capacity}석</strong>
-                    {' · '}유지비 <strong>{platformStats.maintenanceCost}골드/시간</strong>
-                  </p>
-                )}
+                <div className="park-context__details">
+                  <div className="park-context__facts">
+                    <span className="park-context__level">Lv.{shownLevel}</span>
+                    <span
+                      className="park-context__muted"
+                      aria-label={`지도 좌표 ${building.positionX}, ${building.positionY}`}
+                    >
+                      ({building.positionX}, {building.positionY})
+                    </span>
+                  </div>
+                  {gateStats ? (
+                    <p className="park-context__capacity">
+                      검표 창구 <strong>{getParkEntranceLanes(artworkLevel)}곳</strong>
+                      {' · '}
+                      {gate?.connected === false ? '연결 시 처리 한도' : '처리 한도'}{' '}
+                      <strong>
+                        {gateRate.format(
+                          gate?.connected === false
+                            ? gateStats.capacity
+                            : (gate?.visitorsPerMinute ?? gateStats.capacity),
+                        )}
+                        명/분
+                      </strong>
+                      {' · '}유지비 <strong>{gateStats.maintenanceCost}골드/시간</strong>
+                    </p>
+                  ) : (
+                    <p>{buildingType?.description}</p>
+                  )}
+                  {isFuelDepot && resources?.fuel && (
+                    <p className="park-context__capacity">
+                      연료{' '}
+                      <strong>
+                        {resources.fuel.amount} / {resources.fuel.capacity}
+                      </strong>
+                    </p>
+                  )}
+                  {platformStats && (
+                    <p className="park-context__capacity">
+                      {isConstructing ? '완공 시 관람석' : '관람석'}{' '}
+                      <strong>{platformStats.capacity}석</strong>
+                      {' · '}유지비 <strong>{platformStats.maintenanceCost}골드/시간</strong>
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
             {isSecurityCenter && (
               <SecurityCenterPanel
                 key={building.id}
@@ -361,14 +593,111 @@ export default function ParkPanel({
                 onReturnToGrowth={onReturnToGrowth}
               />
             )}
-            {(isConstructing || isUpgrading) && building.completesAt && (
-              <FacilityCountdown completesAt={building.completesAt} />
+            {buildingResort && <ParkResortStatus resort={buildingResort} />}
+            {buildingStall && !isConstructing && operations && (
+              <ParkIceCreamStatus
+                key={buildingStall.buildingId}
+                stall={buildingStall}
+                parkGold={operations.gold}
+                onEditRoads={onEditRoads}
+              />
             )}
-            {habitatUpgrade && (
+            {buildingResort?.status === 'disconnected' && onEditRoads && (
+              <Button variant="outline" size="sm" onClick={onEditRoads}>
+                관람길 잇기
+              </Button>
+            )}
+            {onEditFence && !isConstructing && hasEditableHabitatFence(building.typeId) && (
+              <Button variant="outline" size="sm" onClick={() => onEditFence(building.id)}>
+                울타리 편집
+              </Button>
+            )}
+            {(operations?.parkLevel ?? 0) >=
+              Math.min(HABITAT_EXPANSION_LEVEL, PARK_HABITAT_VIEWING.unlockParkLevel) &&
+              !isConstructing &&
+              habitatCanExpand(building.typeId) && (
+                <div className="park-context__habitat-tools">
+                  {(canExpandHabitat || canEditHabitat) && (
+                    <div className="park-context__habitat-actions">
+                      {canExpandHabitat && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onExpandHabitat?.(building.id)}
+                        >
+                          서식지 확장
+                        </Button>
+                      )}
+                      {canEditHabitat && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onEditHabitat?.(building.id)}
+                        >
+                          서식지 꾸미기
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {(operations?.parkLevel ?? 0) >= PARK_HABITAT_VIEWING.unlockParkLevel && (
+                    <ExhibitViewingPanel
+                      key={building.id}
+                      habitatId={building.id}
+                      parkGold={gold}
+                    />
+                  )}
+                  {canEditHabitat && (
+                    <HabitatKeeperPanel
+                      key={`keeper-${building.id}`}
+                      habitatId={building.id}
+                      parkGold={gold}
+                    />
+                  )}
+                </div>
+              )}
+            {(isConstructing || isUpgrading) &&
+              building.completesAt &&
+              (reserved && reservedUntil ? (
+                <p>
+                  공사 예약 · 시작까지 <FacilityCountdown completesAt={reservedUntil} />
+                </p>
+              ) : (
+                <FacilityCountdown completesAt={building.completesAt} />
+              ))}
+            {entranceUpgrade && habitatUpgrade && (
+              <>
+                <p className="park-context__capacity mt-2">
+                  창구 {getParkEntranceLanes(artworkLevel)} →{' '}
+                  <strong>{entranceUpgrade.lanes}곳</strong>
+                  {' · '}
+                  분당 {gateStats?.capacity}명 → <strong>{entranceUpgrade.capacity}명</strong>
+                  {' · '}
+                  <strong>{habitatUpgrade.gold.toLocaleString('ko-KR')}골드</strong>
+                  {' · '}
+                  {formatFacilityCountdown(habitatUpgrade.seconds)}
+                </p>
+                {upgradeMaterials.length > 0 && (
+                  <p className="text-xs">
+                    {upgradeMaterials
+                      .map(({ material, name }) => `${name} ${entranceUpgrade.materials[material]}`)
+                      .join(' · ')}
+                  </p>
+                )}
+                {gateUnlock && <p className="text-xs text-amber-900">{gateUnlock}</p>}
+                {gateEstimate && <p className="text-xs">{gateEstimate}</p>}
+                {missingGateMaterials.length > 0 && !gateUnlock && (
+                  <p className="text-xs text-amber-900">
+                    {missingGateMaterials.map(({ name }) => name).join('·')}가 부족해요.
+                  </p>
+                )}
+              </>
+            )}
+            {habitatUpgrade && !entranceUpgrade && (
               <p className="park-context__capacity mt-2">
                 <strong>{habitatUpgrade.gold.toLocaleString('ko-KR')}골드</strong> · 공사{' '}
                 <strong>{formatFacilityCountdown(habitatUpgrade.seconds)}</strong>
-                {habitatUpgrade.targetLevel === HABITAT_FENCE_UPGRADE_LEVEL &&
+                {hasFenceUpgrade &&
+                  habitatUpgrade.targetLevel === HABITAT_FENCE_UPGRADE_LEVEL &&
                   ' · 완공 후 울타리 변경'}
               </p>
             )}
@@ -377,10 +706,13 @@ export default function ParkPanel({
             )}
             {habitatUpgradeError && (
               <p className="text-xs text-red-800" role="alert">
-                {habitatUpgradeError.message || '서식지를 강화하지 못했어요. 다시 시도해주세요.'}
+                {habitatUpgradeError.message || '시설을 강화하지 못했어요. 다시 시도해주세요.'}
               </p>
             )}
             {job && !job.ready && <FacilityCountdown completesAt={job.readyAt} />}
+            {passiveProduction && !isConstructing && (
+              <PassiveProductionStatus {...passiveProduction} />
+            )}
             {job?.claimBlocked && (
               <p className="text-xs text-amber-900">
                 {isFuelDepot ? '탐험에서 연료를 쓴 뒤 수령하세요.' : '자원 보관 공간이 부족해요.'}
@@ -410,6 +742,13 @@ export default function ParkPanel({
           </>
         ) : sidePanel === 'dinosaur_list' ? (
           <ul className="space-y-3">
+            {firstSynthesis?.firstExhibition === 'needs-restore' && (
+              <li>
+                <Link className="min-h-11 text-sm underline" to="/exploration?tab=synthesis">
+                  첫 영웅 복원
+                </Link>
+              </li>
+            )}
             {dinosaurs.map((item) => (
               <li key={item.id} className="flex items-center gap-3">
                 <img
@@ -424,7 +763,13 @@ export default function ParkPanel({
                     {item.nickname || resolveDinosaurSpecies(item)?.nameKo}
                   </p>
                   <p className="text-xs text-slate-600">
-                    {item.isInPark ? '파크에서 지내는 중' : '배치 대기 중'}
+                    {item.isRelief
+                      ? '구호 전시 중'
+                      : item.id === protectedDinosaurId
+                        ? '첫 전시 보호 중'
+                        : item.isInPark
+                          ? '파크에서 지내는 중'
+                          : '배치 대기 중'}
                   </p>
                 </div>
                 <Button
@@ -436,11 +781,17 @@ export default function ParkPanel({
                     openModal('dinosaur_detail', { dinosaurId: item.id });
                   }}
                 >
-                  돌보기
+                  {item.isRelief ? '보기' : '돌보기'}
                 </Button>
-                <Button className="min-h-11 text-sm" onClick={() => place(item)}>
-                  {item.isInPark ? '옮기기' : '배치하기'}
-                </Button>
+                {!item.isRelief && (
+                  <Button className="min-h-11 text-sm" onClick={() => place(item)}>
+                    {item.id === protectedDinosaurId
+                      ? '전시하기'
+                      : item.isInPark
+                        ? '옮기기'
+                        : '배치하기'}
+                  </Button>
+                )}
               </li>
             ))}
             {!dinosaurs.length && (
@@ -448,58 +799,113 @@ export default function ParkPanel({
             )}
           </ul>
         ) : (
-          <ul className="space-y-4">
-            {buildings.map((item) => {
-              const isViewingPlatform = item.typeId === PARK_ADMISSION.platformTypeId;
-              const level =
-                isViewingPlatform || hasHabitatFenceUpgrade(item.typeId)
-                  ? getCompletedBuildingArtworkLevel(item)
-                  : item.level;
-              return (
-                <li key={item.id} className="flex items-center gap-3">
-                  <img
-                    className="shrink-0 object-contain"
-                    src={
-                      item.typeId === PARK_ADMISSION.entranceTypeId
-                        ? entranceGateThumbnail(operations?.isOpen)
-                        : buildingArtwork(item.typeId, level)
-                    }
-                    alt=""
-                    width="70"
-                    height="60"
-                    loading="lazy"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">
-                      {getBuildingById(item.typeId)?.nameKo ?? item.typeId}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      Lv.{level} · ({item.positionX}, {item.positionY})
-                    </p>
-                  </div>
-                  {(isViewingPlatform ||
-                    item.typeId === SECURITY_CENTER_TYPE_ID ||
-                    item.typeId === FUEL_DEPOT_TYPE_ID) && (
-                    <Button
-                      variant="outline"
-                      className="min-h-11 text-sm"
-                      onClick={() => {
-                        closeSidePanel();
-                        selectEntity({ type: 'building', id: item.id });
-                        openModal('building_detail', { buildingId: item.id });
-                      }}
-                    >
-                      {isViewingPlatform
-                        ? '관람대 상세'
-                        : item.typeId === SECURITY_CENTER_TYPE_ID
-                          ? '보안센터 상세'
-                          : '연료 보급소 상세'}
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {operations && offeredAmenities.length > 0 && (
+              <div className="mb-4 border-b border-slate-200 pb-4">
+                <h3 className="mb-2 font-semibold">새 시설·장식</h3>
+                <ul className="divide-y divide-slate-200" aria-label="건설할 시설과 장식">
+                  {offeredAmenities.map(({ id, nameKo, baseCost, unlockCondition }) => {
+                    const cost = applyConstructionResearch(
+                      levels,
+                      calculateMiraBuildingGold(
+                        id,
+                        leaderId,
+                        baseCost ?? unlockCondition.cost.gold,
+                      ),
+                      0,
+                    ).gold;
+                    const locked = operations.parkLevel < unlockCondition.parkLevel;
+                    const resortIssue =
+                      id === PARK_RESORT.buildingTypeId ? resortBuildIssue : undefined;
+                    return (
+                      <li key={id} className="flex items-center justify-between gap-2 py-2">
+                        <div>
+                          <p className="font-medium">{nameKo}</p>
+                          <p className="text-xs text-slate-700">
+                            {locked
+                              ? `파크 Lv.${unlockCondition.parkLevel}부터`
+                              : (resortIssue ?? `${cost.toLocaleString('ko-KR')}골드`)}
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          className="min-h-11 shrink-0 px-2"
+                          aria-label={`${nameKo} 건설 위치 선택`}
+                          disabled={locked || operations.gold < cost || !!resortIssue}
+                          onClick={() => {
+                            close();
+                            startPlacement({ type: 'building', typeId: id });
+                          }}
+                        >
+                          위치 선택
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+            <ul className="space-y-4" aria-label="보유 시설">
+              {buildings.map((item) => {
+                const isViewingPlatform = item.typeId === PARK_ADMISSION.platformTypeId;
+                const level =
+                  isViewingPlatform ||
+                  isParkEntrance(item.typeId) ||
+                  hasHabitatFenceUpgrade(item.typeId)
+                    ? getCompletedBuildingArtworkLevel(item)
+                    : item.level;
+                return (
+                  <li key={item.id} className="flex items-center gap-3">
+                    <img
+                      className="shrink-0 object-contain"
+                      src={
+                        isParkEntrance(item.typeId)
+                          ? entranceGateThumbnail(operations?.isOpen)
+                          : buildingArtwork(item.typeId, level)
+                      }
+                      alt=""
+                      width="70"
+                      height="60"
+                      loading="lazy"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">
+                        {getBuildingById(item.typeId)?.nameKo ?? item.typeId}
+                      </p>
+                      <p className="text-sm text-slate-600">
+                        Lv.{level} · ({item.positionX}, {item.positionY})
+                      </p>
+                    </div>
+                    {(isViewingPlatform ||
+                      isParkEntrance(item.typeId) ||
+                      item.typeId === SECURITY_CENTER_TYPE_ID ||
+                      item.typeId === FUEL_DEPOT_TYPE_ID ||
+                      item.typeId === PARK_RESORT.buildingTypeId) && (
+                      <Button
+                        variant="outline"
+                        className="min-h-11 text-sm"
+                        onClick={() => {
+                          closeSidePanel();
+                          selectEntity({ type: 'building', id: item.id });
+                          openModal('building_detail', { buildingId: item.id });
+                        }}
+                      >
+                        {isViewingPlatform
+                          ? '관람대 상세'
+                          : isParkEntrance(item.typeId)
+                            ? '정문 상세'
+                            : item.typeId === SECURITY_CENTER_TYPE_ID
+                              ? '보안센터 상세'
+                              : item.typeId === FUEL_DEPOT_TYPE_ID
+                                ? '연료 보급소 상세'
+                                : '리조트 상세'}
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </div>
       {showBuilding && (
@@ -508,13 +914,19 @@ export default function ParkPanel({
             <Button
               variant="gold"
               className="park-panel-action--primary"
-              disabled={!!lacksHabitatUpgradeGold}
+              disabled={
+                !!lacksHabitatUpgradeGold || !!gateUnlock || missingGateMaterials.length > 0
+              }
               isLoading={upgrade.isPending}
               onClick={() =>
-                upgrade.mutate({ id: building.id, targetLevel: habitatUpgrade.targetLevel })
+                upgrade.mutate({
+                  id: building.id,
+                  targetLevel: habitatUpgrade.targetLevel,
+                  ...(reserveUpgrade && { reserve: true }),
+                })
               }
             >
-              Lv.{habitatUpgrade.targetLevel} 강화
+              Lv.{habitatUpgrade.targetLevel} {reserveUpgrade ? '강화 예약' : '강화'}
             </Button>
           )}
           {[RESEARCH_LAB_ID, RESEARCH_STORAGE_ID, GOLD_VAULT_ID].some(
@@ -532,7 +944,7 @@ export default function ParkPanel({
               {building.typeId === RESEARCH_LAB_ID ? '연구 보기' : '강화 보기'}
             </Link>
           )}
-          {production && !isConstructing && (
+          {production && !isConstructing && (!passiveProduction || job) && (
             <Button
               variant={job?.ready ? 'gold' : 'outline'}
               className="park-panel-action--primary"
@@ -549,7 +961,9 @@ export default function ParkPanel({
                   ? `연료 ${job.quantity}개 수령`
                   : '생산 중'
                 : job
-                  ? '수확'
+                  ? passiveProduction
+                    ? `${job.quantity}개 수확`
+                    : '수확'
                   : '생산 준비'}
             </Button>
           )}
@@ -576,15 +990,13 @@ export default function ParkPanel({
               onClick={() => {
                 close();
                 startPlacement(
-                  building.typeId === PARK_ADMISSION.entranceTypeId
-                    ? { type: 'entrance', id: building.id }
+                  isParkEntrance(building.typeId)
+                    ? { type: 'entrance', id: building.id, typeId: building.typeId }
                     : { type: 'building', id: building.id, typeId: building.typeId },
                 );
               }}
             >
-              {building.typeId === PARK_ADMISSION.entranceTypeId
-                ? '입구 옮기기 · 무료'
-                : '시설 옮기기'}
+              {isParkEntrance(building.typeId) ? '입구 옮기기 · 무료' : '시설 옮기기'}
             </Button>
           )}
         </div>

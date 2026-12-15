@@ -278,7 +278,7 @@ describe('park level 7 growth goals', () => {
       })),
       research: {
         ...earlier.research,
-        costs: { gold: 400, wood: 5, stone: 5 },
+        costs: { gold: 2000, wood: 5, stone: 5 },
         entranceBonusPercent: 0,
       },
     };

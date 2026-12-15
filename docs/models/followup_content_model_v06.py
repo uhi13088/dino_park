@@ -71,7 +71,7 @@ def scout_dispatches():
 
 def scout_locations(mission_id, default_area):
     routes = [r for r in scout_dispatches() if r['id'] == mission_id]
-    if any(row['regionId'] in {'coast', 'deep-sea'} for row in routes):
+    if routes:
         return ' 또는 '.join(dict.fromkeys(row['region'] for row in routes))
     return default_area
 

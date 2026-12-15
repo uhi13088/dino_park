@@ -87,13 +87,17 @@ const initial: ExperimentalHybridState = {
   pendingProceeds: 0,
 };
 
-function open(overrides: Partial<ExperimentalHybridState> = {}, tab = '') {
+function open(
+  overrides: Partial<ExperimentalHybridState> = {},
+  tab = '',
+  quote: { registered: boolean; alreadyDeveloped?: boolean } = { registered: false },
+) {
   mock.state.mockReturnValue({ data: { ...initial, ...overrides }, dataUpdatedAt: Date.now() });
   mock.quote.mockImplementation((selection: ExperimentalHybridSelection | null) => ({
     data: selection && {
       selection,
       design: lineage,
-      registered: false,
+      ...quote,
       artReady: false,
       gold: 6000,
       durationSeconds: 7200,
@@ -139,6 +143,26 @@ afterEach(() => {
 });
 
 describe('실험 합성 연구소', () => {
+  it.each([
+    [false, /배양이 끝난 레벨에서 이 계통을 처음 받아야 개발 성과.*외형 생성 중에도.*이월되지/],
+    [true, /이미 얻은 계통/],
+  ] as const)(
+    'distinguishes a known recipe from a received lineage (%s)',
+    (alreadyDeveloped, hint) => {
+      open({}, '?stage=31&from=growth', { registered: true, alreadyDeveloped });
+      fireEvent.click(screen.getByRole('link', { name: '부두 야시장' }));
+      fireEvent.click(screen.getByRole('link', { name: '실험 합성' }));
+      expect(screen.getByRole('link', { name: /성장 목표/ })).toHaveAttribute(
+        'href',
+        '/park?panel=growth&stage=31',
+      );
+      fireEvent.change(screen.getByLabelText('첫 번째 원종'), { target: { value: 'a' } });
+      fireEvent.change(screen.getByLabelText('두 번째 원종'), { target: { value: 'b' } });
+      expect(screen.getByText(hint)).toBeVisible();
+      expect(screen.getByRole('button', { name: '합성 시작' })).toBeEnabled();
+    },
+  );
+
   it('quotes the two owned individuals including higher-quality allocations and stable start id', () => {
     open();
     fireEvent.change(screen.getByLabelText('첫 번째 원종'), { target: { value: 'a' } });
@@ -205,6 +229,23 @@ describe('실험 합성 연구소', () => {
       speciesId: 'hybrid-demo',
     });
     expect(screen.getByText('파크')).toBeVisible();
+  });
+
+  it('reopens a failed recipe without spending again or starting a survey', () => {
+    open({
+      job: {
+        id: 'failed',
+        design: lineage,
+        status: 'failed',
+        readyAt: initial.serverTime,
+        dinosaurId: null,
+        refunds: [{ material: ResearchMaterial.DNA, quality: MaterialQuality.MIDDLE, amount: 16 }],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '이 조합의 부족분 확인' }));
+    expect(screen.getByLabelText('첫 번째 원종')).toHaveValue('a');
+    expect(screen.getByLabelText('두 번째 원종')).toHaveValue('b');
+    expect(mock.action).not.toHaveBeenCalled();
   });
 
   it('routes to the exact ruin and returns the claimed record to the research notebook', () => {

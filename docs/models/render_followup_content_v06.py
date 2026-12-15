@@ -46,7 +46,7 @@ def aviary_space_display():
 def research(ref):
     if ref=='previous_registration':return '해당 종의 영구 도감 등록 이력'
     if ref=='first_hero':return '첫 지정 영웅 수령 후'
-    if ref=='analysis2_lab5_park15':return '분석2·연구소5·파크15'
+    if ref=='analysis1_lab3_park15':return '분석1·연구소3·파크15'
     node,rank=ref.rsplit(':',1)
     return f'{m.effect.cost.NODES[node]["항목"]} Lv.{rank}'
 

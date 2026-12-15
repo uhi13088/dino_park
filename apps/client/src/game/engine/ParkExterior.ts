@@ -1,29 +1,59 @@
 import * as PIXI from 'pixi.js';
+import { getParkEntranceLanes, getParkEntranceLaneOffset } from '@dino-park/game-data';
 import {
-  resolveParkEntranceSide,
+  getBoundaryCornerCutShape,
+  ownsParkTile,
+  getParkLandEntranceSides,
+  getParkOwnedPlots,
+  type BoundaryCornerCut,
   type ParkEntranceSide,
+  type ParkIslandLayout,
   type ParkOperationsResponse,
+  type ParkParcelBounds,
 } from '@dino-park/shared';
 import { gridToScreen, ISO_CONFIG } from './IsometricGrid';
 import {
   containsIslandLand,
   getIslandCoastClearance,
   getIslandScreenBounds,
-  islandCoast,
-  islandScreenCoast,
+  getIslandArtFrame,
+  getIslandCoast,
+  getIslandScreenCoast,
+  PARK_ISLAND_TERRAIN_PATH,
   PARK_MEADOW_SITE,
 } from './IslandWorld';
+import { getHarborTrail, projectHarborTrail } from './ParkHarborRoute';
 
 type Point = { x: number; y: number };
 type BoundarySide = ParkEntranceSide;
-type EntranceOpening = { side: BoundarySide; from: number; to: number };
+type EntranceOpening = {
+  side: BoundarySide;
+  from: number;
+  to: number;
+  offset?: number;
+  lanes?: number;
+};
 type Entrance = Pick<
   NonNullable<ParkOperationsResponse['entrance']>,
-  'x' | 'y' | 'width' | 'height' | 'onBoundary' | 'side'
+  'x' | 'y' | 'width' | 'height' | 'onBoundary' | 'side' | 'level'
 >;
-export type ParkEntranceFrame = EntranceOpening & { start: Point; end: Point; center: Point };
+export type ParkEntranceFrame = EntranceOpening & {
+  start: Point;
+  end: Point;
+  center: Point;
+  lanes: number;
+};
 
 const GATE_PATH_HALF_WIDTH = 0.93;
+
+export function getGateFacadeSpan(lanes: number): { left: number; right: number } {
+  const halfWidth = getParkEntranceLaneOffset(lanes, lanes - 1) + 1.1 - (lanes - 1) * 0.09;
+  return { left: -halfWidth, right: halfWidth };
+}
+
+function entrancePavingHalfWidth(lanes: number): number {
+  return 0.74 + getParkEntranceLaneOffset(lanes, lanes - 1);
+}
 
 export const PARK_MEADOW_COLOR = 0x97ab61;
 const FOREST_CANOPY = '/assets/environment/forest-canopy.webp';
@@ -53,11 +83,18 @@ export const parkEnvironmentTexturePaths = [
   FOREST_EDGE,
   FOREST_UNDERSTORY,
   COASTAL_OUTCROP,
+  PARK_ISLAND_TERRAIN_PATH,
 ];
 
 const boundarySides: BoundarySide[] = ['top', 'left', 'bottom', 'right'];
-const behindPlayArea = (side: BoundarySide) => side === 'top' || side === 'left';
-const horizontalEdge = (side: BoundarySide) => side === 'top' || side === 'bottom';
+const outwardDirection = (side: BoundarySide) => (side === 'top' || side === 'left' ? -1 : 1);
+const spansGridX = (side: BoundarySide) => side === 'top' || side === 'bottom';
+
+function behindPlayArea(side: BoundarySide): boolean {
+  const direction = outwardDirection(side);
+  const normal = spansGridX(side) ? gridToScreen(0, direction) : gridToScreen(direction, 0);
+  return normal.y < ISO_CONFIG.ORIGIN_Y;
+}
 
 const islandGroves = [
   { x: 28, y: 15, spreadX: 10, spreadY: 11, count: 32, pines: 0.32 },
@@ -92,26 +129,47 @@ export function getParkEntranceFrame(
   width: number,
   height: number,
   entrance: Entrance | null | undefined,
+  parcel: ParkParcelBounds | null = null,
+  islandParcelIds: readonly string[] = [],
 ): ParkEntranceFrame | null {
   if (!entrance?.onBoundary) return null;
   const { x, y, width: gateWidth, height: gateHeight } = entrance;
-  const side = resolveParkEntranceSide(width, height, entrance, entrance.side);
+  const sides = getParkLandEntranceSides(width, height, parcel, entrance, islandParcelIds);
+  const side = sides.find((candidate) => candidate === entrance.side) ?? sides[0];
   if (!side) return null;
-  const horizontal = horizontalEdge(side);
+  const horizontal = spansGridX(side);
   const from = horizontal ? x : y;
   const to = from + (horizontal ? gateWidth : gateHeight);
+  const normal = horizontal ? 'y' : 'x';
+  const face =
+    (horizontal ? y : x) + (outwardDirection(side) < 0 ? 0 : horizontal ? gateHeight : gateWidth);
+  const offset = face - 0.5 - edgePoint(side, 0, 0, width, height)[normal];
   const project = (span: number) => {
-    const tile = edgePoint(side, span, 0, width, height);
+    const tile = openingPoint({ side, from, to, offset }, span, 0, width, height);
     return gridToScreen(tile.x, tile.y);
   };
   return {
     side,
     from,
     to,
+    lanes: getParkEntranceLanes(entrance.level ?? 1),
+    ...(offset ? { offset } : {}),
     start: project(from - 0.5),
     end: project(to - 0.5),
     center: project((from + to - 1) / 2),
   };
+}
+
+function openingPoint(
+  gate: EntranceOpening,
+  span: number,
+  distance: number,
+  width: number,
+  height: number,
+) {
+  const point = edgePoint(gate.side, span, distance, width, height);
+  point[spansGridX(gate.side) ? 'y' : 'x'] += gate.offset ?? 0;
+  return point;
 }
 
 /** An opening's span follows its edge, while distance is positive outside the park. */
@@ -213,17 +271,30 @@ function makeLandscapeTint() {
   });
 }
 
-function coastClearance(side: BoundarySide, span: number, width: number, height: number) {
-  const origin = edgePoint(side, span, 0, width, height);
+function coastClearance(
+  gate: EntranceOpening,
+  span: number,
+  width: number,
+  height: number,
+  layout: ParkIslandLayout,
+) {
+  const { side } = gate;
+  const origin = openingPoint(gate, span, 0, width, height);
   return getIslandCoastClearance(
     origin,
-    horizontalEdge(side) ? 'y' : 'x',
-    behindPlayArea(side) ? -1 : 1,
+    spansGridX(side) ? 'y' : 'x',
+    outwardDirection(side),
+    layout,
   );
 }
 
-function approachLength(gate: EntranceOpening, width: number, height: number) {
-  const clearance = coastClearance(gate.side, (gate.from + gate.to - 1) / 2, width, height);
+function approachLength(
+  gate: EntranceOpening,
+  width: number,
+  height: number,
+  layout: ParkIslandLayout,
+) {
+  const clearance = coastClearance(gate, (gate.from + gate.to - 1) / 2, width, height, layout);
   return Math.max(0, Math.min(gate.side === 'bottom' ? 12 : 18, clearance - 0.92));
 }
 
@@ -232,6 +303,7 @@ export function getEntranceApproachOutline(
   height: number,
   gate: EntranceOpening,
   margin = 0,
+  layout: ParkIslandLayout = 'legacy',
 ): Point[] {
   const middle = (gate.from + gate.to - 1) / 2;
   const path = [
@@ -244,18 +316,38 @@ export function getEntranceApproachOutline(
     { distance: 14.5, bend: -0.17, radius: 0.78 },
     { distance: 21, bend: -0.4, radius: 0.63 },
   ];
-  const length = approachLength(gate, width, height);
+  const length = approachLength(gate, width, height, layout);
   const edge = (direction: number) =>
     path.map(({ distance, bend, radius }) => {
       const span = middle + (bend * length) / 21 + direction * (radius + margin);
       const depth = (distance / 21) * length;
       const outside = Math.max(
         0,
-        Math.min(depth, coastClearance(gate.side, span, width, height) - 0.54),
+        Math.min(depth, coastClearance(gate, span, width, height, layout) - 0.54),
       );
-      return edgePoint(gate.side, span, outside, width, height);
+      return openingPoint(gate, span, outside, width, height);
     });
   return [...edge(-1), ...edge(1).reverse()];
+}
+
+export function getHarborGateTrail(
+  width: number,
+  height: number,
+  gate: ParkEntranceFrame | null,
+  parcel: ParkParcelBounds | null,
+  layout: ParkIslandLayout = 'legacy',
+  islandParcelIds: readonly string[] = [],
+): Point[] {
+  if (!gate) return [];
+  const outline = getEntranceApproachOutline(width, height, gate, 0, layout);
+  const approach = outline.slice(0, outline.length / 2).map((point, index) => {
+    const opposite = outline[outline.length - 1 - index];
+    return { x: (point.x + opposite.x) / 2, y: (point.y + opposite.y) / 2 };
+  });
+  const islandPlots = getParkOwnedPlots(0, 0, null, islandParcelIds).filter(
+    ({ width, height }) => width > 0 && height > 0,
+  );
+  return getHarborTrail(approach, width, height, parcel, layout, islandPlots);
 }
 
 /** Continue the outside lane under the gate and meet the server's inside road. */
@@ -267,10 +359,10 @@ export function getEntranceThresholdOutline(
   pathTiles: readonly Point[],
 ): Point[] {
   const { side, from, to } = frame;
-  const horizontal = horizontalEdge(side);
+  const horizontal = spansGridX(side);
   const depth = horizontal ? entrance.height : entrance.width;
   const middle = (from + to - 1) / 2;
-  const preferredExit = edgePoint(side, Math.ceil(middle), -(depth + 0.5), width, height);
+  const preferredExit = openingPoint(frame, Math.ceil(middle), -(depth + 0.5), width, height);
   const { x, y, width: gateWidth, height: gateHeight } = entrance;
   const touchesGate = (tile: Point) =>
     ((tile.x === x - 1 || tile.x === x + gateWidth) && tile.y >= y && tile.y < y + gateHeight) ||
@@ -279,19 +371,21 @@ export function getEntranceThresholdOutline(
     Math.abs(tile.x - preferredExit.x) + Math.abs(tile.y - preferredExit.y);
   const egress =
     pathTiles.filter(touchesGate).sort((a, b) => distanceToExit(a) - distanceToExit(b))[0] ??
-    edgePoint(side, middle, -Math.max(0.5, depth - 0.5), width, height);
+    openingPoint(frame, middle, -Math.max(0.5, depth - 0.5), width, height);
   const spread = horizontal ? { x: 0.42, y: 0 } : { x: 0, y: 0.42 };
+  const radius = Math.max(GATE_PATH_HALF_WIDTH, entrancePavingHalfWidth(frame.lanes));
   return [
-    edgePoint(side, middle - GATE_PATH_HALF_WIDTH, 0, width, height),
+    openingPoint(frame, middle - radius, 0, width, height),
     { x: egress.x - spread.x, y: egress.y - spread.y },
     { x: egress.x + spread.x, y: egress.y + spread.y },
-    edgePoint(side, middle + GATE_PATH_HALF_WIDTH, 0, width, height),
+    openingPoint(frame, middle + radius, 0, width, height),
   ];
 }
 
 /** Grass, rocks and trees are decoration on the outer side of the buildable map. */
 export class ParkExterior extends PIXI.Container {
   private readonly meadow = new PIXI.Graphics();
+  private readonly landDetail = new PIXI.Graphics();
   private readonly wildMeadow: PIXI.Sprite | null;
   private readonly regionColors = new PIXI.Container();
   private readonly regionMask = new PIXI.Graphics();
@@ -304,7 +398,9 @@ export class ParkExterior extends PIXI.Container {
   private readonly plants = new PIXI.Container({ sortableChildren: true });
   private coastline: PIXI.Mesh | null = null;
   private approachRibbon: PIXI.Mesh | null = null;
-  private terrainDrawn = false;
+  private harborTrail: readonly Point[] = [];
+  private renderedLayout?: ParkIslandLayout;
+  private ownedPlots: ParkParcelBounds[] = [];
 
   constructor(private readonly textures: Readonly<Record<string, PIXI.Texture>>) {
     super({ eventMode: 'none' });
@@ -315,6 +411,7 @@ export class ParkExterior extends PIXI.Container {
       this.regionColors,
       this.regionMask,
       this.shore,
+      this.landDetail,
       this.shadows,
       this.approachSurface,
       this.approach,
@@ -333,19 +430,33 @@ export class ParkExterior extends PIXI.Container {
     }
   }
 
-  draw(width: number, height: number, frame: ParkEntranceFrame | null): void {
-    if (!this.terrainDrawn) {
-      this.drawTerrain();
-      this.terrainDrawn = true;
+  draw(
+    width: number,
+    height: number,
+    frame: ParkEntranceFrame | null,
+    earlyParcel: ParkParcelBounds | null = null,
+    harborTrail: readonly Point[] = [],
+    layout: ParkIslandLayout = 'legacy',
+    islandParcelIds: readonly string[] = [],
+  ): void {
+    if (this.renderedLayout !== layout) {
+      this.renderedLayout = layout;
+      this.drawTerrain(layout);
     }
+    this.ownedPlots = getParkOwnedPlots(width, height, earlyParcel, islandParcelIds);
     this.shadows.clear();
     for (const plant of this.plants.removeChildren()) plant.destroy();
 
     const approach = frame ?? undefined;
-    this.drawApproach(width, height, approach);
-    this.drawCoastalRocks(width, height, approach);
-    this.drawTrees(width, height, approach);
-    this.drawRidge(width, height, approach);
+    this.drawApproach(width, height, approach, harborTrail);
+    if (this.textures[PARK_ISLAND_TERRAIN_PATH]) {
+      this.drawPlayableGroundDetail();
+      this.drawNearForest(width, height, approach);
+    } else {
+      this.drawCoastalRocks(width, height, approach);
+      this.drawTrees(width, height, approach);
+      this.drawRidge(width, height, approach);
+    }
   }
 
   override destroy(options?: PIXI.DestroyOptions): void {
@@ -356,10 +467,34 @@ export class ParkExterior extends PIXI.Container {
     super.destroy(options);
   }
 
-  private drawTerrain(): void {
-    const { left, right, top, bottom } = getIslandScreenBounds();
+  private drawTerrain(layout: ParkIslandLayout): void {
+    this.meadow.clear();
+    this.regionMask.clear();
+    destroyRibbon(this.coastline);
+    this.coastline = null;
+    for (const screen of this.shore.removeChildren()) screen.destroy();
+    for (const region of this.regionColors.removeChildren()) region.destroy();
+    const { left, right, top, bottom } = getIslandScreenBounds(layout);
     const waterMargin = 12000;
-    const shoreline = islandScreenCoast.flatMap(({ x, y }) => [x, y]);
+    const terrain = this.textures[PARK_ISLAND_TERRAIN_PATH];
+    if (terrain) {
+      this.meadow
+        .rect(
+          left - waterMargin,
+          top - waterMargin,
+          right - left + 2 * waterMargin,
+          bottom - top + 2 * waterMargin,
+        )
+        .fill(0x03456d);
+      const landscape = new PIXI.Sprite({ texture: terrain, label: 'registered-island-terrain' });
+      const islandArtFrame = getIslandArtFrame(layout);
+      landscape.position.set(islandArtFrame.x, islandArtFrame.y);
+      landscape.width = islandArtFrame.width;
+      landscape.height = islandArtFrame.height;
+      this.shore.addChild(landscape);
+      return;
+    }
+    const shoreline = getIslandScreenCoast(layout).flatMap(({ x, y }) => [x, y]);
     const grass = this.textures[MEADOW];
     this.meadow
       .rect(
@@ -375,8 +510,55 @@ export class ParkExterior extends PIXI.Container {
     this.regionMask.poly(shoreline).fill(0xffffff);
     this.addRegionColors();
     const shore = this.textures[SHORE];
-    if (shore) this.drawShoreRibbon(shore);
+    if (shore) this.drawShoreRibbon(shore, layout);
     else this.meadow.poly(shoreline).stroke({ color: 0xc8b78b, width: 14, alpha: 0.85 });
+  }
+
+  private drawPlayableGroundDetail(): void {
+    this.landDetail.clear();
+    const grass = this.textures[MEADOW];
+    if (!grass) return;
+    for (const plot of this.ownedPlots) {
+      const x = plot.x - 0.5;
+      const y = plot.y - 0.5;
+      this.landDetail
+        .poly(
+          [
+            gridToScreen(x, y),
+            gridToScreen(x + plot.width, y),
+            gridToScreen(x + plot.width, y + plot.height),
+            gridToScreen(x, y + plot.height),
+          ].flatMap((point) => [point.x, point.y]),
+        )
+        .fill({ texture: grass, textureSpace: 'global', alpha: 0.46 });
+    }
+  }
+
+  private drawNearForest(width: number, height: number, gate?: EntranceOpening): void {
+    const trees = this.textures[OAK] ?? this.textures[FOREST_CANOPY];
+    const shrubs = this.textures[FOREST_UNDERSTORY];
+    for (let index = 0; index < 36; index++) {
+      const seed = noise(index, 79);
+      const root = {
+        x: index < 18 ? -3.5 - 7 * seed : -3.5 + (index - 18) * 1.35,
+        y: index < 18 ? -3.5 + index * 1.35 : -3.5 - 6 * seed,
+      };
+      const understory = noise(index, 62) < 0.34;
+      const size = understory ? 50 + seed * 40 : 133 + seed * 42;
+      if (
+        !containsIslandLand(root, this.renderedLayout) ||
+        !this.propClearOfPlot(root, size) ||
+        this.nearApproach(root, width, height, gate, 3.4)
+      )
+        continue;
+      this.placeProp(
+        understory ? shrubs : trees,
+        gridToScreen(root.x, root.y),
+        size,
+        0xfff7d5,
+        seed > 0.5,
+      );
+    }
   }
 
   private addRegionColors(): void {
@@ -403,16 +585,17 @@ export class ParkExterior extends PIXI.Container {
     }
   }
 
-  private propClearOfPlot(root: Point, size: number, width: number, height: number): boolean {
+  private propClearOfPlot(root: Point, size: number): boolean {
     // Tall, wide silhouettes back away from the fence as well as their contact points.
     const side = size / 128;
     const reach = side + size / 68;
-    return (
-      root.x < -0.5 - side ||
-      root.y < -0.5 - side ||
-      root.x > width - 0.5 + reach ||
-      root.y > height - 0.5 + reach
-    );
+    const clearance = (edge: BoundarySide) => (behindPlayArea(edge) ? side : reach);
+    const outside = (area: ParkParcelBounds) =>
+      root.x < area.x - 0.5 - clearance('left') ||
+      root.y < area.y - 0.5 - clearance('top') ||
+      root.x > area.x + area.width - 0.5 + clearance('right') ||
+      root.y > area.y + area.height - 0.5 + clearance('bottom');
+    return this.ownedPlots.every(outside);
   }
 
   private nearApproach(
@@ -422,13 +605,28 @@ export class ParkExterior extends PIXI.Container {
     approach?: EntranceOpening,
     clearance = 2.7,
   ): boolean {
+    if (
+      this.harborTrail.some((start, index) => {
+        const end = this.harborTrail[index + 1];
+        if (!end) return false;
+        const x = end.x - start.x;
+        const y = end.y - start.y;
+        const size = x * x + y * y;
+        if (!size) return false;
+        const t = Math.max(
+          0,
+          Math.min(1, ((point.x - start.x) * x + (point.y - start.y) * y) / size),
+        );
+        return Math.hypot(point.x - start.x - x * t, point.y - start.y - y * t) < clearance;
+      })
+    )
+      return true;
     if (!approach) return false;
     const middle = (approach.from + approach.to - 1) / 2;
-    const start = edgePoint(approach.side, middle, 0, width, height);
-    const horizontal = horizontalEdge(approach.side);
+    const start = openingPoint(approach, middle, 0, width, height);
+    const horizontal = spansGridX(approach.side);
     const depth =
-      (horizontal ? point.y - start.y : point.x - start.x) *
-      (behindPlayArea(approach.side) ? -1 : 1);
+      (horizontal ? point.y - start.y : point.x - start.x) * outwardDirection(approach.side);
     return (
       depth > 0 &&
       depth < (approach.side === 'bottom' ? 15 : 21) &&
@@ -438,13 +636,14 @@ export class ParkExterior extends PIXI.Container {
 
   private drawCoastalRocks(width: number, height: number, approach?: EntranceOpening): void {
     const boulders = this.textures[BOULDERS] ?? this.textures[COASTAL_OUTCROP];
+    const islandCoast = getIslandCoast(this.renderedLayout);
     for (let index = 1; index < islandCoast.length; index += 7) {
       const seed = noise(index, 54);
       if (seed < 0.28) continue;
       const root = islandCoast[index];
       const size = 78 + seed * 114;
       if (
-        !this.propClearOfPlot(root, size, width, height) ||
+        !this.propClearOfPlot(root, size) ||
         this.nearApproach(root, width, height, approach, 3.5)
       )
         continue;
@@ -453,12 +652,13 @@ export class ParkExterior extends PIXI.Container {
     }
   }
 
-  private drawShoreRibbon(texture: PIXI.Texture): void {
+  private drawShoreRibbon(texture: PIXI.Texture, layout: ParkIslandLayout): void {
     const style = texture.source.style;
     style.addressModeU = 'repeat';
     style.addressModeV = 'clamp-to-edge';
     style.update();
 
+    const islandScreenCoast = getIslandScreenCoast(layout);
     const count = islandScreenCoast.length;
     let distance = 0;
     let last = islandScreenCoast[0];
@@ -486,8 +686,14 @@ export class ParkExterior extends PIXI.Container {
     this.shore.addChild(this.coastline);
   }
 
-  drawApproach(width: number, height: number, gate?: EntranceOpening | null): void {
+  drawApproach(
+    width: number,
+    height: number,
+    gate?: EntranceOpening | null,
+    harborTrail: readonly Point[] = [],
+  ): void {
     this.approach.clear();
+    this.harborTrail = harborTrail;
     destroyRibbon(this.approachRibbon);
     this.approachRibbon = null;
     if (this.wildMeadow)
@@ -499,11 +705,17 @@ export class ParkExterior extends PIXI.Container {
         4,
       );
     if (!gate) return;
+    if (harborTrail.length) {
+      this.drawHarborTrail(harborTrail);
+      this.drawAdmissionPlaza(gate, width, height);
+      return;
+    }
     const middle = (gate.from + gate.to - 1) / 2;
-    const length = approachLength(gate, width, height);
+    const layout = this.renderedLayout ?? 'legacy';
+    const length = approachLength(gate, width, height, layout);
     if (!length) return;
-    const outline = getEntranceApproachOutline(width, height, gate, 0.16);
-    const normal = horizontalEdge(gate.side) ? 'y' : 'x';
+    const outline = getEntranceApproachOutline(width, height, gate, 0.16, layout);
+    const normal = spansGridX(gate.side) ? 'y' : 'x';
     const firstSide = outline.slice(0, outline.length / 2);
     const oppositeSide = outline.slice(outline.length / 2).reverse();
     const depths = firstSide.map((point, index) =>
@@ -528,14 +740,84 @@ export class ParkExterior extends PIXI.Container {
     for (let i = 0; i < Math.min(24, (length - 0.5) / 0.6); i++) {
       const distance = 0.5 + i * 0.6;
       const span = middle + noise(i, 18) * 1.12 - 0.23;
-      if (distance >= coastClearance(gate.side, span, width, height) - 0.6) continue;
-      const tile = edgePoint(gate.side, span, distance, width, height);
+      if (distance >= coastClearance(gate, span, width, height, layout) - 0.6) continue;
+      const tile = openingPoint(gate, span, distance, width, height);
       const { x, y } = gridToScreen(tile.x, tile.y);
       const color = i % 2 ? 0xe9d6a6 : 0xb39f74;
       const alpha = Math.min(0.65, (1 - distance / length) * 2);
       this.approach
         .ellipse(x, y, 1.5 + noise(i, 19) * 2.1, 0.8 + noise(i, 20))
         .fill({ color, alpha });
+    }
+    this.drawAdmissionPlaza(gate, width, height);
+  }
+
+  private drawAdmissionPlaza(gate: EntranceOpening, width: number, height: number): void {
+    const layout = this.renderedLayout ?? 'legacy';
+    const lanes = gate.lanes ?? 1;
+    const middle = (gate.from + gate.to - 1) / 2;
+    const halfWidth = entrancePavingHalfWidth(lanes);
+    const depth = Math.min(
+      1.9 + (lanes - 1) * 0.09,
+      ...[-halfWidth, 0, halfWidth].map(
+        (lateral) => coastClearance(gate, middle + lateral, width, height, layout) - 0.46,
+      ),
+    );
+    if (depth < 0.6) return;
+    const project = (lateral: number, distance: number) => {
+      const tile = openingPoint(gate, middle + lateral, distance, width, height);
+      return gridToScreen(tile.x, tile.y);
+    };
+    const outline = [
+      project(-halfWidth, 0),
+      project(-halfWidth, depth - 0.45),
+      project(-halfWidth * 0.54, depth),
+      project(halfWidth * 0.54, depth),
+      project(halfWidth, depth - 0.45),
+      project(halfWidth, 0),
+    ];
+    const vertices = outline.flatMap(({ x, y }) => [x, y]);
+    this.approach.poly(vertices).fill(0xd6bc8a).stroke({ color: 0xb39a69, width: 2, alpha: 0.85 });
+
+    for (let divider = 1; divider < lanes; divider++) {
+      const lateral = getParkEntranceLaneOffset(lanes, divider - 0.5);
+      const start = project(lateral, 0.22);
+      const end = project(lateral, depth - 0.5);
+      this.approach
+        .moveTo(start.x, start.y - 2.6)
+        .lineTo(end.x, end.y - 2.6)
+        .stroke({ color: 0x8a6542, width: 1.55, alpha: 0.9 });
+      for (const post of [start, end]) {
+        this.approach
+          .moveTo(post.x, post.y)
+          .lineTo(post.x, post.y - 3.4)
+          .stroke({ color: 0xb98143, width: 2, cap: 'round' });
+      }
+    }
+  }
+
+  private drawHarborTrail(trail: readonly Point[]): void {
+    const path = projectHarborTrail(trail);
+    for (const { width, color, alpha } of [
+      { width: 62, color: 0x917e45, alpha: 0.18 },
+      { width: 52, color: 0xb79d67, alpha: 0.66 },
+      { width: 40, color: 0xd6b782, alpha: 0.95 },
+    ]) {
+      const [start, ...rest] = path;
+      this.approach.moveTo(start.x, start.y);
+      for (const point of rest) this.approach.lineTo(point.x, point.y);
+      this.approach.stroke({ width, color, alpha, cap: 'round', join: 'round' });
+    }
+    for (const [index, start] of path.entries()) {
+      const end = path[index + 1];
+      if (!end) continue;
+      const count = Math.floor(Math.hypot(end.x - start.x, end.y - start.y) / 15);
+      for (let i = 0; i < count; i++) {
+        const progress = (i + 0.5) / count;
+        const x = start.x + (end.x - start.x) * progress + (noise(index, i) - 0.5) * 17;
+        const y = start.y + (end.y - start.y) * progress + (noise(i, index) - 0.5) * 17;
+        this.approach.ellipse(x, y, 1.25, 0.8).fill({ color: 0x967748, alpha: 0.44 });
+      }
     }
   }
 
@@ -560,8 +842,8 @@ export class ParkExterior extends PIXI.Container {
         const texture = isUnderstory ? (seed > 0.82 ? rocks : shrubs) : deciduous ? oak : pine;
         const size = isUnderstory ? 70 + seed * 30 : 106 + seed * 65;
         if (
-          !containsIslandLand(root) ||
-          !this.propClearOfPlot(root, size, width, height) ||
+          !containsIslandLand(root, this.renderedLayout) ||
+          !this.propClearOfPlot(root, size) ||
           this.nearApproach(root, width, height, gate, 4.4)
         )
           continue;
@@ -576,15 +858,16 @@ export class ParkExterior extends PIXI.Container {
     const rocks = this.textures[ROCKS] ?? this.textures[COASTAL_OUTCROP];
     for (const [index, peak] of islandRidges.entries()) {
       if (
-        !this.propClearOfPlot(peak, peak.width, width, height) ||
+        !containsIslandLand(peak, this.renderedLayout) ||
+        !this.propClearOfPlot(peak, peak.width) ||
         this.nearApproach(peak, width, height, gate, 5)
       )
         continue;
       this.placeProp(ridge, gridToScreen(peak.x, peak.y), peak.width, 0xffffff, index % 3 === 1);
       const root = { x: peak.x + 0.82, y: peak.y + 2.15 };
       if (
-        containsIslandLand(root) &&
-        this.propClearOfPlot(root, 93, width, height) &&
+        containsIslandLand(root, this.renderedLayout) &&
+        this.propClearOfPlot(root, 93) &&
         !this.nearApproach(root, width, height, gate, 4)
       ) {
         this.placeProp(rocks, gridToScreen(root.x, root.y), 80 + noise(index, 65) * 55);
@@ -617,6 +900,16 @@ export class ParkExterior extends PIXI.Container {
 }
 
 function drawRails(graphic: PIXI.Graphics, start: Point, end: Point): void {
+  if (start.x === end.x) {
+    graphic
+      .moveTo(start.x, start.y - 11)
+      .lineTo(end.x, end.y - 11)
+      .stroke({ color: 0x754823, width: 4 })
+      .moveTo(start.x - 1, start.y - 11)
+      .lineTo(end.x - 1, end.y - 11)
+      .stroke({ color: 0xb38250, width: 1.5 });
+    return;
+  }
   for (const rise of [5, 11]) {
     const a = start.y - rise;
     const b = end.y - rise;
@@ -655,38 +948,100 @@ function drawPost(graphic: PIXI.Graphics, point: Point, terminal: boolean, stone
   }
 }
 
-/** Render outer boundary edges, leaving the buildable cells and gate opening unchanged. */
+function perimeterEdge(tile: Point, neighbor: Point) {
+  if (neighbor.y < tile.y) return { side: 'top' as const, index: tile.x, axis: tile.y - 0.5 };
+  if (neighbor.x < tile.x) return { side: 'left' as const, index: tile.y, axis: tile.x - 0.5 };
+  if (neighbor.y > tile.y) return { side: 'bottom' as const, index: tile.x, axis: tile.y + 0.5 };
+  return { side: 'right' as const, index: tile.y, axis: tile.x + 0.5 };
+}
+
+/** Outline the park and preserve the entrance gap across ordinary and trimmed corners. */
 export function drawParkBoundary(
   back: PIXI.Graphics,
   front: PIXI.Graphics,
   width: number,
   height: number,
   frame: ParkEntranceFrame | null,
+  cornerCuts: readonly BoundaryCornerCut[] = [],
+  earlyParcel: ParkParcelBounds | null = null,
+  islandParcelIds: readonly string[] = [],
 ): void {
   back.clear();
   front.clear();
-  for (const side of boundarySides) {
-    const layer = behindPlayArea(side) ? back : front;
-    const length = horizontalEdge(side) ? width : height;
-    const gate = frame?.side === side ? frame : null;
-    const point = (index: number) => {
-      if (index === gate?.from) return gate.start;
-      if (index === gate?.to) return gate.end;
-      const { x, y } = edgePoint(side, index - 0.5, 0, width, height);
-      return gridToScreen(x, y);
-    };
-    const hasRail = (index: number) =>
-      index >= 0 && index < length && !(gate && index >= gate.from && index < gate.to);
-    for (let index = 0; index < length; index += 1) {
-      if (hasRail(index)) drawRails(layer, point(index), point(index + 1));
+  const gateAxis =
+    frame && openingPoint(frame, 0, 0, width, height)[spansGridX(frame.side) ? 'y' : 'x'];
+  const facade = frame && getGateFacadeSpan(frame.lanes);
+  // Corner editing still reserves the whole gate plot, regardless of the visible façade.
+  const openEdge = (side: BoundarySide, index: number, axis: number) =>
+    frame?.side === side && gateAxis === axis && index >= frame.from && index < frame.to;
+  const owns = ({ x, y }: Point) => ownsParkTile(width, height, earlyParcel, x, y, islandParcelIds);
+  const clippedEdges = new Set<string>();
+  const ends = new Set<string>();
+  const cuts = cornerCuts.flatMap((cut) => {
+    const { start, end, sides } = getBoundaryCornerCutShape(cut);
+    if (!owns(cut.tile) || sides.some(owns)) return [];
+    const [a, b] = sides.map((neighbor) => perimeterEdge(cut.tile, neighbor));
+    if (openEdge(a.side, a.index, a.axis) || openEdge(b.side, b.index, b.axis)) return [];
+    clippedEdges.add(`${a.side}:${a.index}:${a.axis}`);
+    clippedEdges.add(`${b.side}:${b.index}:${b.axis}`);
+    const from = gridToScreen(start.x, start.y);
+    const to = gridToScreen(end.x, end.y);
+    ends.add(`${from.x}:${from.y}`);
+    ends.add(`${to.x}:${to.y}`);
+    return [{ from, to, layer: behindPlayArea(a.side) && behindPlayArea(b.side) ? back : front }];
+  });
+  const areas = getParkOwnedPlots(width, height, earlyParcel, islandParcelIds);
+  const drawnRails = new Set<string>();
+  const drawnPosts = new Set<string>();
+  for (const area of areas) {
+    for (const side of boundarySides) {
+      const layer = behindPlayArea(side) ? back : front;
+      const horizontal = spansGridX(side);
+      const length = horizontal ? area.width : area.height;
+      const startIndex = horizontal ? area.x : area.y;
+      const origin = edgePoint(side, 0, 0, area.width, area.height);
+      const axis = horizontal ? area.y + origin.y : area.x + origin.x;
+      const gate = frame?.side === side && gateAxis === axis ? facade : null;
+      const center = frame ? (frame.from + frame.to) / 2 - startIndex : 0;
+      const gateStart = gate ? center + gate.left : Infinity;
+      const gateEnd = gate ? center + gate.right : Infinity;
+      const point = (index: number) => {
+        const { x, y } = edgePoint(side, index - 0.5, 0, area.width, area.height);
+        return gridToScreen(area.x + x, area.y + y);
+      };
+      const hasRail = (index: number) => {
+        if (index < 0 || index >= length) return false;
+        const globalIndex = startIndex + index;
+        if (clippedEdges.has(`${side}:${globalIndex}:${axis}`)) return false;
+        if (areas.length === 1) return true;
+        const neighbor = edgePoint(side, index, 0.5, area.width, area.height);
+        return !owns({ x: area.x + neighbor.x, y: area.y + neighbor.y });
+      };
+      for (let index = 0; index < length; index += 1) {
+        if (!hasRail(index)) continue;
+        const key = `${side}:${startIndex + index}:${axis}`;
+        if (drawnRails.has(key)) continue;
+        drawnRails.add(key);
+        const beforeGate = Math.min(index + 1, gateStart);
+        const afterGate = Math.max(index, gateEnd);
+        if (beforeGate - index > 0.001) drawRails(layer, point(index), point(beforeGate));
+        if (index + 1 - afterGate > 0.001) drawRails(layer, point(afterGate), point(index + 1));
+      }
+      for (let index = 0; index <= length; index += 1) {
+        if (!hasRail(index - 1) && !hasRail(index)) continue;
+        if (index >= gateStart && index <= gateEnd) continue;
+        const post = point(index);
+        const key = `${post.x}:${post.y}`;
+        if (ends.has(key) || drawnPosts.has(key)) continue;
+        drawnPosts.add(key);
+        const terminal = index === 0 || index === length;
+        drawPost(layer, post, terminal, terminal || index % 2 === 0);
+      }
     }
-    for (let index = 0; index <= length; index += 1) {
-      if (!hasRail(index - 1) && !hasRail(index)) continue;
-      const post = point(index);
-      if (frame && [frame.start, frame.end].some(({ x, y }) => x === post.x && y === post.y))
-        continue;
-      const terminal = index === 0 || index === length;
-      drawPost(layer, post, terminal, terminal || index % 2 === 0);
-    }
+  }
+  for (const { from, to, layer } of cuts) {
+    drawRails(layer, from, to);
+    drawPost(layer, from, false, true);
+    drawPost(layer, to, false, true);
   }
 }

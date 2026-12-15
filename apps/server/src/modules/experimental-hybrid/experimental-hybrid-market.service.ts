@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { getParkStorageLimits } from '../economy/park-storage-limits';
 import { ParkOperationsService } from '../park/park-operations.service';
+import { assertNormalParkOperation } from '../park/park-recovery.state';
 import { HYBRID_LINEAGE_SELECT } from './experimental-hybrid-records';
 
 type Tx = Prisma.TransactionClient;
@@ -169,9 +170,10 @@ export class ExperimentalHybridMarketService {
       });
       const buyer = await tx.park.findUniqueOrThrow({
         where: { userId: buyerUserId },
-        select: { id: true },
+        select: { id: true, recoveryOpening: true },
       });
       if (listing.buyerParkId === buyer.id && listing.soldAt) return response(tx, now);
+      assertNormalParkOperation(buyer);
       if (!listing.activeSlot) throw new BadRequestException('판매가 끝난 매물이에요.');
       const key = { parkId: buyer.id, lineageId: listing.lineageId };
       const owned = await tx.experimentalHybridRecipe.findUnique({

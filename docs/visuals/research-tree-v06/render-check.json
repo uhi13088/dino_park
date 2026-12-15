@@ -1,9 +1,17 @@
 {
   "source": "docs/current/research-trees.md",
-  "sourceSha256": "e6454cd919a84f55be159fe48cd81f7a58dfae9cf455ff400817d9748e42eb60",
+  "sourceSha256": "8d8d09b19ef56831ab67ef4c08da88fe37230f0e83902eb9a55ab397118aa3f5",
   "nodeCount": 69,
   "edgeCount": 63,
   "rootCount": 7,
+  "rankSpecificEdges": [
+    {
+      "from": "care-aerial",
+      "to": "care-marine",
+      "level": 1,
+      "rank": 2
+    }
+  ],
   "accountState": false,
   "requiredFirstLab": {
     "ops-entry": 1,
@@ -37,7 +45,7 @@
     "care-volcanic": 20,
     "care-glacier": 25,
     "care-aerial": 15,
-    "care-marine": 20,
+    "care-marine": 5,
     "care-giant": 15,
     "care-isolation": 2,
     "care-transfer": 20,

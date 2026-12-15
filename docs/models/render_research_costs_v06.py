@@ -97,7 +97,7 @@ def validate(nodes, costs, day):
     for row in costs:
         assert row["required_lab"] >= row["declared_lab"]
         assert row["required_lab"] in range(1, 26)
-        assert row["min_seconds"] in {0, 7 * day, 14 * day, 21 * day, 28 * day}
+        assert row["min_seconds"] == (row["seconds"]//2 if row["required_lab"]>=5 else 0)
         assert row["seconds"] >= max(1, row["min_seconds"])
         assert all(isinstance(row[k], int) and row[k] >= 0 for k in ["gold", "wood", "stone", "metal"])
         assert row["role"] == "legacy" or row["role"] in ROLES
@@ -110,7 +110,7 @@ def render(model):
     lines = [
         "# 기술 연구 자원·시간 상세표 0.6",
         "",
-        "상태: **기획 산출표·게임 미적용**. 69개 기술의 Lv.1 최초 연구와 이후 강화를 합한 **239회 연구**를 표시한다.",
+        "69개 기술의 Lv.1 최초 연구와 이후 강화를 합한 **239회 연구**의 기본 비용과 시간이다. 연구소 Lv.5부터 [시간과 비용 기준](../models/research_curve_v06.py)을 적용한다.",
         "",
         "[연구트리](research-trees.md)가 항목·최대레벨·선행·연구소 조건을, [밸런스 14~15절](balance.md)이 자원·시간 산식을 소유한다. 이 표는 두 원천과 [계산 라이브러리](../models/research_cost_model_v06.py)에서 생성하며 별도 설정값을 소유하지 않는다.",
         "",
@@ -118,7 +118,7 @@ def render(model):
         "",
         "- 목표 Lv.1은 최초 연구, Lv.2 이상은 직전 레벨에서 다음 레벨로 올리는 한 번의 작업이다. 각 행의 자원은 그 작업에서 지불할 양이며 누적 비용이 아니다.",
         "- 골드는 **할인 전 기본 지출**이다. 실제 시작 시 이미 완료한 연구예산 효과를 적용하며 목재·석재·금속은 할인하지 않는다. 사료·합성재료·다이아는 연구 작업 재료로 쓰지 않는다.",
-        "- 기본시간에 완공 연구소와 이미 완료한 실험절차의 단축을 적용한 뒤 **최종시간 하한**을 지킨다. 자기 다음 레벨이나 아직 얻지 못한 미래 효과를 미리 적용하지 않는다. 시작한 작업의 완료시각은 고정한다.",
+        "- 연구소 Lv.5 이상이 필요한 단계의 하한은 기본시간의 절반이다. 기본시간에 완공 연구소와 이미 완료한 실험절차의 단축을 적용한 뒤 **최종시간 하한**을 지킨다. 자기 다음 레벨이나 아직 얻지 못한 미래 효과를 미리 적용하지 않는다. 시작한 작업의 완료시각은 고정한다.",
         "- 요구 연구소는 항목 자체 조건과 선행 기술의 조건을 함께 반영한 레벨이다. 항목별 ‘단계별 연구소’는 원천에 선언된 각 목표레벨 조건이다. 선행 기술의 완료레벨과 첫 영웅 이후 조건도 별도로 충족해야 한다.",
         "- 시작 연구원은 무료 1명이다. 다이아로 추가한 연구원은 서로 다른 기술을 병렬 진행하며 한 작업의 시간을 나누지 않는다. 최대레벨은 기술의 기획 상한이며 플레이어의 현재 연구 현황을 뜻하지 않는다.",
         "",
@@ -156,10 +156,15 @@ def render(model):
             if node_id.split("-")[0] != prefix:
                 continue
             own_labs = " / ".join(f"Lv.{v}" for v in node["연구소단계"].split(","))
-            parents = "없음" if node["선행"] == "-" else " · ".join(f"`{v}`" for v in node["선행"].split(","))
+            parents = [f"`{v}`" for v in node["선행"].split(",") if v != "-"]
+            rank_parents = [f"Lv.{rank}에 `{parent}:{required}`"
+                            for (node_key, rank), required_nodes in model.RANK_PARENTS.items()
+                            if node_key == node_id for parent, required in required_nodes]
+            prerequisite_description = " · ".join(parents + rank_parents) or "없음"
+            line_break = "\\" if rank_parents else "  "
             hero_ranks = [f"Lv.{rank}" for rank in range(1, int(node["max"]) + 1) if indexed[node_id, rank]["after_hero"]]
             hero = " / ".join(hero_ranks) if hero_ranks else "없음"
-            lines += [f"### {node['항목']} · `{node_id}`", "", f"분야: {node['분야']} · 최대 Lv.{node['max']}  ", f"선행: {parents}  ", f"첫 영웅 이후 조건이 있는 목표레벨: {hero}  ", f"목표 Lv.1부터 단계별 연구소: {own_labs}", "", f"<!-- research-costs:node:{node_id} -->"]
+            lines += [f"### {node['항목']} · `{node_id}`", "", f"분야: {node['분야']} · 최대 Lv.{node['max']}  ", f"선행: {prerequisite_description}{line_break}", f"첫 영웅 이후 조건이 있는 목표레벨: {hero}  ", f"목표 Lv.1부터 단계별 연구소: {own_labs}", "", f"<!-- research-costs:node:{node_id} -->"]
             stage_rows = []
             for rank in range(1, int(node["max"]) + 1):
                 row = indexed[node_id, rank]

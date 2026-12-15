@@ -14,6 +14,7 @@ from collections import Counter
 sys.dont_write_bytecode = True
 import dinosaur_acquisition_model_v06 as model
 import render_dinosaur_acquisition_v06 as renderer
+from check_followup_content_v06 import reference_research_costs
 
 EGG_51_SHA = '57cfa8be172b08eb68a61dbc176fea61f3b6f6d7c85d599443521b91cdb330ca'
 COST_239_SHA = '7cc87501a8d1c36dbe8d35e46f7638eb34f755d360aaaf73f7d973f938bd6491'
@@ -39,7 +40,7 @@ def digest(value):
 def preserved_inputs():
     old = model.followup.egg_targets()
     assert len(old) == 51 and digest(old) == EGG_51_SHA, 'Existing 51 egg goals changed'
-    costs = model.followup.effect.cost.all_costs()
+    costs = reference_research_costs(model.followup.effect.cost)
     assert len(costs) == 239 and digest(costs) == COST_239_SHA, 'Research cost/time regression'
     effects = model.followup.effect.all_effects()
     assert len(effects) == 69

@@ -10,6 +10,7 @@ interface Props {
   onStartHatch: () => void;
   onClaimHatch: () => void;
   onPlace: () => void;
+  onShowFirstParcel?: () => void;
   onRefresh: () => void;
 }
 
@@ -20,6 +21,7 @@ export default function FirstHatchingPanel({
   onStartHatch,
   onClaimHatch,
   onPlace,
+  onShowFirstParcel,
   onRefresh,
 }: Props) {
   const [now, setNow] = useState(Date.now);
@@ -82,9 +84,16 @@ export default function FirstHatchingPanel({
       title = '이구아노돈을 초원에 배치해요';
       description = '파크에서 초원 서식지의 빈칸을 골라주세요.';
       action = (
-        <Button disabled={busy} onClick={onPlace}>
-          파크에 배치하기
-        </Button>
+        <>
+          <Button disabled={busy} onClick={onPlace}>
+            파크에 배치하기
+          </Button>
+          {onShowFirstParcel && (
+            <Button variant="outline" disabled={busy} onClick={onShowFirstParcel}>
+              유진의 첫 부지
+            </Button>
+          )}
+        </>
       );
       break;
     default:

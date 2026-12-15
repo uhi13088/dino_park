@@ -3,6 +3,7 @@
 
 import argparse
 from fractions import Fraction
+from itertools import count
 import json
 from pathlib import Path
 
@@ -38,12 +39,16 @@ def recovery_check():
     upkeep = species['stats']['maintenanceCost'] + sum(upgrade(k, 1)['upkeep'] for k in ('gate', 'grassland', 'vault'))
     feed_price = int(PROD['feedmill']['buy'])
     ticket_period = 60 / visitor_rate
-    sixth_ticket = 6 * ticket_period
-    simulation = bank_simulate(sixth_ticket, balance=0, capacity=int(upgrade('vault', 1)['effect']),
-                               period=ticket_period, fee_period=Fraction(3600, upkeep))
-    assert simulation['balance'] >= feed_price and simulation['paid'] == 6
-    return {'hourly_gross': int(visitor_rate * 60 * P['ticket']), 'hourly_upkeep': upkeep,
-            'feed_price': feed_price, 'seconds': int(sixth_ticket), 'gold_at_end': simulation['balance']}
+    hourly_gross = int(visitor_rate * 60 * P['ticket'])
+    assert hourly_gross > upkeep
+    for paid in count(1):
+        elapsed = paid * ticket_period
+        simulation = bank_simulate(elapsed, balance=0, capacity=int(upgrade('vault', 1)['effect']),
+                                   period=ticket_period, fee_period=Fraction(3600, upkeep))
+        if simulation['balance'] >= feed_price:
+            assert simulation['paid'] == paid
+            return {'hourly_gross': hourly_gross, 'hourly_upkeep': upkeep, 'feed_price': feed_price,
+                    'seconds': int(elapsed), 'gold_at_end': simulation['balance'], 'paid': paid}
 
 
 def results():
@@ -52,7 +57,8 @@ def results():
     assert [day['day'] for day in week['days']] == list(range(1, 8))
     opening_gold = int(P['initial_gold'])
     for day in week['days']:
-        assert day['admission'] == day['paid_visitors'] * P['ticket'], day
+        online = day['online_paid_visitors']
+        assert day['admission'] == online * P['ticket'] + (day['paid_visitors'] - online) * P['offline_ticket'], day
         assert day['closing_gold'] == opening_gold + day['admission'] - day['upkeep'] - day['spending'], day
         assert min(day[key] for key in ('closing_gold', 'wood', 'stone', 'feed')) >= 0, day
         opening_gold = day['closing_gold']
@@ -60,7 +66,8 @@ def results():
     for row in checkpoints['checkpoints']:
         cash = row['admissions']
         assert cash['net_gold'] == cash['gross_gold'] - cash['maintenance_gold'], row
-        assert cash['gross_gold'] == cash['paid_admissions'] * P['ticket'], row
+        online = cash['online_paid_admissions']
+        assert cash['gross_gold'] == online * P['ticket'] + (cash['paid_admissions'] - online) * P['offline_ticket'], row
         assert cash['gross_gold'] <= cash['potential_gross_gold'], row
         assert row['staff']['researchers'] == 1, row
         assert row['research_goal']['seconds'] >= row['research_goal']['min_seconds'], row
@@ -81,7 +88,7 @@ def summary(week, checkpoints, recovery):
     else:
         sections.append('이 일정에서는 첫 7일 안에 첫 영웅을 수령하지 못했다. 진행 상태는 일별 표에서 확인한다.')
     if week.get('continuous', {}).get('hero_minutes') is not None:
-        sections.append(f'첫날 처음 330분을 이어서 접속한 사례에서는 시작 후 {duration(60 * week["continuous"]["hero_minutes"])}에 첫 영웅을 수령했다. 목표 시간 4~6시간은 파견과 귀환 보고서 수령 간격에 따라 달라진다.')
+        sections.append(f'첫날 처음 330분을 이어서 접속한 사례에서는 시작 후 {duration(60 * week["continuous"]["hero_minutes"])}에 첫 영웅을 수령했다. 실제로는 파견과 귀환 보고서 수령 간격에 따라 달라진다.')
     stages = [('opening', '유료 개장'), ('platform_ready', '첫 관람대'), ('iguanodon_received', '이구아노돈 부화 수령'),
               ('parents_received', '트리케라와 스테고 수령'), ('security_ready', '보안센터 완공'),
               ('synthesis_started', '첫 합성 시작'), ('hero_received', '첫 영웅 수령')]
@@ -104,14 +111,14 @@ def summary(week, checkpoints, recovery):
     early_fund = week.get('checkpoints', {}).get('security_ready')
     hero = week.get('checkpoints', {}).get('hero_received')
     if early_fund and hero:
-        sections.append(f'안전 전시 준비에 육식 서식지와 보안센터 비용을 나눠 지불했다. 보안센터 완공 당시 골드는 {number(early_fund["gold"])}이었다. 첫 주는 선택한 성장 목표로 Lv.{days[-1]["closing_park"]}에 도달한 뒤 급식·생산과 금고 사용을 비교했다.')
+        sections.append(f'안전 목표를 위해 보안센터를 완공했다. 보안센터 완공 당시 골드는 {number(early_fund["gold"])}이었다. 첫 주는 선택한 성장 목표로 Lv.{days[-1]["closing_park"]}에 도달한 뒤 급식·생산과 금고 사용을 비교했다.')
     sections.extend(['## 성장 시점별 하루 운영표', *checkpoints['assumptions']])
     sections.append(markdown_table(['파크 Lv.', '잠재 / 실제 입장료', '유지비', '순수입', '유료 / 한도 거절 인원'], [
         [row['park'], f'{number(cash["potential_gross_gold"])} / {number(cash["gross_gold"])}',
          number(cash['maintenance_gold']), number(cash['net_gold']), f'{number(cash["paid_admissions"])} / {number(cash["blocked_admissions"])}']
         for row in parks for cash in [row['admissions']]
     ]))
-    sections.append('같은 입장 시간이라도 금고를 가득 채운 채 시작하면 유지비로 비운 공간에 입장료가 다시 들어온다. 하루의 실제 유료 방문은 ' +
+    sections.append('금고를 가득 채운 채 운영비를 쓰지 않고 시작한 사례에서 하루 동안 추가로 입장료를 낸 손님은 ' +
                     ' · '.join(f'Lv.{row["park"]} {number(row["admissions"]["full_start"]["paid_admissions"])}명' for row in parks) +
                     '이다. 누적 입장 실적 조건을 검산할 때는 이 차이를 반영한다.')
     sections.append('생산량은 시설당 1회분이다. 자재 수량은 목재·석재·금속 순이다. 급식과 추가 출발은 다음 작업의 비용과 별도로 부담한다.')
@@ -131,24 +138,23 @@ def summary(week, checkpoints, recovery):
     ]))
     if any(row['field_goal'].get('fuel') for row in parks):
         sections.append('특수 원정에 필요한 연료는 기존 재고와 자연 회복으로 마련한다고 가정한다. 위 비용 합계에는 연료 구매·생산비가 포함되지 않는다.')
-    sections.append('직접 비용은 세 작업의 시작 비용 합계다. 빈 창고에서 자재를 채운다면 생산과 구매 경로의 골드를 비교할 수 있다. 표의 생산 시간은 해당 자재를 준비하는 가장 오래 걸리는 시설의 작업 시간 합계다. 작업을 시작하고 수동 수령하는 사이의 접속 대기는 별도로 걸린다.')
+    sections.append('직접 비용은 세 작업의 시작 비용 합계다. 빈 창고에서 자재를 채운다면 생산과 구매 경로의 골드를 비교할 수 있다. 표의 생산 시간은 해당 자재를 준비하는 가장 오래 걸리는 시설의 작업 시간 합계다. 생산품을 수확하거나 수령하기까지의 접속 대기는 별도로 걸린다.')
     sections.append(markdown_table(['파크 Lv.', '직접 비용', '자재 생산 포함', '자재 구매 포함', '최장 시설 작업 합계'], [
         [row['park'], number(fund['together_direct_gold']), number(fund['together_produced_gold']),
          number(fund['together_purchased_gold']), duration(fund['production_max_seconds'])]
         for row in parks for fund in [row['funding']]
     ]))
-    sections.append(markdown_table(['파크 Lv.', '사료 하루 사용 / 생산비', '스토리와 다음 목표'], [
+    sections.append(markdown_table(['파크 Lv.', '사료 하루 사용 / 부족분 급식비', '스토리와 다음 목표'], [
         [row['park'], f'{fund["daily_feed_units"]}개 / {number(fund["daily_feed_production_gold"])}골드',
          row['story']]
         for row in parks for fund in [row['funding']]
     ]))
     for row in parks:
         if exhibit := row.get('story_exhibit_goal'):
-            sections.append(f'파크 Lv.{row["park"]}의 현장 경로에는 {exhibit["name"]}도 포함된다. {exhibit["departure_region"]}에서 알을 조사하는 데 {number(exhibit["gold"])}골드가 들고, 사례의 부화 시간은 {duration(exhibit["hatch_seconds"])}이다. 해양관 완공과 실제 관람 이력 확인 뒤 전시 목표를 처리한다.')
-    sections.append('경험치는 성장 목표 수령 시 한 번 얻는다. 아래 유료 방문 기준은 누적값이다. Lv.25의 현장 경험치는 본편 4장 완료가 조건이다.')
-    sections.append(markdown_table(['성장 전환', '목표 4개 경험치', '누적 유료 방문 기준', '이전 목표 대비 추가 인원'], [
-        [f'{row["park"]}→{goal["next_park"]}', number(goal['xp']), number(goal['target_paid_admissions']),
-         number(goal['extra_from_prior_target'])]
+            sections.append(f'해양관 관람을 준비하는 사례의 호환종은 {exhibit["name"]}에서 얻는다. {exhibit["departure_region"]}에서 알을 조사하고 부화하는 데 {number(exhibit["gold"])}골드가 들며, 사례의 부화 시간은 {duration(exhibit["hatch_seconds"])}이다. 해양관을 완공하고 관람길을 정문과 이은 뒤 첫 유료 관람을 받는다.')
+    sections.append('아래 경험치는 진급 한 단계에 필요한 총량이다. 성장 목표에서 네 분야 중 두 분야의 보상을 골라 받는다.')
+    sections.append(markdown_table(['성장 전환', '진급 경험치'], [
+        [f'{row["park"]}→{goal["next_park"]}', number(goal['xp'])]
         for row in parks if (goal := row['growth_goal'])['next_park']
     ]))
     sections.append('## 병목과 조정 순서')
@@ -197,7 +203,7 @@ def summary(week, checkpoints, recovery):
     sections.append(
         f'기본 파라 복구 예시. 돌봄 이력이 있는 파라가 행복도 0·허기 100이고 시작 입구·초원이 연결된 상태에서 '
         f'이론 입장료는 시간당 {number(recovery["hourly_gross"])}골드, 유지비는 {number(recovery["hourly_upkeep"])}골드다. '
-        f'잔액 0에서 온라인 {recovery["seconds"]}초 동안 실제 입장 6회를 받으면 '
+        f'잔액 0에서 온라인 {recovery["seconds"]}초 동안 실제 입장 {number(recovery["paid"])}회를 받으면 '
         f'{number(recovery["gold_at_end"])}골드가 남아 사료 한 단위 {recovery["feed_price"]}골드를 마련한다.'
     )
     return '\n\n'.join(sections)
