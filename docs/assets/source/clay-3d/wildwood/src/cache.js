@@ -80,5 +80,6 @@ export function stillView(gl,scene,cam,fixed,animated){
    gl.render(scene,cam)
   }finally{gl.autoClear=true;scene.background=background}
  }
- return {invalidate,release,stage,draw,get pending(){return phase===1},get valid(){return phase===2},get disabled(){return unavailable}}
+ function dispose(){release();layer.removeFromParent();geo.dispose();mat.dispose();zOnly.dispose()}
+ return {invalidate,release,stage,draw,dispose,get pending(){return phase===1},get valid(){return phase===2},get disabled(){return unavailable}}
 }

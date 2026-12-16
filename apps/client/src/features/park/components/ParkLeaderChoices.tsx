@@ -33,10 +33,10 @@ export default function ParkLeaderChoices({ onChosen }: { onChosen: () => void }
           </button>
         ))}
       </div>
-      <p className="park-leader-choices__detail" aria-live="polite">
+      <div className="park-leader-choices__detail" aria-live="polite">
         <strong>{leader.name}</strong> {leader.description}
         <p>첫 투자 · {firstInvestment[selectedId]}</p>
-      </p>
+      </div>
       <div className="park-leader-choices__confirmation">
         <p>리더는 파크마다 한 번 정해요.</p>
         <button

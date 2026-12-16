@@ -156,6 +156,21 @@ export class ParkScenery {
   readonly shuttleTraffic = new PIXI.Container({ eventMode: 'none' });
   readonly harborTraffic = new PIXI.Container({ eventMode: 'none' });
   readonly crowdMarkers = new PIXI.Container({ eventMode: 'none' });
+  clayLayout?: { width: number; height: number; state: ParkOperationsResponse };
+
+  showClay(active: boolean) {
+    for (const layer of [
+      this.exterior,
+      this.ground,
+      this.backFence,
+      this.frontFence,
+      this.visitors,
+      this.harborTraffic,
+    ]) {
+      layer.renderable = !active;
+    }
+  }
+
   private route: Tile[] = [];
   private groups = new Map<string | null, VisitorGroup>();
   private seconds = 0;
@@ -166,13 +181,14 @@ export class ParkScenery {
   private earlyParcel: ParkParcelBounds | null = null;
   private islandParcelIds: readonly string[] = [];
   private islandLayout: ParkIslandLayout = 'legacy';
-  private entranceFrame: ParkEntranceFrame | null = null;
+  entranceFrame: ParkEntranceFrame | null = null;
   private entrancePreview: ParkEntranceFrame | null = null;
-  private harborTrail: Tile[] = [];
+  harborTrail: Tile[] = [];
+  clayTrail: Tile[] = [];
   private hasHarbor = false;
   private reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   private readonly shuttles: ParkShuttles;
-  private readonly harbor: ParkHarbor;
+  readonly harbor: ParkHarbor;
   private readonly iceCreamVisitors = new PIXI.Container({ eventMode: 'none' });
 
   get shuttlePath() {
@@ -238,6 +254,7 @@ export class ParkScenery {
     state: ParkOperationsResponse,
     layout: ParkIslandLayout = state.islandLayout ?? 'legacy',
   ): void {
+    this.clayLayout = { width, height, state };
     this.shuttles.sync(state.shuttle);
     const land = state.earlyParcel;
     const earlyParcel =
@@ -279,6 +296,11 @@ export class ParkScenery {
       this.harborTrail = this.hasHarbor
         ? getHarborGateTrail(width, height, frame, earlyParcel, layout, parcelIds)
         : [];
+      // Old saves keep their island projection. Only the clay pier uses the new shore.
+      this.clayTrail =
+        this.hasHarbor && layout === 'legacy'
+          ? getHarborGateTrail(width, height, frame, earlyParcel, 'crescent-v2', parcelIds)
+          : this.harborTrail;
       this.exterior.draw(width, height, frame, earlyParcel, this.harborTrail, layout, parcelIds);
     }
     if (boundaryKey !== this.boundaryKey) {

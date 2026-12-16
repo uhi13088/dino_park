@@ -22,6 +22,7 @@ type Voyage = {
   outbound: TimedPath;
   passengers: number;
   queues: EntranceQueue[];
+  exitToShipSeconds: number;
   viewingSeconds: number;
   sailsAt: number;
 };
@@ -31,6 +32,11 @@ type Ferry = {
   ramp: PIXI.Graphics;
   sprite: PIXI.Sprite | null;
   guests: PIXI.Graphics[];
+  // Shared visual state. Progress runs from the boarding plank (0) to the
+  // gate (1) so curved 3D paths can use the same schedule as the map.
+  passage: { progress: number; dx: number; dy: number }[];
+  sailing: number;
+  size: Harbor['shipSize'];
   passengerLimit: number;
   voyage: Voyage | null;
   cooldown: number;
@@ -227,6 +233,10 @@ export class ParkHarbor {
   private admissionsPerMinute = Infinity;
   private layout: ParkIslandLayout = 'legacy';
 
+  get crossings(): readonly Readonly<Ferry>[] {
+    return this.ferries;
+  }
+
   constructor(
     private readonly textures: Readonly<Record<string, PIXI.Texture>>,
     private readonly traffic: PIXI.Container,
@@ -360,6 +370,9 @@ export class ParkHarbor {
       ramp,
       sprite,
       guests,
+      passage: [],
+      sailing: 0,
+      size,
       passengerLimit,
       voyage: null,
       cooldown: (index * this.roundTripSeconds) / 2,
@@ -377,7 +390,8 @@ export class ParkHarbor {
     ];
     const inboundPoints = [...pier, ...route.arrival];
     const inbound = acceptsArrivals ? timeWalk(inboundPoints, ARRIVAL_SPEED) : null;
-    const outbound = timeWalk([...route.departure, ...[...pier].reverse()], 92);
+    const returnPier = [...pier].reverse();
+    const outbound = timeWalk([...route.departure, ...returnPier], 92);
     const viewingSeconds = inbound ? VIEWING_SECONDS : 0;
     const passengerBudget = Math.floor(
       (this.admissionsPerMinute * this.roundTripSeconds) / (60 * this.ferries.length),
@@ -411,7 +425,19 @@ export class ParkHarbor {
       outbound.seconds +
       lastGuestDelay +
       1;
-    return { elapsed: 0, inbound, outbound, passengers, queues, viewingSeconds, sailsAt };
+    const exitToShipSeconds = gate
+      ? timeWalk([...route.departure.slice(-gate.index - 1), ...returnPier], 92).seconds
+      : 0;
+    return {
+      elapsed: 0,
+      inbound,
+      outbound,
+      passengers,
+      queues,
+      viewingSeconds,
+      sailsAt,
+      exitToShipSeconds,
+    };
   }
 
   private placeFerry(ferry: Ferry): void {
@@ -420,11 +446,13 @@ export class ParkHarbor {
     const returning = Boolean(voyage && voyage.elapsed >= voyage.sailsAt);
     const sailing = Boolean(voyage && (returning || voyage.elapsed < SAIL_SECONDS));
     ramp.visible = !sailing;
+    ferry.sailing = 0;
     let point = berth.mooring;
     if (voyage && sailing) {
       const t = returning
         ? 1 - (voyage.elapsed - voyage.sailsAt) / SAIL_SECONDS
         : voyage.elapsed / SAIL_SECONDS;
+      ferry.sailing = (returning ? 1 : -1) * (1 - t);
       point =
         t < 0.58
           ? interpolateHarborPoint(berth.offshore, berth.channel, t / 0.58)
@@ -490,6 +518,16 @@ export class ParkHarbor {
         point.x + naturalOffset + (queue?.offset.x ?? 0) * laneBlend,
         point.y + (queue?.offset.y ?? 0) * laneBlend,
       );
+      const passage = (ferry.passage[index] ??= { progress: -1, dx: 0, dy: 0 });
+      const timeLeft = departureAt + voyage.outbound.seconds - walkAt;
+      passage.progress =
+        walkingIn && queue && inboundAt <= queue.gateAt
+          ? inboundAt / queue.gateAt
+          : voyage.exitToShipSeconds > 0 && timeLeft <= voyage.exitToShipSeconds
+            ? timeLeft / voyage.exitToShipSeconds
+            : -1;
+      passage.dx = guest.x - point.x;
+      passage.dy = guest.y - point.y;
       guest.scale.y = 1.55 * (watching || waiting ? 1 : 1 + Math.sin(walkAt * 15) * 0.06);
     }
   }

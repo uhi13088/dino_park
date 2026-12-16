@@ -6,6 +6,19 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
+    "@dino-park/client#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/assets/source/clay-3d/facilities/gate/model/001-Gate.glb",
+        "$TURBO_ROOT$/docs/assets/source/clay-3d/facilities/meadow/model/*.glb",
+        "$TURBO_ROOT$/docs/assets/source/clay-3d/para/model/Para-Detail.glb",
+        "$TURBO_ROOT$/docs/assets/source/clay-3d/facilities/boardwalk/model/*.glb",
+        "$TURBO_ROOT$/docs/assets/source/clay-3d/wildwood/src/**",
+        "$TURBO_ROOT$/docs/proposals/crescent-bay-entrance/wildwood-3d.html"
+      ],
+      "outputs": ["dist/**"]
+    },
     "dev": {
       "cache": false,
       "persistent": true

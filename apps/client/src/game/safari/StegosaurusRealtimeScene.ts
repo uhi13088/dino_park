@@ -13,13 +13,12 @@ import {
   Scene,
   ShadowMaterial,
   SRGBColorSpace,
-  Texture,
   WebGLRenderer,
   type AnimationAction,
-  type Material,
   type Object3D,
   type SkinnedMesh,
 } from 'three';
+import { disposeModel } from '../engine/disposeModel';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export type StegosaurusAction = 'idle' | 'turn' | 'attack';
@@ -47,31 +46,6 @@ export interface StegosaurusScene {
   setPaused(paused: boolean): void;
   setView(view: StegosaurusView): void;
   dispose(): void;
-}
-
-function disposeModel(model: Object3D) {
-  const materials = new Set<Material>();
-  const textures = new Set<Texture>();
-  model.traverse((node) => {
-    if (!(node instanceof Mesh)) return;
-    node.geometry.dispose();
-    if ((node as SkinnedMesh).isSkinnedMesh) (node as SkinnedMesh).skeleton.dispose();
-    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-      materials.add(material);
-    }
-  });
-  for (const material of materials) {
-    for (const value of Object.values(material)) {
-      if (value instanceof Texture) textures.add(value);
-    }
-    material.dispose();
-  }
-  for (const texture of textures) {
-    texture.dispose();
-    if (typeof ImageBitmap !== 'undefined' && texture.image instanceof ImageBitmap) {
-      texture.image.close();
-    }
-  }
 }
 
 export function createStegosaurusScene({

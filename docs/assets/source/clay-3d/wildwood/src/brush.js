@@ -1,17 +1,18 @@
 import * as T from 'three'
 // The field is fixed to the model and minifies with distance.
-export async function finishes(base,data){
+export async function finishes(base,data,images){
  const contact=new T.DataTexture(new Uint8Array(data),512,512,T.RedFormat)
  contact.magFilter=T.LinearFilter;contact.minFilter=T.LinearMipmapLinearFilter
  contact.generateMipmaps=true;contact.needsUpdate=true
  const tex=async name=>{
-  const t=await new T.TextureLoader().loadAsync(document.getElementById(name).src)
+  const t=await new T.TextureLoader().loadAsync(images?.[name] ?? document.getElementById(name).src)
   t.wrapS=t.wrapT=T.RepeatWrapping
   return t
  }
  const [leaf,grain]=await Promise.all([tex('relief'),tex('tooth')])
  function imprint(tile,freq,strength,green=false,flat=false,wood=false){
   const m=base.clone()
+  m.userData.imprint=tile;m.userData.contact=contact
   m.customProgramCacheKey=()=>['surface',freq,strength,green,flat,wood].join('-')
   m.onBeforeCompile=s=>{
    s.uniforms.imprint={value:tile};s.uniforms.contact={value:contact}

@@ -7,29 +7,29 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
-      "require": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "require": "./dist/index.js"
     },
     "./dinosaurs": {
+      "types": "./dist/dinosaurs/index.d.ts",
       "import": "./dist/dinosaurs/index.mjs",
-      "require": "./dist/dinosaurs/index.js",
-      "types": "./dist/dinosaurs/index.d.ts"
+      "require": "./dist/dinosaurs/index.js"
     },
     "./buildings": {
+      "types": "./dist/buildings/index.d.ts",
       "import": "./dist/buildings/index.mjs",
-      "require": "./dist/buildings/index.js",
-      "types": "./dist/buildings/index.d.ts"
+      "require": "./dist/buildings/index.js"
     },
     "./great-figures": {
+      "types": "./dist/great-figures/index.d.ts",
       "import": "./dist/great-figures/index.mjs",
-      "require": "./dist/great-figures/index.js",
-      "types": "./dist/great-figures/index.d.ts"
+      "require": "./dist/great-figures/index.js"
     },
     "./balance": {
+      "types": "./dist/balance/index.d.ts",
       "import": "./dist/balance/index.mjs",
-      "require": "./dist/balance/index.js",
-      "types": "./dist/balance/index.d.ts"
+      "require": "./dist/balance/index.js"
     }
   },
   "scripts": {

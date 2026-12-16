@@ -1,11 +1,19 @@
 import * as PIXI from 'pixi.js';
-import { IsometricGrid, ISO_CONFIG, gridToScreen, screenToGrid } from './IsometricGrid';
-import { PARK_MEADOW_COLOR, parkEnvironmentTexturePaths, ParkScenery } from './ParkScenery';
+import type { ModelTarget, ParkModels3D } from './ParkModels3D';
+import {
+  IsometricGrid,
+  ISO_CONFIG,
+  gridToScreen,
+  screenToGrid,
+  screenToGridPoint,
+} from './IsometricGrid';
+import { parkEnvironmentTexturePaths, ParkScenery } from './ParkScenery';
 import { shuttleTexturePaths } from './ParkShuttles';
 import { harborTexturePaths } from './ParkHarbor';
 import { ParkSafariScenery } from './ParkSafariScenery';
 import { createDinosaurShadow } from './DinosaurShadow';
 import { getParkEntranceFrame } from './ParkExterior';
+import { bayHome } from './ClaySpace';
 import { getIslandScreenBounds, getStarterParkSceneBounds } from './IslandWorld';
 import { placeEntranceGateArtwork } from './EntranceGateArtwork';
 import { createHabitatScenery, isHabitatWithScenery } from './HabitatScenery';
@@ -23,6 +31,7 @@ import {
   getBuildingGroundAnchor,
   getBuildingRasterArtwork,
   getCompletedBuildingArtworkLevel,
+  HABITAT_FENCE_UPGRADE_LEVEL,
   hasHabitatFenceUpgrade,
   hybridArtworkUrl,
   parkTexturePaths,
@@ -179,6 +188,9 @@ export class GameEngine {
   private visibleDinosaurs: DinosaurResponse[] = [];
   private parkBuildings: BuildingResponse[] = [];
   private parasaurolophusMotion: ParasaurolophusMotion | null = null;
+  private models?: ParkModels3D;
+  private modelRequest?: AbortController;
+  private modelFailure?: () => void;
 
   // 이벤트 리스너
   private eventListeners: Map<string, Set<EventCallback<unknown>>> = new Map();
@@ -205,7 +217,8 @@ export class GameEngine {
       await app.init({
         width: container.clientWidth,
         height: container.clientHeight,
-        backgroundColor: PARK_MEADOW_COLOR,
+        backgroundColor: 0x000000,
+        backgroundAlpha: 0,
         resolution: window.devicePixelRatio || 1,
         autoDensity: true,
         antialias: true,
@@ -287,6 +300,7 @@ export class GameEngine {
    * 게임 엔진 정리
    */
   destroy(): void {
+    this.disable3D();
     // Invalidate pending initialization even before there is an active renderer.
     this.initializationId++;
 
@@ -519,9 +533,12 @@ export class GameEngine {
     this.tappedEntity = entity;
   }
 
-  private onCanvasClick = (): void => {
+  private onCanvasClick = (event?: MouseEvent): void => {
     // Let the browser finish the canvas tap before mounting controls under the pointer.
-    const entity = this.tappedEntity;
+    const entity =
+      (event && !this.didDrag && !this.navigatingWithTouches
+        ? this.models?.pick(event.offsetX, event.offsetY)
+        : undefined) ?? this.tappedEntity;
     this.tappedEntity = null;
     if (!entity || this.isPlacing || this.fencePicker || this.roadEditor) return;
     const known = entity.type === 'building' ? this.buildings : this.dinosaurs;
@@ -605,9 +622,142 @@ export class GameEngine {
 
     // 엔티티 정렬 (z-index)
     this.animateParasaurolophus(ticker.deltaMS);
+    if (this.models) {
+      const motion = this.parasaurolophusMotion;
+      const walking =
+        motion && motion.sprite.texture !== this.parkTextures[parasaurolophusArtwork.idle];
+      try {
+        this.models.draw(this.getCameraState(), ticker.deltaMS, walking ? motion.id : undefined);
+      } catch (error) {
+        console.warn('Clay park interrupted', error);
+        this.modelFailure?.();
+      }
+    }
     this.grid?.sortEntities();
     this.scenery?.update(ticker.deltaMS);
   };
+
+  async enable3D(onFailure: () => void): Promise<boolean> {
+    if (!this.container || !this.isInitialized || !this.scenery) return false;
+    this.disable3D();
+    const request = new AbortController();
+    this.modelRequest = request;
+    const fail = () => {
+      if (request.signal.aborted) return;
+      this.disable3D();
+      if (this.cameraFit === 'home') this.fitParkHome();
+      onFailure();
+    };
+    this.modelFailure = fail;
+    try {
+      const { loadParkModels } = await import('./ParkModels3D');
+      if (request.signal.aborted) return false;
+      const scene = await loadParkModels(this.container, request.signal, fail, this.scenery);
+      if (request.signal.aborted) {
+        scene.dispose();
+        return false;
+      }
+      this.models = scene;
+      if (this.cameraFit === 'home') this.fitParkHome();
+      this.syncModels();
+      scene.draw(this.getCameraState(), 0);
+      return true;
+    } catch (error) {
+      if (!request.signal.aborted) console.warn('Clay park unavailable', error);
+      fail();
+      return false;
+    }
+  }
+
+  disable3D(): void {
+    this.modelRequest?.abort();
+    this.modelRequest = undefined;
+    this.modelFailure = undefined;
+    this.models?.dispose();
+    this.models = undefined;
+  }
+
+  set3DEditing(editing: boolean): void {
+    this.models?.setEditing(editing);
+  }
+
+  private syncModels(): void {
+    if (!this.models) return;
+    const targets: ModelTarget[] = [];
+    for (const building of this.parkBuildings) {
+      const { id, typeId, isMirrored: mirrored } = building;
+      const entity = this.buildings.get(id);
+      if (!entity || building.status.toLowerCase() !== 'active') continue;
+      // Leave upgraded, customized or occupied mixed habitats with their exact in-game art.
+      if (isParkEntrance(typeId)) {
+        const size = getBuildingById(typeId)!.size;
+        const gate = this.gateFrame(
+          building.positionX,
+          building.positionY,
+          size.width,
+          size.height,
+          building.entranceSide,
+          Math.max(building.level, this.parkEntranceLevel),
+        );
+        if (gate?.lanes === 1) {
+          const turn = { bottom: 0, right: 1, top: 2, left: -1 }[gate.side];
+          targets.push({ id, entity, kind: 'gate', yaw: (turn * Math.PI) / 2 });
+        }
+      } else if (typeId === PARK_ADMISSION.platformTypeId && building.level === 1) {
+        // Place the back of the lookout against the exhibit, whichever
+        // edge it was built along. Keep the player's mirror setting.
+        const adjacent = this.parkBuildings.find((b) => {
+          if (!b.typeId.startsWith('habitat-')) return false;
+          const size = getBuildingById(b.typeId)?.size;
+          if (!size) return false;
+          const dx = building.positionX - b.positionX,
+            dy = building.positionY - b.positionY;
+          return (
+            ((dx === -1 || dx === size.width) && dy >= 0 && dy < size.height) ||
+            ((dy === -1 || dy === size.height) && dx >= 0 && dx < size.width)
+          );
+        });
+        let yaw = 0;
+        if (adjacent) {
+          const rectangle = getBuildingById(adjacent.typeId)!.size;
+          if (building.positionX < adjacent.positionX) yaw = -Math.PI / 2;
+          else if (building.positionX >= adjacent.positionX + rectangle.width) yaw = Math.PI / 2;
+          else if (building.positionY < adjacent.positionY) yaw = Math.PI;
+        }
+        targets.push({ id, entity, kind: 'platform', yaw, mirrored });
+      } else if (
+        typeId === 'habitat-grassland' &&
+        !this.habitatFenceEdits.has(id) &&
+        building.level < HABITAT_FENCE_UPGRADE_LEVEL
+      ) {
+        const size = getBuildingById(typeId)!.size;
+        const occupiedByOtherSpecies = this.visibleDinosaurs.some(
+          (d) =>
+            d.speciesId !== parasaurolophusArtwork.speciesId &&
+            d.positionX >= building.positionX &&
+            d.positionX < building.positionX + size.width &&
+            d.positionY >= building.positionY &&
+            d.positionY < building.positionY + size.height,
+        );
+        if (!occupiedByOtherSpecies) targets.push({ id, entity, kind: 'meadow', yaw: 0, mirrored });
+      }
+    }
+    const meadows = targets.filter(({ kind }) => kind === 'meadow');
+    const meadowSize = getBuildingById('habitat-grassland')!.size;
+    for (const { id, speciesId, positionX, positionY } of this.visibleDinosaurs) {
+      const entity = this.dinosaurs.get(id);
+      if (!entity || speciesId !== parasaurolophusArtwork.speciesId) continue;
+      const onTurf = meadows.some(({ entity: habitat }) => {
+        const center = screenToGridPoint(habitat.x, habitat.y);
+        return (
+          Math.abs(center.x - positionX) < meadowSize.width / 2 &&
+          Math.abs(center.y - positionY) < meadowSize.height / 2
+        );
+      });
+      targets.push({ id, entity, kind: 'para', yaw: 0, elevation: onTurf ? 0.123 : 0 });
+    }
+    this.models.sync(targets);
+  }
 
   /**
    * 카메라 이동
@@ -736,6 +886,7 @@ export class GameEngine {
       if (gate) this.placeGate(gate, entrance.x, entrance.y, entrance.side, this.parkEntranceLevel);
     }
     this.scenery?.sync(width, height, operations, this.islandLayout);
+    this.syncModels();
     this.improvedExhibits = (operations.admission?.exhibits ?? []).flatMap(
       ({ id, localViewing }) => (localViewing ? [{ id, localViewing }] : []),
     );
@@ -876,12 +1027,18 @@ export class GameEngine {
     }
     const { clientWidth, clientHeight } = this.container;
     if (clientWidth === 0 || clientHeight === 0) return;
-    const { left, top, right, bottom } = getStarterParkSceneBounds(this.islandLayout);
-    this.cameraZoom = Math.min(
-      (clientWidth - Math.min(32, clientWidth / 4)) / (right - left),
-      (clientHeight - Math.min(28, clientHeight / 4)) / (bottom - top),
-    );
-    this.moveCamera((left + right) / 2, (top + bottom) / 2);
+    if (this.models) {
+      const home = bayHome(clientWidth, clientHeight);
+      this.cameraZoom = home.zoom;
+      this.moveCamera(home.x, home.y);
+    } else {
+      const { left, top, right, bottom } = getStarterParkSceneBounds(this.islandLayout);
+      this.cameraZoom = Math.min(
+        (clientWidth - Math.min(32, clientWidth / 4)) / (right - left),
+        (clientHeight - Math.min(28, clientHeight / 4)) / (bottom - top),
+      );
+      this.moveCamera((left + right) / 2, (top + bottom) / 2);
+    }
     this.cameraFit = 'home';
     this.emit('camera:zoom', { zoom: this.cameraZoom });
   }
@@ -1016,6 +1173,7 @@ export class GameEngine {
     }
     this.updateDinosaurDepth();
     this.refreshParasaurolophusWalk();
+    this.syncModels();
   }
 
   syncBuildings(buildings: BuildingResponse[]): void {
@@ -1093,6 +1251,7 @@ export class GameEngine {
     this.syncBuildingCountdowns();
     this.updateDinosaurDepth();
     this.refreshParasaurolophusWalk();
+    this.syncModels();
     this.syncLocalViewing();
     this.syncHabitatEnrichment();
   }

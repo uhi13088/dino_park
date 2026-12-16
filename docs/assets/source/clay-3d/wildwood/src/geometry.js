@@ -90,5 +90,6 @@ export async function landscape({meta,bytes,base,coatings,boat,scene}){
    for(const [geo,n,m] of pieces)geo.setDrawRange(far?n:0,far?m:n)
   }
  }
- return {fixed,parts,cull,all,setupPara}
+ const exclude=mask=>stands.forEach(batch=>batch.exclude(mask))
+ return {fixed,parts,cull,all,setupPara,exclude}
 }

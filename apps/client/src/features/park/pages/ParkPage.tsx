@@ -206,6 +206,27 @@ export default function ParkPage() {
     buildingsQuery,
     operationsQuery,
   } = useGameEngine(safari, { create: createRide, creating: creatingRide, open: openRides });
+  const [renderMode, setRenderMode] = useState<'2d' | 'loading' | '3d'>('loading');
+  const [retryModels, setRetryModels] = useState(0);
+  useEffect(() => {
+    if (!isReady) return;
+    let active = true;
+    setRenderMode('loading');
+    void engine
+      .enable3D(() => {
+        if (active) setRenderMode('2d');
+      })
+      .then((ready) => {
+        if (active && ready) setRenderMode('3d');
+      });
+    return () => {
+      active = false;
+      engine.disable3D();
+    };
+  }, [engine, isReady, retryModels]);
+  useEffect(() => {
+    if (renderMode === '3d') engine.set3DEditing(showingIsland);
+  }, [engine, showingIsland, renderMode]);
   const parkCameraBeforeIsland = useRef<ReturnType<typeof engine.getCameraState>>();
   const parcelBounds = operationsQuery.data?.earlyParcel;
   const islandParcelIds = operationsQuery.data?.islandParcelIds ?? parkData?.islandParcelIds;
@@ -1437,6 +1458,7 @@ export default function ParkPage() {
           event.preventDefault();
         }}
         data-testid="park-map"
+        data-render-mode={showingIsland ? '2d' : renderMode}
         className="park-page__map absolute inset-0 overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-green-900"
       >
         {(!isReady || isPending) && (
@@ -1500,6 +1522,17 @@ export default function ParkPage() {
             role="group"
             aria-label={showingIsland ? '섬 지도 도구' : '지도 확대와 축소'}
           >
+            {isReady && !showingIsland && renderMode === '2d' && (
+              <button
+                type="button"
+                className="park-hud__models"
+                aria-label="3D 다시 시도"
+                title="3D 다시 시도"
+                onClick={() => setRetryModels((n) => n + 1)}
+              >
+                3D ↻
+              </button>
+            )}
             <button
               type="button"
               disabled={!isReady}

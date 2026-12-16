@@ -42,7 +42,8 @@ export function getRequiredGoldVault(gold: number): ResearchFacilityUpgrade | un
   return RESEARCH_FACILITY_UPGRADES[GOLD_VAULT_ID].find(({ effect }) => effect >= gold);
 }
 
-export type ResearchId = keyof typeof generated.effects;
+const researchEffects = generated.effects;
+export type ResearchId = keyof typeof researchEffects;
 export type ResearchHistory = readonly {
   technologyId: string;
   level?: number;
@@ -51,13 +52,13 @@ export type ResearchHistory = readonly {
 
 export function hasResearchEffect(id: string, level: number) {
   return (
-    Object.hasOwn(generated.effects, id) &&
-    Number.isFinite(generated.effects[id as ResearchId][level - 1])
+    Object.hasOwn(researchEffects, id) &&
+    Number.isFinite(researchEffects[id as ResearchId][level - 1])
   );
 }
 
 export function technologyEffect(id: ResearchId, level = 0, base = 0) {
-  return generated.effects[id][level - 1] ?? base;
+  return researchEffects[id][level - 1] ?? base;
 }
 
 // Use completion timestamps even for an interval replayed after a long absence.

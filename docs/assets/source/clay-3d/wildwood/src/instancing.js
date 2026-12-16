@@ -13,6 +13,13 @@ export function stand(T,geometry,material,transforms,counts,kind){
  })
  const offsets=[0,counts[0],counts[0]+counts[1]]
  let level=2,last=new Int32Array(groups.length).fill(-1)
+ // Published layouts can acquire land beyond the original plot.
+ function exclude(mask){
+  for(const item of groups){
+   const e=item.matrix.elements
+   item.excluded=mask(e[12],e[14],item.bounds.radius)
+  }
+ }
  function clip(frustum,density,wide,baking=false){
   const hi=tree?69:herb?77:rock?62:67,mid=tree?23:herb?34:27
   const threshold=density*(wide?.82:1)
@@ -22,6 +29,7 @@ export function stand(T,geometry,material,transforms,counts,kind){
   geometry.setDrawRange(offsets[level],counts[level])
   let written=0,dirty=false
   for(let j=0;j<groups.length;j++){
+   if(groups[j].excluded)continue
    const {matrix,color,bounds,box}=groups[j]
    // Include the full northern ridge in the one-time shadow pass, even when off screen.
    if(!baking&&(bounds.radius*density<1.6||!frustum.intersectsSphere(bounds)||!frustum.intersectsBox(box)))continue
@@ -38,5 +46,5 @@ export function stand(T,geometry,material,transforms,counts,kind){
    }
   }
  }
- return {obj,clip}
+ return {obj,clip,exclude}
 }

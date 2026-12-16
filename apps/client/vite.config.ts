@@ -1,12 +1,16 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { wildwoodAssets } from './wildwoodAssets';
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), wildwoodAssets()],
   resolve: {
+    dedupe: ['three'],
     alias: {
+      '@wildwood': path.resolve(__dirname, '../../docs/assets/source/clay-3d/wildwood/src'),
+      'lod-codec': 'three/addons/libs/meshopt_decoder.module.js',
       '@': path.resolve(__dirname, './src'),
       '@components': path.resolve(__dirname, './src/components'),
       '@features': path.resolve(__dirname, './src/features'),
@@ -37,16 +41,14 @@ export default defineConfig({
     chunkSizeWarningLimit: 500,
     rollupOptions: {
       output: {
-        // 코드 스플리팅 최적화
-        manualChunks: {
-          // React 코어
-          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          // 상태 관리
-          'state-vendor': ['zustand', '@tanstack/react-query'],
-          // 게임 엔진
-          'pixi-vendor': ['pixi.js'],
-          // UI 라이브러리
-          'ui-vendor': ['framer-motion', 'clsx', 'tailwind-merge'],
+        // PixiJS는 WebGL과 WebGPU 렌더러를 필요할 때 따로 불러온다.
+        manualChunks(id) {
+          if (id.endsWith('/three/build/three.core.js')) return 'three-core';
+          if (id.endsWith('/three/build/three.module.js')) return 'three-renderer';
+          if (/\/node_modules\/(react|react-dom|react-router-dom)\//.test(id))
+            return 'react-vendor';
+          if (/\/node_modules\/(zustand|@tanstack\/react-query)\//.test(id)) return 'state-vendor';
+          if (/\/node_modules\/(framer-motion|clsx|tailwind-merge)\//.test(id)) return 'ui-vendor';
         },
         // 에셋 파일 정리
         assetFileNames: (assetInfo) => {
@@ -75,6 +77,17 @@ export default defineConfig({
   },
   // 개발 모드 최적화
   optimizeDeps: {
-    include: ['react', 'react-dom', 'zustand', 'pixi.js'],
+    include: [
+      'react',
+      'react-dom',
+      'zustand',
+      'pixi.js',
+      'three',
+      'three/addons/loaders/GLTFLoader.js',
+      'three/addons/geometries/RoundedBoxGeometry.js',
+      'three/addons/utils/SkeletonUtils.js',
+      'three/addons/libs/meshopt_decoder.module.js',
+      'three/addons/libs/fflate.module.js',
+    ],
   },
 });

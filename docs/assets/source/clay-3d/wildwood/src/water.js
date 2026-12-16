@@ -1,5 +1,5 @@
 import * as T from 'three'
-export async function ocean(meta,lut,map){
+export async function ocean(meta,lut,map,edgeUrl){
  const data=(values,format,repeat)=>{
   const t=new T.DataTexture(new Uint8Array(values),256,256,format)
   t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true
@@ -7,7 +7,7 @@ export async function ocean(meta,lut,map){
   t.needsUpdate=true
   return t
  }
- const edgeMask=await new T.TextureLoader().loadAsync(document.querySelector('#rockedge').src)
+ const edgeMask=await new T.TextureLoader().loadAsync(edgeUrl ?? document.querySelector('#rockedge').src)
  edgeMask.flipY=false
 
  const geo=new T.PlaneGeometry(120,118,600,1);
