@@ -48,9 +48,18 @@ export interface DinosaurCodexEntry {
   maintenanceCost: number;
   hatchTimeMs: number;
   imageUrl: string | null;
+  sheetUrl?: string;
+  modelUrl?: string;
   acquisition: { title: string; description: string };
   recipe: (SynthesisRecipe & SynthesisRule) | null;
-  collection: { collected: boolean; ownedCount: number; firstCollectedAt: string | null };
+  collection: {
+    /** 종이 확인된 알을 수령했거나 도감에 등록한 종 */
+    discovered: boolean;
+    /** 실제 개체를 수령해 도감에 등록한 종. 방생해도 유지된다. */
+    collected: boolean;
+    ownedCount: number;
+    firstCollectedAt: string | null;
+  };
 }
 
 export interface DinosaurCodexResponse {
@@ -58,6 +67,8 @@ export interface DinosaurCodexResponse {
   summary: {
     totalSpecies: number;
     collectedSpecies: number;
+    discoveredNaturalSpecies: number;
+    collectedNaturalSpecies: number;
     ownedSpecies: number;
     ownedDinosaurs: number;
     unlistedOwnedCount: number;

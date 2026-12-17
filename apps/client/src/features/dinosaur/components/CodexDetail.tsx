@@ -1,4 +1,5 @@
 import {
+  FREE_SURVEY_STAGES,
   getDinosaurById,
   giantPastureLevel,
   getScoutFuelCost,
@@ -17,7 +18,9 @@ import {
   RESEARCH_MATERIAL_LABELS,
   type DinosaurCodexEntry,
 } from '@dino-park/shared';
+import { discoveryLink, discoveryLocations } from '../../exploration/discovery';
 import { CodexArtwork } from './CodexArtwork';
+import { HybridAppearance } from './HybridAppearance';
 
 function durationLabel(milliseconds: number | null): string {
   if (milliseconds === null) return '미정';
@@ -74,6 +77,10 @@ export function CodexDetail({
       }),
     ),
   ).sort((a, b) => a.label.localeCompare(b.label, 'ko'));
+  const surveyLocations = discoveryLocations.filter(
+    ({ candidate }) => candidate.speciesId === entry.speciesId,
+  );
+  const surveyGate = surveyLocations[0]?.candidate.mission.gate;
   const recipe = entry.recipe;
   const canRepeatFixedRecipe = recipe?.status === 'first_available' && !entry.experimental;
   return (
@@ -100,7 +107,9 @@ export function CodexDetail({
             ? `${entry.collection.ownedCount}마리 보유 중`
             : entry.collection.collected
               ? '수집 완료 · 현재 미보유'
-              : '아직 만나지 못한 공룡'}
+              : entry.collection.discovered
+                ? '알 발견 · 부화 후 공룡을 받으면 도감에 등록돼요.'
+                : '아직 만나지 못한 공룡'}
         </span>
       </div>
       <div className="codex-detail-body">
@@ -116,6 +125,15 @@ export function CodexDetail({
         <p className="codex-english-name" lang="en">
           {entry.name}
         </p>
+        {entry.experimental && (
+          <HybridAppearance
+            key={entry.speciesId}
+            speciesId={entry.speciesId}
+            name={entry.nameKo}
+            sheetUrl={entry.sheetUrl}
+            modelUrl={entry.modelUrl}
+          />
+        )}
         <p className="codex-description">{entry.description}</p>
         <dl className="codex-facts">
           <div>
@@ -150,7 +168,10 @@ export function CodexDetail({
           <p>
             <strong>{entry.acquisition.title}</strong>
           </p>
-          <p>{entry.acquisition.description}</p>
+          {getDinosaurById(entry.speciesId)?.unlockCondition.value !== 'free-survey' && (
+            <p>{entry.acquisition.description}</p>
+          )}
+          {!!locations.length && <h4>지정 조사 · 알 1개 확정</h4>}
           {locations.map((l) => (
             <p key={l.key}>
               <Link className="codex-growth-return" to={l.to}>
@@ -158,6 +179,40 @@ export function CodexDetail({
               </Link>
             </p>
           ))}
+          {surveyLocations.length > 0 && (
+            <div className="codex-discovery">
+              <h4>자유 조사 해금 조건</h4>
+              <p>공통 진행 · 첫 스테고케라톱스 수령</p>
+              {surveyGate?.research && (
+                <p>
+                  이 종의 연구 · DNA 연구소 Lv.{surveyGate.labLevel} · {surveyGate.research.name}{' '}
+                  Lv.{surveyGate.research.level}
+                </p>
+              )}
+              {surveyGate?.registered && (
+                <p>{entry.nameKo} 도감 등록 후, 보관 중인 같은 종의 알이 없을 때 찾아요.</p>
+              )}
+              <p className="codex-muted">스팟을 선택해 현재 발견 확률을 확인하세요.</p>
+              {surveyLocations.map(({ spot, region, candidate, fuel }) => {
+                const tech = FREE_SURVEY_STAGES[candidate.stage];
+                return (
+                  <Link
+                    key={spot.id}
+                    to={discoveryLink(spot.id, entry.speciesId, growthReturnPath)}
+                  >
+                    <strong>
+                      {region.name} · {spot.name} ★{spot.stars}
+                      {fuel > 0 && ' · 연료 ' + fuel}
+                    </strong>
+                    <span>
+                      탐색력 Lv.{candidate.searchLevel} ·{' '}
+                      {tech.level ? tech.name + ' Lv.' + tech.level : '기본 조사'}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
           {entry.origin === DinosaurOrigin.NATURAL && (
             <p className="codex-muted">
               일반 알 부화 시간 {durationLabel(entry.hatchTimeMs)} · 첫 튜토리얼 시간은 별도예요.
@@ -173,7 +228,10 @@ export function CodexDetail({
           </div>
           {recipe ? (
             <>
-              <p className="codex-muted">원종을 실제 보유해야 해요. 합성 후에도 원종은 남습니다.</p>
+              <p className="codex-muted">
+                두 원종을 보유해야 해요. 합성에 실패해도 원종은 남고, 결과를 받기 전에는 방생할 수
+                없어요.
+              </p>
               {recipe.firstSynthesisRule && (
                 <p className="codex-planned-note">
                   첫 지정 합성은 {Math.round(recipe.firstSynthesisRule.successRate * 100)}% 성공해{' '}

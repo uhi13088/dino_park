@@ -11,7 +11,12 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResourcesService } from '../resources/resources.service';
-import { admissionDiagnosis, admissionResearch, admissionSnapshot } from './park-admission.logic';
+import {
+  admissionAtTile,
+  admissionDiagnosis,
+  admissionResearch,
+  type admissionSnapshot,
+} from './park-admission.logic';
 import { connectedViewingSpots, readExhibitViewing } from './park-exhibit-viewing.state';
 import {
   viewingCrowdingByExhibit,
@@ -79,7 +84,7 @@ export class ParkExhibitViewingService {
         },
       });
       const after = await this.read(tx, userId, habitatId, now);
-      const occupancy = getParkOccupancy(park.visitorDepartures, now);
+      const occupancy = snapshot.branchVisitors ?? getParkOccupancy(park.visitorDepartures, now);
       const previousCrowding = viewingCrowdingByExhibit(snapshot, now, occupancy).get(habitatId);
       const currentCrowding = viewingCrowdingByExhibit(after.snapshot, now, occupancy).get(
         habitatId,
@@ -111,7 +116,12 @@ export class ParkExhibitViewingService {
       where: { userId },
       select: { gold: true },
     });
-    const snapshot = admissionSnapshot(park, at, habitatId);
+    const snapshot = admissionAtTile(
+      park,
+      at,
+      { x: habitat.positionX, y: habitat.positionY },
+      habitatId,
+    );
     const saved = readExhibitViewing(park.exhibitViewing);
     const level = saved.get(habitatId) ?? 0;
     const current = snapshot.localViewing.get(habitatId);

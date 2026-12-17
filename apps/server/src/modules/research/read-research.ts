@@ -9,13 +9,26 @@ export async function readResearch(tx: Tx, userId: string, now: Date) {
   const park = await tx.park.findUniqueOrThrow({
     where: { userId },
     include: {
-      ...teamInclude,
+      user: {
+        select: {
+          ...teamInclude.user.select,
+          _count: { select: { hatchingQueue: { where: { completed: false } } } },
+        },
+      },
+      _count: {
+        select: {
+          dinosaurs: { where: { isInPark: true } },
+          hybridSurveys: { where: { activeSlot: { not: null } } },
+          repeatSyntheses: { where: { claimedAt: null } },
+          experimentalHybridJobs: { where: { claimedAt: null, cancelledAt: null } },
+        },
+      },
       buildings: true,
       firstSynthesis: { select: { claimedAt: true } },
       technologyResearch: { orderBy: { completesAt: 'asc' } },
       resourceInventory: {
         where: { quality: 0, material: { in: [...RESEARCH_MATERIALS] } },
-        select: { material: true, amount: true },
+        select: { material: true, amount: true, produced: true },
       },
     },
   });

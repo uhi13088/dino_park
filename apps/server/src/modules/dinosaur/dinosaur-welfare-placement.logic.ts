@@ -3,8 +3,9 @@ import {
   assessDinosaurCohabitation,
   dinosaurWelfareIssueMessage,
   dinosaurWelfareProfile,
+  experimentalHybridEnvironmentForHabitat,
+  exhibitFacilityPlan,
   getBuildingById,
-  getDinosaurWelfareFlightTier,
   readExperimentalHybridIdentity,
   resolveDinosaurSpecies,
 } from '@dino-park/game-data';
@@ -13,9 +14,12 @@ import {
   getBoundaryFloorArea,
   type BoundaryCornerCut,
   type DinosaurWelfareAssessment,
+  type DinosaurWelfareEnvironment,
 } from '@dino-park/shared';
 import {
   activeAt,
+  aviaryLimits,
+  completedOperatingLevel,
   contains,
   localBuildingFootprint,
   type AdmissionDinosaur,
@@ -47,11 +51,19 @@ export function welfareBlockReason(welfare: DinosaurWelfareAssessment | undefine
 }
 
 type WelfareCandidate = Pick<AdmissionDinosaur, 'id' | 'speciesId' | 'hybridSpecies'>;
-export function placementWelfareProfile(dinosaur: WelfareCandidate) {
+export function placementWelfareProfile(
+  dinosaur: WelfareCandidate,
+  environment?: DinosaurWelfareEnvironment,
+) {
   const species = resolveDinosaurSpecies(dinosaur);
   if (!species) return undefined;
   const hybrid = readExperimentalHybridIdentity(dinosaur.hybridSpecies);
-  return dinosaurWelfareProfile(species, hybrid?.species.id === species.id ? hybrid : null);
+  return dinosaurWelfareProfile(
+    species,
+    hybrid?.species.id === species.id ? hybrid : null,
+    environment,
+    dinosaur.id,
+  );
 }
 
 export function habitatPlacementWelfare(
@@ -65,7 +77,8 @@ export function habitatPlacementWelfare(
   const type = getBuildingById(habitat.typeId);
   if (!type) return undefined;
   if (!activeAt(habitat, at)) return blockedDinosaurPlacement('서식지를 먼저 완공해주세요.');
-  const candidate = placementWelfareProfile(dinosaur);
+  const environment = experimentalHybridEnvironmentForHabitat(habitat.typeId) ?? 'land';
+  const candidate = placementWelfareProfile(dinosaur, environment);
   if (!candidate) return undefined;
 
   const residents = dinosaurs.flatMap((resident) => {
@@ -75,18 +88,16 @@ export function habitatPlacementWelfare(
       !contains(habitat, { x: resident.positionX, y: resident.positionY })
     )
       return [];
-    const profile = placementWelfareProfile(resident);
+    const profile = placementWelfareProfile(resident, environment);
     return profile ? [profile] : [];
   });
-  const { width, height } = type.size;
-  const environment =
-    habitat.typeId === 'habitat-pterosaur-dome'
-      ? 'flight'
-      : habitat.typeId === 'habitat-marine-aquarium'
-        ? 'water'
-        : 'land';
+
+  const aquarium =
+    environment === 'water'
+      ? exhibitFacilityPlan(habitat.typeId, completedOperatingLevel(habitat, at))
+      : undefined;
   // A dome's physical footprint, rather than its upgrade level, determines flight space.
-  const flight = environment === 'flight' ? getDinosaurWelfareFlightTier(width, height) : undefined;
+  const flight = environment === 'flight' ? aviaryLimits(habitat, at) : undefined;
   if (environment === 'flight' && !flight)
     return blockedDinosaurPlacement('이 익룡 돔의 비행 공간을 확인해주세요.');
   const props = readHabitatEnrichment(habitat)?.props ?? [];
@@ -96,7 +107,7 @@ export function habitatPlacementWelfare(
     residents,
     environment,
     availableSpace: flight?.flightPoints ?? getBoundaryFloorArea(tiles, cuts),
-    occupantLimit: Math.min(type.baseStats.capacity, flight?.animalLimit ?? Infinity),
+    occupantLimit: flight?.animalLimit ?? aquarium?.capacity ?? type.baseStats.capacity,
     hasGiantArea: environment === 'land' && hasGiantSpace(tiles, cuts),
     giantLimit: flight?.giantLimit,
   });

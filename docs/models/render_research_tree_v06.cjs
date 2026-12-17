@@ -143,13 +143,13 @@ async function main(){
   fs.mkdirSync(output,{recursive:true});
   const panels=definitions.map(d=>({d,...panel(d)}));
   const posterW=W*2+168,posterH=H*2+470;
-  const mascot=fs.readFileSync(path.join(ROOT,'apps/client/public/assets/placeholders/parasaurolophus.svg')).toString('base64');
+  const mascot=fs.readFileSync(path.join(ROOT,'docs/assets/reference/tripo/012-083/preview/parasaurolophus.webp')).toString('base64');
   let body=`<rect width="${posterW}" height="${posterH}" fill="${C.bg}"/>`;
   body+=text(76,90,'DINO PARK  /  RESEARCH MAP',22,700,'#45724E','letter-spacing="4"');
   body+=text(76,171,'다이노 파크 연구 스킬트리',66,750,C.ink);
   body+=text(78,228,`4개 계열 · 총 ${all.length}개 기술`,31,500,C.muted);
   body+=text(78,275,'연구소 성장 → 선행 기술 완료 → 부지·시설·새 지역·공룡 연구 개방',25,500,C.muted);
-  body+=`<image href="data:image/svg+xml;base64,${mascot}" x="${posterW-235}" y="45" width="140" height="130"/>`;
+  body+=`<image href="data:image/webp;base64,${mascot}" x="${posterW-235}" y="45" width="140" height="130"/>`;
   body+=pill(posterW-600,228,'기획 0.6 · 전체 구조안','#E7EEDC','#366042',23);
   panels.forEach((p,i)=>{const x=64+(i%2)*(W+40),y=326+Math.floor(i/2)*(H+40);body+=`<g transform="translate(${x},${y})">${p.svg}</g>`;});
   body+=text(78,posterH-74,'카드의 최대값은 해당 기술의 최대 레벨입니다. 연구소 조건은 기술 강화에 따라 추가로 높아집니다.',23,500,C.muted);

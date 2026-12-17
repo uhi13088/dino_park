@@ -4,6 +4,9 @@
   "private": true,
   "description": "Dino Park Tycoon - A tycoon/idle game for Toss Apps",
   "scripts": {
+    "playbook": "node docs/playbook/serve.cjs",
+    "playbook:build": "node docs/playbook/build.cjs",
+    "playbook:check": "node docs/playbook/check.cjs",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",

@@ -79,12 +79,10 @@ module.exports = async function documents(copy, assets) {
   await add('docs/README.md', '기준과 기록', 'index');
   await add('DESIGN.md', '기준과 기록', 'design');
   await add('TASK.md', '기준과 기록', 'tasks');
-  await add('docs/guidebook/sources.md', '기준과 기록', 'sources');
-  for (const file of fs.readdirSync('docs/proposals').filter((f) => f.endsWith('.md')))
-    await add('docs/proposals/' + file, '검토안');
-  await add('docs/proposals/island-renewal/README.md', '검토안', 'island');
-  for (const file of fs.readdirSync('docs').filter((f) => /^dino_park_.*\.md$/.test(f)))
-    await add('docs/' + file, '초기 자료');
+  await add('docs/playbook/README.md', '기준과 기록', 'sources');
+  await add('docs/assets/source/clay-3d/README.md', '기술과 제작', 'clay-3d');
+  for (const part of ['facilities', 'para', 'wildwood'])
+    await add('docs/assets/source/clay-3d/' + part + '/README.md', '기술과 제작', 'clay-' + part);
   function render(n, file) {
     const body = () => n.children?.map((c) => render(c, file)).join('') ?? esc(n.value || '');
     const tag = tags[n.type];

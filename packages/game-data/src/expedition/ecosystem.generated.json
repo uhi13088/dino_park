@@ -1,0 +1,1450 @@
+{
+  "additions": [
+    [
+      "pterodactylus",
+      "프테로닥틸루스",
+      "Pterodactylus",
+      "pterosaur",
+      "common",
+      "모래색 몸에 하얀 날개 끝"
+    ],
+    [
+      "dorygnathus",
+      "도리그나투스",
+      "Dorygnathus",
+      "pterosaur",
+      "common",
+      "턱 끝의 긴 이빨과 검푸른 등"
+    ],
+    [
+      "jeholopterus",
+      "제홀롭테루스",
+      "Jeholopterus",
+      "pterosaur",
+      "common",
+      "밤색 잔털에 동그란 눈테"
+    ],
+    [
+      "scaphognathus",
+      "스카포그나투스",
+      "Scaphognathus",
+      "pterosaur",
+      "common",
+      "뭉툭한 주둥이와 줄무늬 꼬리"
+    ],
+    ["sordes", "소르데스", "Sordes", "pterosaur", "common", "짙은 회색 솜털과 금빛 눈"],
+    [
+      "darwinopterus",
+      "다르위놉테루스",
+      "Darwinopterus",
+      "pterosaur",
+      "uncommon",
+      "가느다란 긴 꼬리와 주홍색 볏"
+    ],
+    [
+      "campylognathoides",
+      "캄필로그나토이데스",
+      "Campylognathoides",
+      "pterosaur",
+      "uncommon",
+      "한 쌍의 V자 무늬가 있는 날개"
+    ],
+    ["sinopterus", "시놉테루스", "Sinopterus", "pterosaur", "uncommon", "초록빛 날개와 살구색 볏"],
+    [
+      "ctenochasma",
+      "크테노카스마",
+      "Ctenochasma",
+      "pterosaur",
+      "uncommon",
+      "촘촘한 이빨이 드러나는 은빛 주둥이"
+    ],
+    [
+      "pterodaustro",
+      "프테로다우스트로",
+      "Pterodaustro",
+      "pterosaur",
+      "uncommon",
+      "위로 휜 분홍색 부리와 빗살 같은 이빨"
+    ],
+    [
+      "caiuajara",
+      "카이우아자라",
+      "Caiuajara",
+      "pterosaur",
+      "rare",
+      "주황색 부채꼴 볏에 번지는 노란 띠"
+    ],
+    [
+      "batrachognathus",
+      "바트라코그나투스",
+      "Batrachognathus",
+      "pterosaur",
+      "rare",
+      "넓적한 얼굴 양쪽의 보름달 무늬"
+    ],
+    [
+      "wukongopterus",
+      "우쿵옵테루스",
+      "Wukongopterus",
+      "pterosaur",
+      "rare",
+      "긴 꼬리를 따라 이어지는 적갈색 점무늬"
+    ],
+    [
+      "hamipterus",
+      "하미프테루스",
+      "Hamipterus",
+      "pterosaur",
+      "rare",
+      "모래빛 볏에 새겨진 진홍색 세로줄"
+    ],
+    [
+      "ludodactylus",
+      "루도닥틸루스",
+      "Ludodactylus",
+      "pterosaur",
+      "rare",
+      "긴 볏 끝에서 번지는 푸른 그라데이션"
+    ],
+    [
+      "noripterus",
+      "노립테루스",
+      "Noripterus",
+      "pterosaur",
+      "rare",
+      "부리에서 눈까지 이어지는 자줏빛 선"
+    ],
+    ["anhanguera", "안항구에라", "Anhanguera", "pterosaur", "rare", "위아래 턱 끝의 산호색 볏"],
+    ["guidraco", "구이드라코", "Guidraco", "pterosaur", "rare", "앞으로 뻗은 긴 이빨과 푸른 볏"],
+    [
+      "ornithocheirus",
+      "오르니토케이루스",
+      "Ornithocheirus",
+      "pterosaur",
+      "rare",
+      "흰 날개 아래를 가로지르는 먹빛 띠"
+    ],
+    [
+      "thalassodromeus",
+      "탈라소드로메우스",
+      "Thalassodromeus",
+      "pterosaur",
+      "epic",
+      "거대한 볏 위로 갈라지는 금빛 무늬"
+    ],
+    ["tupuxuara", "투푹수아라", "Tupuxuara", "pterosaur", "epic", "뒤로 길게 펼쳐진 석양빛 볏"],
+    ["alanqa", "알란카", "Alanqa", "pterosaur", "epic", "곧은 긴 부리와 사막빛 날개"],
+    [
+      "cearadactylus",
+      "세아라닥틸루스",
+      "Cearadactylus",
+      "pterosaur",
+      "epic",
+      "짙은 남색 날개를 가로지르는 파도 무늬"
+    ],
+    [
+      "arambourgiania",
+      "아람보우르기아니아",
+      "Arambourgiania",
+      "pterosaur",
+      "epic",
+      "가느다란 긴 목을 감싸는 은빛 고리"
+    ],
+    [
+      "cryodrakon",
+      "크리오드라콘",
+      "Cryodrakon",
+      "pterosaur",
+      "legendary",
+      "거대한 날개를 펼칠 때 드러나는 서리 무늬"
+    ],
+    [
+      "keichousaurus",
+      "케이코우사우루스",
+      "Keichousaurus",
+      "marine",
+      "common",
+      "갈대 사이로 비치는 연둣빛 긴 꼬리"
+    ],
+    [
+      "lariosaurus",
+      "라리오사우루스",
+      "Lariosaurus",
+      "marine",
+      "common",
+      "짧은 목에 나란히 이어진 흰 반점"
+    ],
+    ["placodus", "플라코두스", "Placodus", "marine", "common", "자갈 빛 둥근 등에 그린 물결무늬"],
+    ["mixosaurus", "믹소사우루스", "Mixosaurus", "marine", "common", "푸른 등지느러미와 은빛 배"],
+    [
+      "cartorhynchus",
+      "카르토린쿠스",
+      "Cartorhynchus",
+      "marine",
+      "common",
+      "짧은 주둥이 끝의 작은 노란 점"
+    ],
+    [
+      "saurichthys",
+      "사우리크티스",
+      "Saurichthys",
+      "marine",
+      "common",
+      "갈대 줄기 사이로 스치는 은빛 옆줄"
+    ],
+    ["dapedium", "다페디움", "Dapedium", "marine", "common", "둥근 몸을 덮은 호박색 마름모 비늘"],
+    ["cyamodus", "키아모두스", "Cyamodus", "marine", "uncommon", "두 조각으로 나뉜 밤색 등딱지"],
+    ["henodus", "헤노두스", "Henodus", "marine", "uncommon", "네모난 얼굴과 납작한 모래빛 등딱지"],
+    [
+      "psephoderma",
+      "프세포데르마",
+      "Psephoderma",
+      "marine",
+      "uncommon",
+      "벌집무늬 등딱지와 가느다란 꼬리"
+    ],
+    [
+      "odontochelys",
+      "오돈토켈리스",
+      "Odontochelys",
+      "marine",
+      "uncommon",
+      "뒤집어 헤엄칠 때 보이는 황금빛 배딱지"
+    ],
+    ["hybodus", "히보두스", "Hybodus", "marine", "uncommon", "검은 등지느러미 두 개와 은빛 가시"],
+    [
+      "toxochelys",
+      "톡소켈리스",
+      "Toxochelys",
+      "marine",
+      "uncommon",
+      "옥빛 등딱지를 따라 번지는 모래색 점"
+    ],
+    [
+      "thalassiodracon",
+      "탈라시오드라콘",
+      "Thalassiodracon",
+      "marine",
+      "uncommon",
+      "흰 물결무늬가 목에서 어깨까지 이어지는 모습"
+    ],
+    [
+      "protostega",
+      "프로토스테가",
+      "Protostega",
+      "marine",
+      "rare",
+      "넓은 앞지느러미 끝을 물들인 산호색"
+    ],
+    [
+      "metriorhynchus",
+      "메트리오린쿠스",
+      "Metriorhynchus",
+      "marine",
+      "rare",
+      "악어를 닮은 얼굴과 물갈퀴 모양의 발"
+    ],
+    [
+      "geosaurus",
+      "게오사우루스",
+      "Geosaurus",
+      "marine",
+      "rare",
+      "자줏빛 눈가와 검은 꼬리 끝의 흰 띠"
+    ],
+    [
+      "tanystropheus",
+      "타니스트로페우스",
+      "Tanystropheus",
+      "marine",
+      "rare",
+      "유난히 긴 목을 휘감은 흰 고리무늬"
+    ],
+    [
+      "atopodentatus",
+      "아토포덴타투스",
+      "Atopodentatus",
+      "marine",
+      "rare",
+      "양옆으로 넓어진 망치 모양 주둥이"
+    ],
+    ["dakosaurus", "다코사우루스", "Dakosaurus", "marine", "epic", "육중한 턱과 붉은 눈가 줄무늬"],
+    ["globidens", "글로비덴스", "Globidens", "marine", "epic", "조개를 깨는 구슬처럼 둥근 이빨"],
+    [
+      "thalattoarchon",
+      "탈라토아르콘",
+      "Thalattoarchon",
+      "marine",
+      "legendary",
+      "검푸른 몸을 가로지르는 황금 번개무늬"
+    ],
+    ["enchodus", "엔코두스", "Enchodus", "marine", "common", "은빛 무리 속에서 번쩍이는 긴 송곳니"],
+    [
+      "stenopterygius",
+      "스테놉테리기우스",
+      "Stenopterygius",
+      "marine",
+      "uncommon",
+      "유선형 몸의 흑청색 등과 하얀 옆줄"
+    ],
+    [
+      "platecarpus",
+      "플라테카르푸스",
+      "Platecarpus",
+      "marine",
+      "uncommon",
+      "짙은 청색 등에 번지는 물비늘 무늬"
+    ],
+    ["archelon", "아르켈론", "Archelon", "marine", "rare", "수면에 큰 그림자를 드리우는 바다거북"],
+    [
+      "cladoselache",
+      "클라도셀라케",
+      "Cladoselache",
+      "marine",
+      "common",
+      "날렵한 은회색 몸과 초승달 꼬리"
+    ],
+    [
+      "ophthalmosaurus",
+      "옵탈모사우루스",
+      "Ophthalmosaurus",
+      "marine",
+      "uncommon",
+      "커다란 눈을 감싼 금빛 테두리"
+    ],
+    [
+      "eurhinosaurus",
+      "에우리노사우루스",
+      "Eurhinosaurus",
+      "marine",
+      "uncommon",
+      "아래턱보다 길게 뻗은 바늘 같은 위턱"
+    ],
+    [
+      "cryptoclidus",
+      "크립토클리두스",
+      "Cryptoclidus",
+      "marine",
+      "uncommon",
+      "옅은 보랏빛 목과 노를 닮은 네 지느러미"
+    ],
+    [
+      "dolichorhynchops",
+      "돌리코린콥스",
+      "Dolichorhynchops",
+      "marine",
+      "uncommon",
+      "뾰족한 주둥이와 청록색 지느러미 끝"
+    ],
+    [
+      "halisaurus",
+      "할리사우루스",
+      "Halisaurus",
+      "marine",
+      "uncommon",
+      "가느다란 몸을 가로지르는 검은 띠"
+    ],
+    [
+      "xiphactinus",
+      "크시팍티누스",
+      "Xiphactinus",
+      "marine",
+      "uncommon",
+      "위로 솟은 입과 번쩍이는 강철빛 비늘"
+    ],
+    [
+      "stethacanthus",
+      "스테타칸투스",
+      "Stethacanthus",
+      "marine",
+      "uncommon",
+      "모루처럼 윗면이 평평한 등지느러미"
+    ],
+    ["dorudon", "도루돈", "Dorudon", "marine", "uncommon", "바다색 등 위에 흩어진 작은 별무늬"],
+    [
+      "temnodontosaurus",
+      "템노돈토사우루스",
+      "Temnodontosaurus",
+      "marine",
+      "rare",
+      "긴 턱 양옆에 새겨진 붉은 화살무늬"
+    ],
+    [
+      "cymbospondylus",
+      "킴보스폰딜루스",
+      "Cymbospondylus",
+      "marine",
+      "rare",
+      "물결을 그리며 휘어지는 길고 유연한 몸"
+    ],
+    [
+      "albertonectes",
+      "알베르토넥테스",
+      "Albertonectes",
+      "marine",
+      "rare",
+      "가느다란 긴 목에 이어지는 진주빛 점"
+    ],
+    [
+      "styxosaurus",
+      "스틱소사우루스",
+      "Styxosaurus",
+      "marine",
+      "rare",
+      "먹빛 목 아래로 이어지는 주황색 띠"
+    ],
+    [
+      "thalassomedon",
+      "탈라소메돈",
+      "Thalassomedon",
+      "marine",
+      "rare",
+      "네 지느러미에 펼쳐진 푸른 부채무늬"
+    ],
+    [
+      "prognathodon",
+      "프로그나토돈",
+      "Prognathodon",
+      "marine",
+      "rare",
+      "두꺼운 턱 아래에 번지는 구릿빛"
+    ],
+    [
+      "plotosaurus",
+      "플로토사우루스",
+      "Plotosaurus",
+      "marine",
+      "rare",
+      "빠르게 방향을 틀 때 반짝이는 은빛 옆구리"
+    ],
+    [
+      "cretoxyrhina",
+      "크레톡시리나",
+      "Cretoxyrhina",
+      "marine",
+      "rare",
+      "짙은 회색 등과 하얀 칼날 모양 이빨"
+    ],
+    ["edestus", "에데스투스", "Edestus", "marine", "rare", "가위처럼 위아래로 엇갈리는 이빨"],
+    [
+      "ptychodus",
+      "프티코두스",
+      "Ptychodus",
+      "marine",
+      "rare",
+      "짙은 회색 몸에 빛나는 구릿빛 지느러미"
+    ],
+    [
+      "acrophyseter",
+      "아크로피세테르",
+      "Acrophyseter",
+      "marine",
+      "rare",
+      "둥근 이마와 위로 굽은 짧은 아래턱"
+    ],
+    [
+      "shastasaurus",
+      "샤스타사우루스",
+      "Shastasaurus",
+      "marine",
+      "epic",
+      "거대한 몸 앞에 달린 짧고 둥근 주둥이"
+    ],
+    [
+      "himalayasaurus",
+      "히말라야사우루스",
+      "Himalayasaurus",
+      "marine",
+      "epic",
+      "빙하를 닮은 푸른 등에 새하얀 능선무늬"
+    ],
+    [
+      "pliosaurus",
+      "플리오사우루스",
+      "Pliosaurus",
+      "marine",
+      "epic",
+      "거대한 머리 위의 흰 왕관무늬"
+    ],
+    [
+      "leedsichthys",
+      "리드시크티스",
+      "Leedsichthys",
+      "marine",
+      "epic",
+      "거대한 물고기의 아가미를 장식한 금빛 줄"
+    ],
+    [
+      "dunkleosteus",
+      "둔클레오스테우스",
+      "Dunkleosteus",
+      "marine",
+      "epic",
+      "암석처럼 맞물리는 머리 갑옷과 턱판"
+    ],
+    [
+      "helicoprion",
+      "헬리코프리온",
+      "Helicoprion",
+      "marine",
+      "epic",
+      "아래턱 안쪽으로 감겨 드는 나선형 이빨"
+    ],
+    [
+      "basilosaurus",
+      "바실로사우루스",
+      "Basilosaurus",
+      "marine",
+      "epic",
+      "뱀처럼 긴 고래의 등줄기를 수놓은 물결"
+    ],
+    [
+      "ichthyotitan",
+      "이크티오티탄",
+      "Ichthyotitan",
+      "marine",
+      "legendary",
+      "별빛 같은 흰 반점이 흐르는 거대한 어룡"
+    ],
+    [
+      "hypsilophodon",
+      "힙실로포돈",
+      "Hypsilophodon",
+      "herbivore",
+      "common",
+      "풀잎처럼 가는 꼬리와 노란 발목띠"
+    ],
+    [
+      "dryosaurus",
+      "드리오사우루스",
+      "Dryosaurus",
+      "herbivore",
+      "common",
+      "짙은 눈가에서 뺨으로 이어진 흰 줄"
+    ],
+    [
+      "lesothosaurus",
+      "레소토사우루스",
+      "Lesothosaurus",
+      "herbivore",
+      "common",
+      "새싹빛 등에 흩어진 검은 깨알점"
+    ],
+    [
+      "psittacosaurus",
+      "프시타코사우루스",
+      "Psittacosaurus",
+      "herbivore",
+      "common",
+      "살구색 부리와 꼬리 끝의 솔털"
+    ],
+    [
+      "camptosaurus",
+      "캄프토사우루스",
+      "Camptosaurus",
+      "herbivore",
+      "uncommon",
+      "둥근 등에서 옆구리로 번진 밤색 얼룩"
+    ],
+    [
+      "gryposaurus",
+      "그리포사우루스",
+      "Gryposaurus",
+      "herbivore",
+      "common",
+      "코 위로 솟은 진홍색 둔덕"
+    ],
+    [
+      "orodromeus",
+      "오로드로메우스",
+      "Orodromeus",
+      "herbivore",
+      "common",
+      "둥지 풀빛과 닮은 옆구리의 연두색 빗금"
+    ],
+    [
+      "centrosaurus",
+      "센트로사우루스",
+      "Centrosaurus",
+      "herbivore",
+      "uncommon",
+      "짙푸른 목깃 위로 솟은 상아빛 코뿔"
+    ],
+    [
+      "styracosaurus",
+      "스티라코사우루스",
+      "Styracosaurus",
+      "herbivore",
+      "uncommon",
+      "주홍 목깃을 두른 긴 상아색 뿔"
+    ],
+    [
+      "chasmosaurus",
+      "카스모사우루스",
+      "Chasmosaurus",
+      "herbivore",
+      "uncommon",
+      "넓은 사각 목깃에 한 쌍의 눈무늬"
+    ],
+    [
+      "pachyrhinosaurus",
+      "파키리노사우루스",
+      "Pachyrhinosaurus",
+      "herbivore",
+      "uncommon",
+      "넓적한 코판에 새겨진 호박색 고리"
+    ],
+    [
+      "lambeosaurus",
+      "람베오사우루스",
+      "Lambeosaurus",
+      "herbivore",
+      "common",
+      "도끼 모양 볏에 새긴 두 줄의 물결"
+    ],
+    [
+      "hypacrosaurus",
+      "히파크로사우루스",
+      "Hypacrosaurus",
+      "herbivore",
+      "uncommon",
+      "솟은 등선을 따라 흐르는 푸른 띠"
+    ],
+    [
+      "irritator",
+      "이리타토르",
+      "Irritator",
+      "carnivore",
+      "uncommon",
+      "가느다란 주둥이 끝의 산호색 반점"
+    ],
+    [
+      "shantungosaurus",
+      "산퉁고사우루스",
+      "Shantungosaurus",
+      "herbivore",
+      "rare",
+      "거대한 몸을 가로지르는 은빛 물살무늬"
+    ],
+    [
+      "struthiomimus",
+      "스트루티오미무스",
+      "Struthiomimus",
+      "herbivore",
+      "common",
+      "달릴 때 활짝 펴지는 흰 팔깃"
+    ],
+    [
+      "ornitholestes",
+      "오르니톨레스테스",
+      "Ornitholestes",
+      "carnivore",
+      "uncommon",
+      "키 큰 풀을 닮은 가느다란 줄무늬"
+    ],
+    [
+      "microraptor",
+      "미크로랍토르",
+      "Microraptor",
+      "carnivore",
+      "uncommon",
+      "네 날개에 감도는 남보라색 윤기"
+    ],
+    [
+      "sauropelta",
+      "사우로펠타",
+      "Sauropelta",
+      "herbivore",
+      "uncommon",
+      "목 옆으로 길게 뻗은 한 쌍의 가시"
+    ],
+    [
+      "scelidosaurus",
+      "스켈리도사우루스",
+      "Scelidosaurus",
+      "herbivore",
+      "uncommon",
+      "올리브색 등에 줄지어 돋은 황갈색 골판"
+    ],
+    [
+      "euoplocephalus",
+      "에우오플로케팔루스",
+      "Euoplocephalus",
+      "herbivore",
+      "uncommon",
+      "바둑판 등갑과 청동빛 꼬리 곤봉"
+    ],
+    [
+      "dacentrurus",
+      "다켄트루루스",
+      "Dacentrurus",
+      "herbivore",
+      "rare",
+      "꼬리 양쪽에 줄지어 솟은 붉은 가시"
+    ],
+    [
+      "amargasaurus",
+      "아마르가사우루스",
+      "Amargasaurus",
+      "herbivore",
+      "rare",
+      "목 뒤에 두 줄로 솟은 황금빛 가시"
+    ],
+    [
+      "mamenchisaurus",
+      "마멘키사우루스",
+      "Mamenchisaurus",
+      "herbivore",
+      "rare",
+      "유난히 긴 목을 감싼 대나무 마디 무늬"
+    ],
+    [
+      "alamosaurus",
+      "알라모사우루스",
+      "Alamosaurus",
+      "herbivore",
+      "epic",
+      "거대한 어깨에 새겨진 붉은 반달"
+    ],
+    [
+      "torvosaurus",
+      "토르보사우루스",
+      "Torvosaurus",
+      "carnivore",
+      "rare",
+      "두꺼운 턱선을 두른 흑갈색 띠"
+    ],
+    [
+      "giraffatitan",
+      "기라파티탄",
+      "Giraffatitan",
+      "herbivore",
+      "epic",
+      "높은 어깨에서 목까지 이어진 그물무늬"
+    ],
+    [
+      "albertosaurus",
+      "알베르토사우루스",
+      "Albertosaurus",
+      "carnivore",
+      "rare",
+      "금빛 눈썹과 뺨의 사선 세 줄"
+    ],
+    [
+      "gorgosaurus",
+      "고르고사우루스",
+      "Gorgosaurus",
+      "carnivore",
+      "rare",
+      "눈에서 뒷목까지 이어진 짙은 자줏빛 띠"
+    ],
+    ["yutyrannus", "유티라누스", "Yutyrannus", "carnivore", "rare", "바람에 일렁이는 서릿빛 목깃"],
+    [
+      "saltasaurus",
+      "살타사우루스",
+      "Saltasaurus",
+      "herbivore",
+      "rare",
+      "둥근 등을 덮은 조약돌 모양 골판"
+    ],
+    [
+      "mapusaurus",
+      "마푸사우루스",
+      "Mapusaurus",
+      "carnivore",
+      "epic",
+      "눈부터 꼬리까지 이어지는 번개 무늬"
+    ],
+    [
+      "supersaurus",
+      "수페르사우루스",
+      "Supersaurus",
+      "herbivore",
+      "epic",
+      "채찍처럼 긴 꼬리 끝의 은색 마디"
+    ],
+    [
+      "puertasaurus",
+      "푸에르타사우루스",
+      "Puertasaurus",
+      "herbivore",
+      "epic",
+      "넓은 흉곽 양옆으로 펼쳐진 구름무늬"
+    ],
+    [
+      "ornithomimus",
+      "오르니토미무스",
+      "Ornithomimus",
+      "herbivore",
+      "common",
+      "잔모래색 깃털과 검은 부리"
+    ],
+    [
+      "protoceratops",
+      "프로토케라톱스",
+      "Protoceratops",
+      "herbivore",
+      "common",
+      "둥근 목깃 가장자리의 짙은 적갈색 띠"
+    ],
+    [
+      "shuvuuia",
+      "슈부이아",
+      "Shuvuuia",
+      "carnivore",
+      "common",
+      "검은 눈가와 초승달 모양의 흰 눈테"
+    ],
+    [
+      "pinacosaurus",
+      "피나코사우루스",
+      "Pinacosaurus",
+      "herbivore",
+      "uncommon",
+      "황토색 갑옷에 돋은 검은 돌기"
+    ],
+    [
+      "mononykus",
+      "모노니쿠스",
+      "Mononykus",
+      "carnivore",
+      "common",
+      "짧은 앞발에 하나씩 돋은 큰 발톱"
+    ],
+    [
+      "masiakasaurus",
+      "마시아카사우루스",
+      "Masiakasaurus",
+      "carnivore",
+      "uncommon",
+      "앞을 향해 비스듬히 뻗은 아랫니"
+    ],
+    [
+      "bagaceratops",
+      "바가케라톱스",
+      "Bagaceratops",
+      "herbivore",
+      "uncommon",
+      "작은 코뿔과 모래알 무늬 목깃"
+    ],
+    [
+      "saichania",
+      "사이카니아",
+      "Saichania",
+      "herbivore",
+      "uncommon",
+      "목에서 꼬리까지 층층이 이어진 등갑"
+    ],
+    ["minmi", "민미", "Minmi", "herbivore", "uncommon", "작은 등갑에 박힌 붉은 사암빛 돌기"],
+    [
+      "lurdusaurus",
+      "루르두사우루스",
+      "Lurdusaurus",
+      "herbivore",
+      "uncommon",
+      "묵직한 몸통에 번진 비취색 물결무늬"
+    ],
+    ["tarchia", "타르키아", "Tarchia", "herbivore", "rare", "두꺼운 머리 갑옷과 황동빛 눈가"],
+    [
+      "rebbachisaurus",
+      "레바키사우루스",
+      "Rebbachisaurus",
+      "herbivore",
+      "rare",
+      "높은 등선을 따라 번지는 노을빛"
+    ],
+    ["rugops", "루곱스", "Rugops", "carnivore", "uncommon", "주름진 얼굴에 박힌 붉은 점무늬"],
+    [
+      "paralititan",
+      "파랄리티탄",
+      "Paralititan",
+      "herbivore",
+      "epic",
+      "굵은 다리마다 두른 푸른 물결띠"
+    ],
+    [
+      "abelisaurus",
+      "아벨리사우루스",
+      "Abelisaurus",
+      "carnivore",
+      "rare",
+      "짧은 앞발과 그을린 듯 검은 얼굴"
+    ],
+    [
+      "monolophosaurus",
+      "모놀로포사우루스",
+      "Monolophosaurus",
+      "carnivore",
+      "rare",
+      "콧등을 따라 길게 솟은 붉은 볏"
+    ],
+    [
+      "alioramus",
+      "알리오라무스",
+      "Alioramus",
+      "carnivore",
+      "rare",
+      "길쭉한 콧등을 따라 솟은 작은 돌기"
+    ],
+    [
+      "achillobator",
+      "아킬로바토르",
+      "Achillobator",
+      "carnivore",
+      "rare",
+      "발목의 붉은 깃과 짙은 회색 갈고리발톱"
+    ],
+    [
+      "gigantoraptor",
+      "기간토랍토르",
+      "Gigantoraptor",
+      "herbivore",
+      "epic",
+      "거대한 부리와 부채처럼 펼친 황금 팔깃"
+    ]
+  ],
+  "spots": {
+    "low-rock-nest": [
+      "dimorphodon",
+      "pterodactylus",
+      "scaphognathus",
+      "sordes",
+      "jeholopterus",
+      "campylognathoides",
+      "darwinopterus",
+      "sinopterus",
+      "ctenochasma",
+      "wukongopterus"
+    ],
+    "mouth-rock-ledge": [
+      "rhamphorhynchus",
+      "dorygnathus",
+      "pterodactylus",
+      "scaphognathus",
+      "dimorphodon",
+      "ctenochasma",
+      "campylognathoides",
+      "darwinopterus",
+      "pterodaustro",
+      "guidraco"
+    ],
+    "shaded-rock-cave": [
+      "anurognathus",
+      "jeholopterus",
+      "sordes",
+      "dimorphodon",
+      "scaphognathus",
+      "darwinopterus",
+      "campylognathoides",
+      "ctenochasma",
+      "sinopterus",
+      "batrachognathus"
+    ],
+    "middle-observation-path": [
+      "pteranodon",
+      "darwinopterus",
+      "campylognathoides",
+      "sinopterus",
+      "pterodactylus",
+      "pterodaustro",
+      "hamipterus",
+      "ornithocheirus",
+      "caiuajara",
+      "anhanguera"
+    ],
+    "headwind-ridge": [
+      "tapejara",
+      "sinopterus",
+      "tupandactylus",
+      "darwinopterus",
+      "campylognathoides",
+      "pteranodon",
+      "caiuajara",
+      "ludodactylus",
+      "tupuxuara",
+      "thalassodromeus"
+    ],
+    "shell-rock-shelf": [
+      "dsungaripterus",
+      "pterodaustro",
+      "ctenochasma",
+      "pterodactylus",
+      "pteranodon",
+      "noripterus",
+      "guidraco",
+      "anhanguera",
+      "ornithocheirus",
+      "alanqa"
+    ],
+    "coastal-cliff-end": [
+      "tropeognathus",
+      "anhanguera",
+      "ornithocheirus",
+      "pteranodon",
+      "guidraco",
+      "tupandactylus",
+      "caiuajara",
+      "thalassodromeus",
+      "cearadactylus",
+      "tupuxuara"
+    ],
+    "summit-flight-path": [
+      "quetzalcoatlus",
+      "ornithocheirus",
+      "hatzegopteryx",
+      "tropeognathus",
+      "anhanguera",
+      "alanqa",
+      "tupuxuara",
+      "arambourgiania",
+      "thalassodromeus",
+      "cryodrakon"
+    ],
+    "reed-channel": [
+      "nothosaurus",
+      "keichousaurus",
+      "lariosaurus",
+      "saurichthys",
+      "enchodus",
+      "odontochelys",
+      "cyamodus",
+      "psephoderma",
+      "metriorhynchus",
+      "tanystropheus"
+    ],
+    "rock-pool": [
+      "ichthyosaurus",
+      "cartorhynchus",
+      "placodus",
+      "mixosaurus",
+      "dapedium",
+      "hybodus",
+      "enchodus",
+      "cyamodus",
+      "stenopterygius",
+      "archelon"
+    ],
+    "tidal-flat-channel": [
+      "nothosaurus",
+      "placodus",
+      "keichousaurus",
+      "saurichthys",
+      "cyamodus",
+      "lariosaurus",
+      "henodus",
+      "odontochelys",
+      "toxochelys",
+      "psephoderma"
+    ],
+    "seagrass-forest": [
+      "ichthyosaurus",
+      "mixosaurus",
+      "enchodus",
+      "keichousaurus",
+      "stenopterygius",
+      "dapedium",
+      "odontochelys",
+      "hybodus",
+      "archelon",
+      "atopodentatus"
+    ],
+    "quiet-bay": [
+      "plesiosaurus",
+      "odontochelys",
+      "lariosaurus",
+      "stenopterygius",
+      "mixosaurus",
+      "thalassiodracon",
+      "cyamodus",
+      "psephoderma",
+      "metriorhynchus",
+      "protostega"
+    ],
+    "offshore-reef": [
+      "kronosaurus",
+      "cyamodus",
+      "hybodus",
+      "placodus",
+      "stenopterygius",
+      "enchodus",
+      "platecarpus",
+      "metriorhynchus",
+      "archelon",
+      "globidens"
+    ],
+    "deep-channel": [
+      "elasmosaurus",
+      "stenopterygius",
+      "mixosaurus",
+      "enchodus",
+      "hybodus",
+      "metriorhynchus",
+      "odontochelys",
+      "archelon",
+      "geosaurus",
+      "dakosaurus"
+    ],
+    "submerged-cliff-entrance": [
+      "mosasaurus",
+      "metriorhynchus",
+      "hybodus",
+      "stenopterygius",
+      "enchodus",
+      "archelon",
+      "psephoderma",
+      "cyamodus",
+      "geosaurus",
+      "thalattoarchon"
+    ],
+    "continental-shelf": [
+      "plesiosaurus",
+      "cryptoclidus",
+      "cladoselache",
+      "enchodus",
+      "platecarpus",
+      "stenopterygius",
+      "xiphactinus",
+      "archelon",
+      "cymbospondylus",
+      "albertonectes"
+    ],
+    "offshore-seagrass-edge": [
+      "elasmosaurus",
+      "eurhinosaurus",
+      "stenopterygius",
+      "enchodus",
+      "cryptoclidus",
+      "halisaurus",
+      "archelon",
+      "ophthalmosaurus",
+      "thalassomedon",
+      "styxosaurus"
+    ],
+    "shipwreck": [
+      "mosasaurus",
+      "halisaurus",
+      "xiphactinus",
+      "stethacanthus",
+      "ophthalmosaurus",
+      "dorudon",
+      "cretoxyrhina",
+      "ptychodus",
+      "prognathodon",
+      "pliosaurus"
+    ],
+    "sediment-slope": [
+      "liopleurodon",
+      "thalassomedon",
+      "cryptoclidus",
+      "dolichorhynchops",
+      "xiphactinus",
+      "temnodontosaurus",
+      "ophthalmosaurus",
+      "cymbospondylus",
+      "plotosaurus",
+      "dunkleosteus"
+    ],
+    "submarine-canyon": [
+      "tylosaurus",
+      "ophthalmosaurus",
+      "cretoxyrhina",
+      "dolichorhynchops",
+      "plotosaurus",
+      "temnodontosaurus",
+      "prognathodon",
+      "eurhinosaurus",
+      "pliosaurus",
+      "helicoprion"
+    ],
+    "trench-ledge": [
+      "shonisaurus",
+      "cymbospondylus",
+      "thalassomedon",
+      "ophthalmosaurus",
+      "dolichorhynchops",
+      "cretoxyrhina",
+      "temnodontosaurus",
+      "pliosaurus",
+      "shastasaurus",
+      "leedsichthys"
+    ],
+    "offshore-fault": [
+      "megalodon",
+      "cretoxyrhina",
+      "edestus",
+      "xiphactinus",
+      "dorudon",
+      "acrophyseter",
+      "prognathodon",
+      "temnodontosaurus",
+      "pliosaurus",
+      "basilosaurus"
+    ],
+    "trench-floor": [
+      "livyatan",
+      "basilosaurus",
+      "acrophyseter",
+      "dorudon",
+      "pliosaurus",
+      "plotosaurus",
+      "cymbospondylus",
+      "shastasaurus",
+      "himalayasaurus",
+      "ichthyotitan"
+    ],
+    "park-meadow": [
+      "iguanodon",
+      "hypsilophodon",
+      "parasaurolophus",
+      "dryosaurus",
+      "lesothosaurus",
+      "psittacosaurus",
+      "corythosaurus",
+      "procompsognathus",
+      "camptosaurus",
+      "pachycephalosaurus"
+    ],
+    "nest-hill": [
+      "parasaurolophus",
+      "orodromeus",
+      "maiasaura",
+      "iguanodon",
+      "centrosaurus",
+      "styracosaurus",
+      "chasmosaurus",
+      "pachyrhinosaurus",
+      "sinoceratops",
+      "triceratops"
+    ],
+    "shallow-ford": [
+      "edmontosaurus",
+      "gryposaurus",
+      "maiasaura",
+      "lambeosaurus",
+      "saurolophus",
+      "hypacrosaurus",
+      "dilophosaurus",
+      "baryonyx",
+      "irritator",
+      "shantungosaurus"
+    ],
+    "tall-grass-path": [
+      "dracorex",
+      "corythosaurus",
+      "dryosaurus",
+      "struthiomimus",
+      "gallimimus",
+      "pachycephalosaurus",
+      "ornitholestes",
+      "deinonychus",
+      "microraptor",
+      "ankylosaurus"
+    ],
+    "grass-islet-nest": [
+      "maiasaura",
+      "muttaburrasaurus",
+      "lambeosaurus",
+      "scelidosaurus",
+      "ankylosaurus",
+      "stegosaurus",
+      "sauropelta",
+      "euoplocephalus",
+      "therizinosaurus",
+      "dacentrurus"
+    ],
+    "river-bend-trail": [
+      "brachiosaurus",
+      "diplodocus",
+      "camarasaurus",
+      "amargasaurus",
+      "mamenchisaurus",
+      "alamosaurus",
+      "allosaurus",
+      "torvosaurus",
+      "acrocanthosaurus",
+      "giraffatitan"
+    ],
+    "forest-edge-grass": [
+      "apatosaurus",
+      "camarasaurus",
+      "allosaurus",
+      "ceratosaurus",
+      "megalosaurus",
+      "therizinosaurus",
+      "albertosaurus",
+      "yutyrannus",
+      "gorgosaurus",
+      "tyrannosaurus-rex"
+    ],
+    "windy-plateau": [
+      "dreadnoughtus",
+      "giganotosaurus",
+      "saltasaurus",
+      "alamosaurus",
+      "argentinosaurus",
+      "patagotitan",
+      "mapusaurus",
+      "supersaurus",
+      "puertasaurus",
+      "titanosaurus"
+    ],
+    "grass-sand-border": [
+      "gallimimus",
+      "coelophysis",
+      "ornithomimus",
+      "protoceratops",
+      "shuvuuia",
+      "saurolophus",
+      "pinacosaurus",
+      "velociraptor",
+      "sinoceratops",
+      "pachycephalosaurus"
+    ],
+    "low-dune-shade": [
+      "compsognathus",
+      "procompsognathus",
+      "coelophysis",
+      "shuvuuia",
+      "gallimimus",
+      "protoceratops",
+      "pinacosaurus",
+      "masiakasaurus",
+      "bagaceratops",
+      "velociraptor"
+    ],
+    "dry-riverbed": [
+      "coelophysis",
+      "gallimimus",
+      "dilophosaurus",
+      "shuvuuia",
+      "majungasaurus",
+      "ceratosaurus",
+      "mononykus",
+      "velociraptor",
+      "baryonyx",
+      "suchomimus"
+    ],
+    "split-bedrock-path": [
+      "kentrosaurus",
+      "protoceratops",
+      "ankylosaurus",
+      "pachycephalosaurus",
+      "saichania",
+      "minmi",
+      "sinoceratops",
+      "ceratosaurus",
+      "utahraptor",
+      "tarchia"
+    ],
+    "remote-oasis": [
+      "ouranosaurus",
+      "saurolophus",
+      "baryonyx",
+      "suchomimus",
+      "lurdusaurus",
+      "ankylosaurus",
+      "saichania",
+      "majungasaurus",
+      "nigersaurus",
+      "spinosaurus"
+    ],
+    "salt-basin-channel": [
+      "nigersaurus",
+      "rebbachisaurus",
+      "saurolophus",
+      "suchomimus",
+      "baryonyx",
+      "saichania",
+      "rugops",
+      "tarchia",
+      "spinosaurus",
+      "paralititan"
+    ],
+    "red-wind-canyon": [
+      "carcharodontosaurus",
+      "tarbosaurus",
+      "utahraptor",
+      "carnotaurus",
+      "majungasaurus",
+      "rugops",
+      "abelisaurus",
+      "alioramus",
+      "monolophosaurus",
+      "achillobator"
+    ],
+    "buried-basin": [
+      "tarbosaurus",
+      "paralititan",
+      "abelisaurus",
+      "carnotaurus",
+      "alioramus",
+      "nigersaurus",
+      "spinosaurus",
+      "achillobator",
+      "gigantoraptor",
+      "bahariasaurus"
+    ]
+  },
+  "slots": [
+    [
+      [1, 0, 3600],
+      [1, 0, 2400],
+      [2, 0, 1300],
+      [1, 1, 900],
+      [2, 1, 600],
+      [1, 2, 400],
+      [3, 0, 300],
+      [3, 2, 200],
+      [1, 3, 200],
+      [3, 3, 100]
+    ],
+    [
+      [1, 0, 3300],
+      [1, 0, 2200],
+      [2, 0, 1400],
+      [1, 1, 900],
+      [2, 1, 700],
+      [1, 2, 500],
+      [3, 0, 400],
+      [3, 2, 300],
+      [1, 3, 200],
+      [3, 3, 100]
+    ],
+    [
+      [1, 0, 3000],
+      [1, 0, 2100],
+      [2, 0, 1400],
+      [1, 1, 1000],
+      [2, 1, 800],
+      [1, 2, 600],
+      [3, 0, 400],
+      [3, 2, 300],
+      [1, 3, 250],
+      [3, 3, 150]
+    ],
+    [
+      [1, 0, 2700],
+      [1, 0, 2000],
+      [2, 0, 1400],
+      [1, 1, 1100],
+      [2, 1, 800],
+      [1, 2, 700],
+      [3, 0, 500],
+      [3, 2, 300],
+      [1, 3, 300],
+      [3, 3, 200]
+    ],
+    [
+      [1, 0, 2400],
+      [1, 0, 1800],
+      [2, 0, 1400],
+      [1, 1, 1100],
+      [2, 1, 900],
+      [1, 2, 800],
+      [3, 0, 600],
+      [3, 2, 400],
+      [1, 3, 350],
+      [3, 3, 250]
+    ]
+  ]
+}

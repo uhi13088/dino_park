@@ -12,6 +12,8 @@ export const HABITAT_EXPANSION_TYPES: readonly string[] = [
   'habitat-desert',
   'habitat-volcanic',
   'habitat-glacier',
+  'habitat-pterosaur-dome',
+  'habitat-marine-aquarium',
 ];
 
 export function habitatCanExpand(typeId: string) {

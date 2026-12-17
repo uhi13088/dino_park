@@ -22,6 +22,9 @@ import followup_content_model_v06 as model
 ROOT = model.ROOT
 OUTPUT = ROOT / 'tmp/preview/followup-content-v06-check.json'
 COST_239_SHA256 = '7cc87501a8d1c36dbe8d35e46f7638eb34f755d360aaaf73f7d973f938bd6491'
+# 1e532c5. The scheduled lab/rank curve replaces the old overrides at lab 5+.
+# Keep a separate guard for the original design rather than losing either baseline.
+PACED_239_SHA256 = '3fdb3baad7f93e57b77e06d564365bc2eedde08f6f0e86c433a233197ed51ad1'
 SCALAR_12_SHA256 = 'eebdfc3be43c3b3524d266167c130b8a574e95c4bb2401edd6d5500f68d79e53'
 MISSION_41_SHA256 = '9cb83bfd48f6528771498643f8db600f286fa968a2729ac92d7eb202bb6a5ba6'
 MISSION_FIELDS = ['id', 'area_id', 'primary_research', 'required_region_permissions',
@@ -69,7 +72,17 @@ def reference_research_costs(cost_model):
     }
     marine = ('care-marine', 1)
     mutation = ('gene-analysis', 2)
-    costs = cost_model.all_costs()
+    # Compare to the approved price/time snapshot without treating an earlier
+    # unlock as a price change. Keep the two original price digests intact.
+    def price_snapshot(row):
+        band = cost_model.PRICE_BANDS.get((row['id'], row['level']))
+        if band is None:
+            return row
+        assert row['declared_lab'] == row['required_lab'] < band
+        return {**row, 'required_lab': band, 'declared_lab': band}
+    paced = [price_snapshot(row) for row in cost_model.all_costs()]
+    assert len(paced) == 239 and digest(paced) == PACED_239_SHA256, 'Research progression changed'
+    costs = [price_snapshot(cost_model.base_cost(row['id'], row['level'], apply_curve=False)) for row in paced]
     assert cost_model.GOLD_OVERRIDES == approved_gold
     assert cost_model.BASE_OVERRIDES == {
         marine: {'gold': 12000, 'wood': 40, 'stone': 30, 'metal': 5, 'seconds': 21600},
@@ -85,10 +98,11 @@ def reference_research_costs(cost_model):
                               'wood': 1575, 'stone': 1090, 'metal': 350,
                               'min_seconds': 1209600, 'seconds': 1512000})
         elif key == mutation:
-            reference.append(cost_model.base_cost(*key, include_overrides=False))
+            reference.append(cost_model.base_cost(*key, include_overrides=False, apply_curve=False))
         elif key in approved_gold:
             assert row['gold'] == approved_gold[key]
-            reference.append({**row, 'gold': cost_model.base_cost(*key, include_overrides=False)['gold']})
+            original = cost_model.base_cost(*key, include_overrides=False, apply_curve=False)
+            reference.append({**row, 'gold': original['gold']})
         else:
             reference.append(row)
     return reference
@@ -105,8 +119,8 @@ def preserved_inputs():
     exhibit_parameters = {'base_capacity', 'additional_exhibit_capacity', 'visit_seconds'}
     old_params = table(archive, 'plan', 'params')
     current_params = table(model.BALANCE, 'plan', 'params')
-    updated_rates = {'ticket': '3', 'offline_ticket': '1', 'offline_rate': '0.5',
-                     'offline_midgame_factor': '16/23', 'max_lots': '3'}
+    updated_rates = {'ticket': '3', 'offline_ticket': '3', 'offline_rate': '0.5',
+                     'offline_midgame_factor': '16/23', 'offline_paid_divisor': '3', 'max_lots': '3'}
     adjusted_parameters = exhibit_parameters | set(updated_rates) | {'offline_cap_seconds'}
     assert [row for row in old_params
             if row['id'] not in adjusted_parameters and not row['id'].startswith('fuel_')] == [
@@ -123,6 +137,7 @@ def preserved_inputs():
             'feedmill': {'gold': '4000', 'park': '5'},
             'metalshop': {'건물': '제철소'},
         },
+        'profiles': {'lab': {'final_days': '3'}},
         'effects': {
             'feedmill': {f'L{level}': '1' for level in (1, 5, 10, 15, 20, 25)},
         },
@@ -169,6 +184,7 @@ def preserved_inputs():
         assert len(old) == len(new) == 1 and [v.replace(note,'') for v in old] == [v.replace(note,'') for v in new], (label, 'public recipe regression')
         if note in old[0]:assert '이미 얻은 권한은 보존' in current_dna
     return {'research_costs': 239, 'research_cost_digest': digest(costs), 'building_tables': len(old_tables),
+            'paced_research_cost_digest': PACED_239_SHA256,
             'old_building_rows': len(old_rows), 'first_missions': 7, 'scalar_effects': 12,
             'research_material_missions': 41, 'snapshot_comparison_performed': before is not None,
             'staged_mission_contract_comparison_performed': old_exp is not None}
@@ -292,10 +308,13 @@ def check_construction(catalog):
 
 
 def check_housing(planned, actual):
-    assert actual == planned and len(actual) == len(model.HOUSES) == 83
+    assert actual == planned and len(actual) == 215 and len(model.HOUSES) == 83
     assert set(model.ADDED_SPECIES) == {'sinoceratops', 'megalodon'}
-    assert set(model.HOUSES) == set(planned)
-    assert Counter(x['size'] for x in actual.values())['giant'] == 29
+    survey_only = {sid for sid, d in actual.items() if d['unlockCondition'].get('value') == 'free-survey'}
+    assert len(survey_only) == 132 and set(model.HOUSES) == set(planned) - survey_only
+    assert all(origin(actual[sid]) == 'natural' for sid in survey_only)
+    # Explicit housing labels are retained for the design-sheet species only.
+    assert sum(actual[sid]['size'] == 'giant' for sid in model.HOUSES) == 29
     defaults = {'grassland':'grassland', 'forest':'forest', 'giant-plains':'grassland',
                 'wetland':'diet', 'rocky':'forest', 'desert':'desert', 'special':'forest',
                 'carnivore-zone':'carnivore', 'forest-isolation':'carnivore', 'raptor-zone':'carnivore',
@@ -312,8 +331,8 @@ def check_housing(planned, actual):
                 assert sid not in actual_giant_levels
                 actual_giant_levels[sid] = f'care-giant:{rank}'
     assert len(actual_giant_levels) == 28
-    for sid, species in planned.items():
-        house = model.HOUSES[sid]
+    for sid, house in model.HOUSES.items():
+        species = planned[sid]
         assert house['name'] == species['nameKo'] and house['size'] == species['size'] and house['origin'] == origin(species)
         choices = json.loads(house['alternatives'])
         assert choices and len(choices) == len({(c['facility'], c['min_level']) for c in choices})
@@ -355,8 +374,9 @@ def check_housing(planned, actual):
         assert int(row['hatch_seconds']) == int(model.BANDS[row['rarity']]['hatch_seconds'])
     body = model.HOUSING.read_text()
     assert 'OR 조건' in body and '고정 호환목록' in body and '별도의 사용자 입력' in body
-    return {'actual_species':83, 'planned_species':83, 'catalog_promotions':2,
-            'runtime_giants':29, 'planned_giants':29, 'habitat_aliases':37,
+    return {'actual_species':len(actual), 'planned_species':len(planned), 'catalog_promotions':2,
+            'runtime_giants':sum(d['size']=='giant' for d in actual.values()),
+            'sheet_giants':29, 'habitat_aliases':37,
             'safety_groups':dict(Counter(r['group'] for r in model.HOUSES.values()))}
 
 

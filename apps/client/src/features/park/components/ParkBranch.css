@@ -1,0 +1,155 @@
+.park-branch-map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+}
+.park-branch-map__edge,
+.park-branch-map__road {
+  fill: none;
+  stroke-width: var(--road-width);
+}
+.park-branch-map__edge {
+  stroke: #79502bec;
+  stroke-width: calc(var(--road-width) + 2px);
+}
+.park-branch-map img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  filter: drop-shadow(0 2px 1px #41271466);
+}
+.park-branch-map .park-branch-map__gate {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 10px));
+  padding: 6px 9px;
+  border: 1px solid #f0b34e;
+  font-size: 12px;
+  font-weight: 750;
+  color: #ffe7ae;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.park-branch-map .park-branch-map__gate:enabled {
+  pointer-events: auto;
+  min-height: 40px;
+}
+.park-branch-map__gate::after {
+  position: absolute;
+  bottom: calc(-15px - var(--pin-stem));
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffd36a;
+  box-shadow: 0 0 0 2px #573013;
+  content: '';
+}
+.park-world[data-view='island'] > .park-world__drawer--parcels:has(.park-branch) {
+  width: clamp(250px, 34vw, 322px);
+  inset-block-end: var(--park-hud-bottom);
+  max-block-size: calc(100% - var(--park-hud-bottom) - var(--park-hud-top));
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.park-world[data-view='island']:has(.park-branch) .park-hud__zoom {
+  inset-inline-end: calc(var(--park-hud-right) + clamp(250px, 34vw, 322px) + 6px);
+}
+.park-branch-tabs,
+.park-branch__vehicles,
+.park-branch__links {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.park-branch-tabs {
+  margin-bottom: 9px;
+}
+.park-branch {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.park-branch select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--park-hud-line);
+  border-radius: 7px;
+  padding: 5px 8px;
+  color: #fff7dd;
+  background: #4f3c26;
+  font-weight: 700;
+}
+.park-branch-tabs button,
+.park-branch button:not(.park-rides__action) {
+  border: 1px solid var(--park-hud-line);
+  min-height: 40px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  background: #fff3d911;
+  color: #ffefcc;
+  font-weight: 700;
+}
+.park-branch button[aria-pressed='true'],
+.park-branch-tabs button[aria-pressed='true'] {
+  background: #745331;
+  color: #ffdb85;
+  border-color: #f9ca79;
+}
+.park-branch button:disabled:not([aria-pressed='true']),
+.park-branch-tabs button:disabled {
+  opacity: 0.58;
+}
+.park-branch__row,
+.park-branch__estimate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.park-branch__estimate {
+  border-top: 1px solid var(--park-hud-line);
+  padding-top: 7px;
+}
+.park-branch__row .park-branch__status,
+.park-branch [role='timer'] {
+  color: #ffdb85;
+  font-weight: 700;
+}
+.park-branch__vehicles button {
+  display: grid;
+  justify-items: center;
+}
+.park-branch__vehicles button span,
+.park-branch small,
+.park-branch__estimate span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--park-hud-muted);
+}
+.park-branch__vehicles button span:last-child {
+  color: #ffdb85;
+  font-weight: 700;
+}
+.park-world__drawer .park-branch p {
+  margin: 0;
+}
+.park-world__drawer .park-branch [role='alert'] {
+  color: #ffbc91;
+}
+@media (orientation: portrait) {
+  .park-world[data-view='island'] > .park-world__drawer--parcels:has(.park-branch) {
+    width: calc(100% - var(--park-hud-left) - var(--park-hud-right));
+    max-block-size: 47%;
+  }
+  .park-world[data-view='island']:has(.park-branch) .park-hud__zoom {
+    inset-inline-end: var(--park-hud-right);
+    inset-block-end: calc(47% + var(--park-hud-bottom) + 6px);
+  }
+}

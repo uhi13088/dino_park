@@ -1,13 +1,19 @@
 import type { Prisma } from '@prisma/client';
-import { REPEAT_SYNTHESIS_FOCI, Rarity, type RepeatSynthesisFocus } from '@dino-park/shared';
+import {
+  REPEAT_SYNTHESIS_FOCI,
+  Rarity,
+  type HybridGuidance,
+  type RepeatSynthesisFocus,
+} from '@dino-park/shared';
 import {
   getTechnology,
   facilityQuote,
   getResearchFacilityUpgrade,
   getBuildingById,
   getDinosaurById,
-  canUseExperimentalHybridParent,
+  canPairExperimentalHybridParents,
   getExperimentalHybridDesign,
+  hybridGuidanceOdds,
 } from '@dino-park/game-data';
 import { readResearch } from '../research/read-research';
 import {
@@ -32,7 +38,7 @@ export async function investmentCost(
   key: string,
 ): Promise<ProtectedCost | undefined> {
   if (key === 'none') return { key, gold: 0, title: '보호할 목표 없음', wood: 0, stone: 0 };
-  const [kind, id, raw, focus, tier] = key.split(':');
+  const [kind, id, raw, focus, tier, ...guidance] = key.split(':');
   if (kind === 'hybrid') {
     if (
       !REPEAT_SYNTHESIS_FOCI.includes(focus as RepeatSynthesisFocus) ||
@@ -45,14 +51,7 @@ export async function investmentCost(
     const [a, b] = [id, raw].map((x) =>
       getDinosaurById(parents.find((d) => d.id === x)?.speciesId ?? ''),
     );
-    if (
-      !a ||
-      !b ||
-      a.id === b.id ||
-      !canUseExperimentalHybridParent(a) ||
-      !canUseExperimentalHybridParent(b)
-    )
-      return;
+    if (!a || !b || !canPairExperimentalHybridParents(a, b)) return;
     const parkId = parents[0].parkId;
     const recipe = await tx.experimentalHybridLineage.findUnique({
       where: { key: lineageKey([a.id, b.id], focus, tier) },
@@ -63,17 +62,34 @@ export async function investmentCost(
       (await tx.experimentalHybridRecipe.findUnique({
         where: { parkId_lineageId: { parkId, lineageId: recipe.id } },
       }));
+    const { context } = await readResearch(tx, userId, now);
     const design = getExperimentalHybridDesign(
       a,
       b,
       focus as RepeatSynthesisFocus,
       tier,
       !!known,
-      (await readResearch(tx, userId, now)).context.completed,
+      context.completed,
+      context.labLevel,
     );
-    if (design)
-      return { key, title: a.nameKo + ' × ' + b.nameKo, gold: design.cost.gold, wood: 0, stone: 0 };
-    return;
+    if (!design) return;
+    if (guidance.length) {
+      const [environment, quality] = guidance;
+      if (
+        guidance.length !== 2 ||
+        !hybridGuidanceOdds(
+          design.species,
+          {
+            environment: environment as HybridGuidance['environment'],
+            quality: Number(quality),
+          },
+          context.labLevel,
+          context.completed,
+        )
+      )
+        return;
+    }
+    return { key, title: a.nameKo + ' × ' + b.nameKo, gold: design.cost.gold, wood: 0, stone: 0 };
   }
   const level = Number(raw);
   const { park, pending, context } = await readResearch(tx, userId, now);

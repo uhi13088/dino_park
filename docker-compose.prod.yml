@@ -17,6 +17,8 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       JWT_SECRET: ${JWT_SECRET}
+      HYBRID_ART_PROVIDER: ${HYBRID_ART_PROVIDER:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
       - '4000:4000'
     depends_on:

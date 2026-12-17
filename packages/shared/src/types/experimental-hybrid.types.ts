@@ -1,3 +1,4 @@
+import type { DinosaurWelfareEnvironment } from './habitat-welfare.types';
 import type { Rarity } from './common.types';
 import type { MaterialQuality, ResearchMaterial } from './codex.types';
 import type { DinosaurCompetitiveStats, DinosaurSpecies } from './dinosaur.types';
@@ -8,9 +9,27 @@ export type ExperimentalHybridTier = Rarity.EPIC | Rarity.LEGENDARY;
 export const EXPERIMENTAL_HYBRID_LISTING_MIN_GOLD = 100;
 export const EXPERIMENTAL_HYBRID_LISTING_MAX_GOLD = 1_000_000;
 
+export interface HybridGuidance {
+  environment: DinosaurWelfareEnvironment;
+  quality: MaterialQuality;
+}
+
+export interface HybridGuidanceOdds extends HybridGuidance {
+  /** Percent chance of the guided environment dominating, conditional on birth. */
+  chance: number;
+  materialBonus: number;
+  labBonus: number;
+  researchBonus: number;
+  /** Effective percentage points after the cap. Older jobs do not have these fields. */
+  parentBonus?: number;
+  figureBonus?: number;
+}
+
 export interface ExperimentalHybridIdentity {
+  /** Only on a received individual. Never part of the recipe or lineage. */
+  affinity?: Partial<Record<DinosaurWelfareEnvironment, number>>;
   species: DinosaurSpecies;
-  artwork: { idleUrl: string; width: number } | null;
+  artwork: { idleUrl: string; width: number; sheetUrl?: string; modelUrl?: string } | null;
   parentSpeciesIds: string[];
   focus: RepeatSynthesisFocus;
 }
@@ -20,6 +39,7 @@ export interface ExperimentalHybridSelection {
   focus: RepeatSynthesisFocus;
   tier: ExperimentalHybridTier;
   stabilizer?: boolean;
+  guidance?: HybridGuidance;
 }
 
 export interface ExperimentalHybridStart extends ExperimentalHybridSelection {
@@ -46,6 +66,7 @@ export interface HybridHabitatOption {
 }
 
 export interface ExperimentalHybridQuote {
+  guidance?: HybridGuidanceOdds;
   habitats?: HybridHabitatOption[];
   selection: ExperimentalHybridSelection;
   design: ExperimentalHybridIdentity | null;
@@ -66,6 +87,7 @@ export interface ExperimentalHybridQuote {
 
 export interface ExperimentalHybridParent {
   id: string;
+  level?: number;
   speciesId: string;
   name: string;
   nameKo: string;

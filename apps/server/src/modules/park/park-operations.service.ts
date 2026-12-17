@@ -1,3 +1,7 @@
+import { BranchTransit, splitTraffic, suspendRoute } from './park-branch-transit';
+import { branchExhibits } from './park-branch-exhibits';
+import { readBranch, storeBranch } from './park-branch-state';
+import { settleResearchReservation } from '../research/research-reservation';
 import { teamInclude, teamOf, support } from '../great-figure/figure-support';
 import { fieldTraining } from '../great-figure/field-training';
 import { settleSupport } from '../great-figure/support-work';
@@ -87,6 +91,8 @@ import {
 } from '../great-figure/great-figure-qualification';
 import {
   admissionDiagnosis,
+  parkSecurity,
+  parkExhibitRiskPoints,
   admissionResearch,
   admissionSnapshot,
   authoredRoadReservedTiles,
@@ -104,6 +110,7 @@ import {
   firstExhibitionSelection,
   footprint,
   localBuildingFootprint,
+  sameParkArea,
   type AdmissionWorld,
 } from './park-admission.logic';
 import {
@@ -116,7 +123,13 @@ import { ParkRideSettlement, RIDE_EVENT_EPSILON_MS } from './park-ride-settlemen
 import { ParkResortSettlement } from './park-resort-settlement';
 import { GuestFacilityVisits, type GuestFacilityStop } from './park-guest-facility-visits';
 import { ParkIceCreamSettlement, type IceCreamRoute } from './park-ice-cream.logic';
-import { readHarborUpgrade } from './park-harbor.logic';
+import { ParkGateQueue } from './park-gate-traffic';
+import {
+  harborRecord,
+  readFirstSailing,
+  readHarborUpgrade,
+  setFirstSailing,
+} from './park-harbor.logic';
 import {
   assertNormalParkOperation,
   readRecoveryLoan,
@@ -273,7 +286,7 @@ function settleAdmissionInterval(
   visitSeconds: number,
   goldCapacity: number,
   rides: ParkRideSettlement | null,
-  previousPaidAdmissions: number,
+  previousMainAdmissions: number,
   resort: ParkResortSettlement | null,
   reserveResortRooms: boolean,
   iceCream: ParkIceCreamSettlement,
@@ -283,7 +296,11 @@ function settleAdmissionInterval(
   iceCreamRank: number,
   usedIceCream: (ticket: number, at: number, rank: number) => void,
   progress?: OutcomeLedger,
+  sailing?: { queue: ParkGateQueue; harbor: ParkHarborResponse; forecast: number },
+  branch?: BranchTransit,
 ) {
+  // Local facilities serve only main-gate visitors, even on a shared ferry.
+  let mainTicket = previousMainAdmissions;
   const choices = [...stops.values()].sort(
     (a, b) =>
       a.distance - b.distance ||
@@ -300,10 +317,23 @@ function settleAdmissionInterval(
   let peakOccupancy = ledger.departures.length - ledger.departureHead;
   // Event timestamps keep queue, receipts and occupancy independent of polling intervals.
   while (elapsed < duration) {
-    const arrivalRate = hasGoldRoomForTicket(ledger.gold, goldCapacity, ticketPrice)
-      ? visitorsPerSecond
-      : 0;
-    const untilArrival = arrivalRate > 0 ? (1 - ledger.visitorCarry) / arrivalRate : Infinity;
+    const now = start + elapsed * 1000;
+    branch?.advance(now, ledger.gold, goldCapacity);
+    const serving =
+      visitorsPerSecond > 0 && hasGoldRoomForTicket(ledger.gold, goldCapacity, ticketPrice);
+    const ferry = serving ? sailing : undefined;
+    ferry?.queue.dispatch(now, ferry.harbor, ferry.forecast, branch?.reserve);
+    const routeChange = branch?.nextAt(now, ledger.gold, serving) ?? Infinity;
+    const untilBranch = Math.max(0, (routeChange - now) / 1000);
+    const untilFerry = ferry ? (ferry.queue.nextChangeAt(now) - start) / 1000 - elapsed : Infinity;
+    const arrivalRate = serving && (!ferry || ferry.queue.ready(now)) ? visitorsPerSecond : 0;
+    // A busy gate may hold a single completed check-in, never bank a stream of
+    // tickets while the exhibits are full. A departure releases that guest.
+    const vacancy = ledger.departures.length - ledger.departureHead < capacity;
+    const untilArrival =
+      arrivalRate > 0 && (vacancy || ledger.visitorCarry < 1 - EVENT_EPSILON)
+        ? Math.max(0, 1 - ledger.visitorCarry) / arrivalRate
+        : Infinity;
     // A full vault pauses gate operations and their upkeep. Keeping the full balance
     // available makes upgrades priced at exactly the vault limit purchasable.
     const upkeepRate = ledger.gold === goldCapacity ? 0 : upkeepPerSecond;
@@ -316,7 +346,7 @@ function settleAdmissionInterval(
       ((resort?.nextCheckoutAt() ?? Infinity) - start) / 1000 - elapsed,
     );
     // Empty, closed parks settle elapsed upkeep phase without visiting every unpaid tick.
-    if (!arrivalRate && !ledger.gold && nextCheckout === Infinity && untilResort === Infinity) {
+    if (!serving && !ledger.gold && nextCheckout === Infinity && untilResort === Infinity) {
       const carried = ledger.upkeepCarry + upkeepRate * (duration - elapsed);
       ledger.upkeepCarry = Math.max(0, carried - Math.floor(carried + EVENT_EPSILON));
       clearDepartures(ledger, end);
@@ -330,12 +360,14 @@ function settleAdmissionInterval(
     const seconds = Math.min(
       duration - elapsed,
       untilArrival,
+      untilFerry,
+      untilBranch,
       untilUpkeep,
       untilDeparture,
       untilRide,
       untilResort,
     );
-    ledger.visitorCarry += arrivalRate * seconds;
+    ledger.visitorCarry = Math.min(1, ledger.visitorCarry + arrivalRate * seconds);
     ledger.upkeepCarry += upkeepRate * seconds;
     elapsed += seconds;
     const at = start + elapsed * 1000;
@@ -350,21 +382,26 @@ function settleAdmissionInterval(
       }
     }
     let paidAdmission = false;
-    if (ledger.visitorCarry >= 1 - EVENT_EPSILON) {
-      ledger.visitorCarry = Math.max(0, ledger.visitorCarry - 1);
-      if (ledger.departures.length - ledger.departureHead < capacity) {
-        if (ticketPrice) {
-          bookOperatingGold(ledger, ticketPrice);
-          ledger.admissionGold += ticketPrice;
-          ledger.visitors++;
-          paidAdmission = true;
-        } else {
-          ledger.recoveryVisitors++;
-        }
-        ledger.departures.push(at + visitSeconds * 1000);
-        peakOccupancy = Math.max(peakOccupancy, ledger.departures.length - ledger.departureHead);
+    if (
+      arrivalRate &&
+      ledger.visitorCarry >= 1 - EVENT_EPSILON &&
+      ledger.departures.length - ledger.departureHead < capacity
+    ) {
+      ledger.visitorCarry = 0;
+      ferry?.queue.admit(at, at + visitSeconds * 1000, ticketPrice);
+      if (ticketPrice) {
+        bookOperatingGold(ledger, ticketPrice);
+        ledger.admissionGold += ticketPrice;
+        ledger.visitors++;
+        mainTicket++;
+        paidAdmission = true;
+      } else {
+        ledger.recoveryVisitors++;
       }
+      ledger.departures.push(at + visitSeconds * 1000);
+      peakOccupancy = Math.max(peakOccupancy, ledger.departures.length - ledger.departureHead);
     }
+    branch?.advance(at, ledger.gold, goldCapacity);
     if (resort) {
       checkoutResort(ledger, resort, at, goldCapacity);
       if (paidAdmission && reserveResortRooms) resort.offerToPaidVisitor(at);
@@ -372,11 +409,11 @@ function settleAdmissionInterval(
     if (rides) {
       if (at < end - RIDE_EVENT_EPSILON_MS) checkoutRides(ledger, rides, at, goldCapacity);
       if (paidAdmission) {
-        rides.offerToPaidVisitor(previousPaidAdmissions + ledger.visitors, at, visitSeconds);
+        rides.offerToPaidVisitor(mainTicket, at, visitSeconds);
       }
     }
     if (paidAdmission) {
-      const ticket = previousPaidAdmissions + ledger.visitors;
+      const ticket = mainTicket;
       progress?.offer(ticket, at, visitSeconds);
       const cost = stallRoute?.bay ? iceCream.offer(stallRoute, at, ledger.gold) : 0;
       if (cost) {
@@ -479,6 +516,10 @@ export class ParkOperationsService {
     const wallTime = now ?? new Date();
     const from = park.economySettledAt?.getTime() ?? wallTime.getTime();
     const end = Math.max(from, wallTime.getTime());
+    if (park.researchReservation) {
+      const started = await settleResearchReservation(tx, park, userId, end);
+      if (started) park.technologyResearch.push(started);
+    }
     // Promotion settles the previous level before granting XP. The last settlement is
     // also a safe lower bound for existing saves that predate per-level activity.
     if (
@@ -539,6 +580,9 @@ export class ParkOperationsService {
       if (recoveryAt(at)) return 0;
       return at < onlineUntil ? PARK_ADMISSION.ticketPrice : PARK_ADMISSION.offlineTicketPrice;
     };
+    const site = structuredClone(readBranch(park.harborService));
+    const branchStartGuests = site?.totalVisitors ?? 0;
+    const branchStartFees = site?.operatingGold ?? 0;
     const savedLoan = readRecoveryLoan(park.recoveryLoan);
     const repayment = savedLoan.principal ? new ParkRecoveryRepayment(savedLoan) : undefined;
     if (!recoveryAt(from)) repayment?.begin(from);
@@ -567,6 +611,16 @@ export class ParkOperationsService {
       departures: readDepartures(park.visitorDepartures),
       departureHead: 0,
     };
+    const queue =
+      park.isOpen && !recoveryOpening
+        ? new ParkGateQueue(park.harborService, from, ledger.departures)
+        : undefined;
+    // An already-open save predating the manifest has a crossing in progress.
+    // Even if the vault is full the passengers can still disembark and wait.
+    if (queue && !harborRecord(park.harborService).gate) {
+      const opening = admissionSnapshot(park, from);
+      queue.dispatch(from, opening.harbor, opening.visitorsPerMinute);
+    }
     let afterCare = park;
     let keeperFeedGold = 0;
     let roundIndex = 0;
@@ -760,6 +814,7 @@ export class ParkOperationsService {
         if (resort) checkoutResort(ledger, resort, a, goldCapacity);
         // A completed vault keeps its operating pause through care and world-state transitions.
         if (ledger.ticketPrice && ledger.gold === goldCapacity && !rides?.hasPendingRide()) {
+          if (site) suspendRoute(site, b);
           visits?.pause(a);
           repayment?.closeDue(a);
           clearDepartures(ledger, b);
@@ -776,7 +831,7 @@ export class ParkOperationsService {
           : a < onlineUntil
             ? 1
             : getOfflineMaintenanceRate(park.level);
-        const visitorRate =
+        let visitorRate =
           a < onlineUntil
             ? snapshot.visitorsPerMinute
             : getOfflineAdmissionRate(
@@ -785,7 +840,45 @@ export class ParkOperationsService {
                 snapshot.isRecovery,
                 snapshot.offlineBoost,
               );
+        let forecast = snapshot.visitorsPerMinute;
+        let transit: BranchTransit | undefined;
+        if (site) {
+          const local =
+            site.open &&
+            site.vehicle &&
+            queue &&
+            visitorRate > 0 &&
+            snapshot.admittingVisitors &&
+            !snapshot.isRecovery
+              ? branchExhibits(afterCare, site, a)
+              : null;
+          if (local?.capacity && local.demandPerMinute > 0) {
+            const rates = splitTraffic(snapshot, site, local, park.level, a < onlineUntil);
+            visitorRate = rates.main;
+            forecast = rates.forecast;
+            transit = new BranchTransit(
+              site,
+              local,
+              rates.local,
+              snapshot.visitSeconds,
+              (amount) => {
+                bookOperatingGold(ledger, amount);
+                if (amount > 0) {
+                  ledger.admissionGold += amount;
+                  ledger.visitors++;
+                } else ledger.maintenance -= amount;
+              },
+              (id, species, at) => {
+                progress?.recordExhibitArrival(id, species, at);
+                achievedMilestones.add(personalExhibitVisitFlag(id));
+                for (const s of species) achievedMilestones.add(growthPaidSpeciesFlag(s));
+                if (park.level >= 20) paidGuideExhibits.set(id, false);
+              },
+            );
+          } else suspendRoute(site, b);
+        }
         const previouslyPaid = ledger.visitors;
+        const previousBranch = site?.totalVisitors ?? 0;
         const trading = () =>
           ledger.admissionGold +
           ledger.rideGold +
@@ -819,7 +912,7 @@ export class ParkOperationsService {
           snapshot.visitSeconds,
           goldCapacity,
           rides,
-          park.totalVisitors,
+          park.totalVisitors + previouslyPaid - previousBranch,
           resort,
           snapshot.harbor.level === 3 && !!snapshot.resortPath,
           iceCream,
@@ -849,6 +942,8 @@ export class ParkOperationsService {
               });
           },
           visits,
+          queue && { queue, harbor: snapshot.harbor, forecast },
+          transit,
         );
         if (
           doctor &&
@@ -867,14 +962,16 @@ export class ParkOperationsService {
           );
         }
         if (snapshot.admittingVisitors && !snapshot.isRecovery) {
+          const mainPaid =
+            ledger.visitors - previouslyPaid - ((site?.totalVisitors ?? 0) - previousBranch);
           if (countNet && progress && progress.projectAreas.length >= 3)
             opening.net += trading() - prior;
-          if (training && ledger.visitors > previouslyPaid) {
+          if (training && mainPaid > 0) {
             for (const id of snapshot.fieldStaff) {
-              training.worker.admit(id, ledger.visitors - previouslyPaid);
+              training.worker.admit(id, mainPaid);
             }
           }
-          if (ledger.visitors > previouslyPaid) {
+          if (mainPaid > 0) {
             const watched = admissionDiagnosis(
               snapshot,
               undefined,
@@ -1034,6 +1131,12 @@ export class ParkOperationsService {
       initialRoads?.boundaryReady && initialRoads.connectedHabitatIds.length
         ? initialRoads.pathTiles
         : undefined;
+    const routeGold = (site?.operatingGold ?? 0) - branchStartFees;
+    const branchIncome =
+      ((site?.totalVisitors ?? 0) - branchStartGuests) * PARK_ADMISSION.ticketPrice;
+    const harborWithBranch = site
+      ? (storeBranch(park.harborService, site) as Prisma.JsonObject)
+      : park.harborService;
     const resortUpdate = resort?.update();
     const iceCreamUpdate = iceCream.update();
     await tx.park.update({
@@ -1043,6 +1146,10 @@ export class ParkOperationsService {
         ...(heartbeat
           ? { onlineUntil: new Date(end + PARK_ADMISSION.onlineGraceSeconds * 1000) }
           : {}),
+        ...((queue || site) && {
+          harborService:
+            queue?.save(harborWithBranch, end) ?? (harborWithBranch as Prisma.InputJsonObject),
+        }),
         visitorRemainder: ledger.visitorCarry,
         visitorDepartures: ledger.departures.slice(ledger.departureHead),
         maintenanceRemainder: ledger.upkeepCarry,
@@ -1083,11 +1190,13 @@ export class ParkOperationsService {
           getStorageLimits(park.buildings, end, park.technologyResearch).goldCapacity &&
         operatingCosts + Math.max(0, repaymentMovement) <= currency.gold;
       const credits = [
-        { amount: gross, reason: '방문객 입장료' },
+        { amount: gross - branchIncome, reason: '방문객 입장료' },
+        { amount: branchIncome, reason: '지점 입장료' },
         { amount: rideGold, reason: '공룡 탑승료' },
         { amount: resortGold, reason: '리조트 숙박료' },
       ];
-      const upkeep = { amount: -maintenance, reason: '파크 운영 유지비' };
+      const upkeep = { amount: -maintenance + routeGold, reason: '파크 운영 유지비' };
+      const transport = { amount: -routeGold, reason: '지점 차량 운행비' };
       const stall = { amount: -iceCreamSupplies, reason: '아이스크림 가게 운영비' };
       const feed = { amount: -keeperFeedGold, reason: '사육사 사료비' };
       const bank = {
@@ -1102,11 +1211,12 @@ export class ParkOperationsService {
       const receipts = upkeepFirst
         ? [
             upkeep,
+            transport,
             stall,
             feed,
             ...(repaymentMovement > 0 ? [bank, ...credits] : [...credits, bank]),
           ]
-        : [...credits, upkeep, stall, feed, bank];
+        : [...credits, upkeep, transport, stall, feed, bank];
       for (const { amount, reason } of receipts) {
         if (!amount) continue;
         balanceAfter += amount;
@@ -1405,6 +1515,22 @@ export class ParkOperationsService {
     const ticketPrice = snapshot.isRecovery ? 0 : PARK_ADMISSION.ticketPrice;
     const admissionPaused = !hasGoldRoomForTicket(currency.gold, goldCapacity, ticketPrice);
     const harbor = snapshot.harbor;
+    if (!snapshot.isRecovery) {
+      const settled = park.economySettledAt?.getTime() ?? at;
+      const departures = readDepartures(park.visitorDepartures);
+      const queue = new ParkGateQueue(park.harborService, settled, departures);
+      const rate = admissionPaused ? 0 : snapshot.visitorsPerMinute;
+      if (rate) queue.dispatch(settled, harbor, rate);
+      const vacancyAt =
+        departures.length >= snapshot.occupancyCapacity
+          ? (departures[departures.length - snapshot.occupancyCapacity] ?? Infinity)
+          : settled;
+      harbor.traffic = queue.snapshot(settled, rate, park.visitorRemainder, vacancyAt);
+    }
+    const firstSailingAt =
+      park.isOpen && !snapshot.isRecovery ? readFirstSailing(park.harborService, at) : null;
+    if (firstSailingAt !== null && at - firstSailingAt < 60_000)
+      harbor.openingElapsedSeconds = (at - firstSailingAt) / 1000;
     const managedHabitat = park.buildings.find((building) => readHabitatEnrichment(building));
     const resortBuilding = park.buildings.find(
       ({ typeId }) => typeId === PARK_RESORT.buildingTypeId,
@@ -1520,6 +1646,10 @@ export class ParkOperationsService {
         capacity: goldCapacity,
         admissionPaused,
       },
+      security: {
+        used: parkExhibitRiskPoints(park, at),
+        capacity: parkSecurity(park.buildings, at)?.riskCapacity ?? 0,
+      },
       parkLevel: park.level,
       firstVisitorsGoal: {
         current: Math.min(
@@ -1607,6 +1737,7 @@ export class ParkOperationsService {
       ? footprint({ ...source, positionX: x, positionY: y })
       : getBoundaryRectangleTiles({ x, y, ...size });
     if (
+      !sameParkArea(world, proposed) ||
       !proposed.every((tile) =>
         ownsParkTile(
           world.gridSizeX,
@@ -1638,7 +1769,7 @@ export class ParkOperationsService {
 
   async setOpen(userId: string, isOpen: boolean) {
     return this.prisma.$transaction(async (tx) => {
-      const { recoveryOpening } = await this.settleInTransaction(tx, userId, true);
+      const { recoveryOpening, settledAt } = await this.settleInTransaction(tx, userId, true);
       if (recoveryOpening) {
         if (!isOpen) assertNormalParkOperation({ recoveryOpening });
         return this.readOperationsInTransaction(tx, userId);
@@ -1652,12 +1783,34 @@ export class ParkOperationsService {
           technologyResearch: admissionResearch,
         },
       });
-      const snapshot = admissionSnapshot(park, Date.now());
+      const at = settledAt.getTime();
+      const snapshot = admissionSnapshot(park, at);
       if (isOpen && !snapshot.canOpen)
         throw new BadRequestException(snapshot.requirements.join(' '));
+      const queue = new ParkGateQueue(
+        park.harborService,
+        at,
+        readDepartures(park.visitorDepartures),
+      );
+      queue.reset(at);
+      const site = structuredClone(readBranch(park.harborService));
+      if (site && !isOpen) suspendRoute(site, at);
+      if (isOpen) {
+        const opening = admissionSnapshot({ ...park, isOpen: true }, at);
+        queue.dispatch(at, opening.harbor, opening.visitorsPerMinute);
+      }
+      const nextHarbor = setFirstSailing(park.harborService, isOpen ? at : null);
+      if (site) nextHarbor.branch = site as unknown as Prisma.JsonObject;
       await tx.park.update({
         where: { id: park.id },
-        data: { isOpen, ...(isOpen ? { admissionCareCompleted: true } : {}) },
+        data: {
+          isOpen,
+          ...(isOpen && { admissionCareCompleted: true }),
+          ...(park.isOpen !== isOpen && {
+            visitorRemainder: 0,
+            harborService: queue.save(nextHarbor, at),
+          }),
+        },
       });
       return this.readOperationsInTransaction(tx, userId);
     });
@@ -1698,7 +1851,11 @@ export class ParkOperationsService {
       )
         throw new BadRequestException('보유 부지 안에서 관람길을 편집해주세요.');
       const snapshot = admissionSnapshot(park, settledAt.getTime());
+      const branch = readBranch(park.harborService);
+      if (branch && removeKeys.has(roadTileKey(branch.gate)))
+        throw new BadRequestException('지점 매표소는 관람길의 시작점이라 지울 수 없어요.');
       const blocked = new Set(snapshot.roadBlockedTiles.map(roadTileKey));
+      for (const tile of branch?.road.tiles ?? []) blocked.add(roadTileKey(tile));
       const current = readParkRoadTiles(park.roadLayout) ?? snapshot.pathTiles;
       const next = new Map(current.map((tile) => [roadTileKey(tile), tile]));
       let changed = false;

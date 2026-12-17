@@ -1,6 +1,11 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Building } from '@prisma/client';
-import { habitatExpansionGold } from '@dino-park/shared';
+import {
+  MARINE_AQUARIUM_TYPE_ID,
+  getDinosaurById,
+  getExperimentalHybridDesign,
+} from '@dino-park/game-data';
+import { Rarity, habitatExpansionGold } from '@dino-park/shared';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { ResourcesService } from '../resources/resources.service';
 import { habitatPlacementWelfare } from '../dinosaur/dinosaur-welfare-placement.logic';
@@ -37,6 +42,7 @@ function fixture() {
       ),
     },
     currency: { findUniqueOrThrow: jest.fn(async () => ({ gold })) },
+    parkGrowthClaim: { findMany: jest.fn(async () => []), createMany: jest.fn() },
   };
   const prisma = {
     $transaction: jest.fn(async (work) => work(tx)),
@@ -57,7 +63,64 @@ function fixture() {
   return { park, service, resources, operations, tx };
 }
 
-describe('modular land habitat expansion', () => {
+describe('modular habitat expansion', () => {
+  it('charges only the nine added water tiles and gives a giant hybrid adequate space', async () => {
+    const { park, service, resources } = fixture();
+    const design = getExperimentalHybridDesign(
+      getDinosaurById('quetzalcoatlus')!,
+      getDinosaurById('mosasaurus')!,
+      'balanced',
+      Rarity.EPIC,
+      false,
+    )!;
+    const species = { ...design.species, id: 'hybrid-aquatic' };
+    park.level = 30;
+    const aquarium = { ...building('tank', MARINE_AQUARIUM_TYPE_ID, 8, 8), level: 15 };
+    park.buildings[0] = aquarium;
+    park.dinosaurs[0] = {
+      ...dinosaur('aquatic', species.id),
+      hybridSpecies: JSON.parse(
+        JSON.stringify({
+          species,
+          parentSpeciesIds: design.parentSpeciesIds,
+          focus: design.focus,
+          artwork: null,
+          affinity: { flight: 30, water: 70 },
+        }),
+      ),
+    };
+    const initial = await service.get('user', 'tank');
+    expect(initial).toMatchObject({
+      availableArea: 16,
+      minimumArea: 16,
+      adequateArea: 25,
+      welfare: {
+        status: 'warning',
+        issues: [{ code: 'adequate-space', environment: 'water', amount: 9 }],
+      },
+    });
+    const extraTiles = [
+      ...[-1, 0, 1, 2, 3].map((x) => ({ x, y: -1 })),
+      ...[0, 1, 2, 3].map((y) => ({ x: -1, y })),
+    ];
+    const result = await service.save('user', 'tank', {
+      revision: 0,
+      extraTiles,
+      quotedGold: 9800,
+    });
+    expect(result).toMatchObject({
+      availableArea: 25,
+      minimumArea: 16,
+      adequateArea: 25,
+      paidTiles: 9,
+      gold: 10200,
+      welfare: { status: 'allowed', occupants: [{ dinosaurId: 'aquatic', targetStress: 0 }] },
+    });
+    expect(resources.spendGold).toHaveBeenCalledTimes(1);
+    expect(admissionSnapshot(park, AT).roadBlockedTiles).toContainEqual({ x: 7, y: 7 });
+    expect(footprint(aquarium)).toHaveLength(25);
+  });
+
   it('prices the three bands and combines permanent credit with a second same-type habitat', async () => {
     const { service, park, resources } = fixture();
     park.buildings.push(
@@ -139,7 +202,7 @@ describe('modular land habitat expansion', () => {
 
   it('rejects foreign, locked, disconnected, hollow and occupied layouts with no debit', async () => {
     const { service, park, resources } = fixture();
-    await expect(service.get('user', 'foreign')).rejects.toThrow('내 육상 서식지');
+    await expect(service.get('user', 'foreign')).rejects.toThrow('내 서식지');
     park.level = 9;
     expect(
       (await service.get('user', 'grass', { revision: 0, extraTiles: topRow })).issues[0],

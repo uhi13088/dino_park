@@ -15,7 +15,6 @@ const CREATURE_CLEARANCE = { x: 40, y: 23 };
 const HOME_REST_MS = 1100;
 const AWAY_REST_MS = 1700;
 const WALK_PIXELS_PER_SECOND = 27;
-const WALK_FRAME_MS = 120;
 
 type Point = { x: number; y: number };
 type GridSize = { width: number; height: number };
@@ -27,7 +26,7 @@ export interface ParasaurolophusWalkRoute {
   destination: Point;
 }
 
-/** Find a short level-looking track so the two facing directions can share the same frames. */
+/** Find a short level-looking track inside the habitat. */
 export function findParasaurolophusWalk(
   dinosaur: Dinosaur,
   buildings: Building[],
@@ -135,17 +134,16 @@ export function findParasaurolophusWalk(
 export function sampleParasaurolophusWalk(
   route: ParasaurolophusWalkRoute,
   elapsedMs: number,
-  frameCount: number,
-): { position: Point; facingRight: boolean; frame: number | null } {
+): { position: Point; facingRight: boolean; walking: boolean } {
   const { home, destination } = route;
   const walkMs = (Math.abs(destination.x - home.x) / WALK_PIXELS_PER_SECOND) * 1000;
   const timeInLoop = elapsedMs % (HOME_REST_MS + AWAY_REST_MS + 2 * walkMs);
   const facesOut = destination.x > home.x;
-  if (timeInLoop < HOME_REST_MS) return { position: home, facingRight: facesOut, frame: null };
+  if (timeInLoop < HOME_REST_MS) return { position: home, facingRight: facesOut, walking: false };
 
   const awayMs = timeInLoop - HOME_REST_MS - walkMs;
   if (awayMs >= 0 && awayMs < AWAY_REST_MS)
-    return { position: destination, facingRight: facesOut, frame: null };
+    return { position: destination, facingRight: facesOut, walking: false };
 
   const returning = awayMs >= AWAY_REST_MS;
   const legTime = returning ? awayMs - AWAY_REST_MS : timeInLoop - HOME_REST_MS;
@@ -153,6 +151,6 @@ export function sampleParasaurolophusWalk(
   return {
     position: { x: home.x + (destination.x - home.x) * progress, y: home.y },
     facingRight: returning ? !facesOut : facesOut,
-    frame: Math.floor(legTime / WALK_FRAME_MS) % frameCount,
+    walking: true,
   };
 }

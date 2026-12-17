@@ -301,3 +301,16 @@ export function getScoutFuelCost(spotId: string, missionId: string): number {
   if (mission.gate?.research?.id === 'exp-deep-expedition') return 10;
   return deepSeaSpotIds.has(spotId) ? 5 : 0;
 }
+
+// The free-survey pool reuses the same egg and research rules. Do not add these to
+// SCOUT_MISSIONS: they are outcomes, not individually selectable dispatch targets.
+export function discoveryEgg(speciesId: string, group: string, rarity: string) {
+  const branch = group === 'herbivore' ? 'herbivore' : 'carnivore';
+  const gate =
+    rarity === 'epic'
+      ? researched('gene-epic-natural', 2)
+      : rarity === 'legendary'
+        ? researched('gene-legend-natural', 3)
+        : researched('gene-' + rarity + '-' + branch, 1);
+  return naturalEgg('outcome:' + speciesId, speciesId, gate);
+}

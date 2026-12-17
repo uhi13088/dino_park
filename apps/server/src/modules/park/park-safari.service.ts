@@ -105,7 +105,10 @@ function safariPlacementMap(park: SafariPark, at: number) {
   const solidTiles = park.buildings.flatMap(footprint);
   const protectedTiles = [
     ...new Map(
-      [...admission.pathTiles, ...(exit ? [exit] : [])].map((tile) => [key(tile), tile]),
+      [...admission.pathTiles, ...admission.reservedRoad, ...(exit ? [exit] : [])].map((tile) => [
+        key(tile),
+        tile,
+      ]),
     ).values(),
   ];
   const blocked = [

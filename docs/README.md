@@ -2,9 +2,15 @@
 
 문서 체계 정리: 2026-11-17. **최신 기획은 `current/`부터 읽는다.** 기획 버전 `0.6`는 재정비 문서의 버전이며, 앱의 출시 버전이나 구현 완료를 뜻하지 않는다.
 
-## 페이지형 통합 가이드북
+## 웹 플레이 가이드
 
-열람과 편집은 **[Word 가이드북](guidebook/output/dino-park-guidebook.docx)**을 기준으로 한다. 탐색 창에는 장과 핵심 제목을 두고, 본문 2쪽에는 장 목차, 3쪽에는 빠른 찾기를 둔다. 개별 항목은 장 안내와 이름 색인에서 찾는다. [인쇄용 PDF](guidebook/output/dino-park-guidebook.pdf)와 [갱신 절차](guidebook/README.md)를 함께 제공한다. 기획을 바꿀 때는 아래 담당 원천을 수정하고 같은 작업에서 가이드북을 갱신한다.
+플레이어 안내의 기준은 **[웹 플레이 가이드](http://127.0.0.1:62175/#guide)**다. 저장소 루트에서 `corepack pnpm playbook`을 실행하면 로컬 서버가 원본 변경을 감지한다.
+
+1. 게임을 수정할 때 아래 담당 문서(`docs/current/*.md`)와 게임 데이터에서 규칙과 수치를 확인한다.
+2. 같은 작업에서 `docs/playbook/guide/00.html`부터 `12.html` 중 해당 장의 설명과 표를 교체한다. 이름이나 이동 경로가 바뀌면 같은 폴더의 `index.html`에 있는 이름 색인도 갱신한다.
+3. `corepack pnpm playbook:build`와 `corepack pnpm playbook:check`를 순서대로 실행하고 바뀐 본문과 도감 링크를 확인한다. 자세한 절차는 [웹 가이드 관리 방법](playbook/README.md)에 있다.
+
+[Word·PDF 제작 도구](guidebook/README.md)는 이전 인쇄본과 함께 보관한다. 사용자가 인쇄본을 요청할 때만 갱신한다.
 
 ## 현재 플레이 목표
 

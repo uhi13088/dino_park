@@ -1,0 +1,31 @@
+<div id="dino-isle" lang="ko">
+  <style>__STYLE__</style>
+  <div class="mast">
+    <div class="brand">
+      <svg aria-hidden="true" viewBox="0 0 42 42" width="34" height="34">
+        <circle cx="21" cy="21" r="19" fill="#f9d188" stroke="#9b642e" stroke-width="2"/>
+        <path d="M9 13Q15 15 17 19Q17 12 21 6Q25 12 25 19Q28 15 34 13Q32 20 27 24Q24 27 24 31Q22 36 17 32L16 27Q9 21 9 13Z" fill="#54331d"/>
+      </svg>
+      <strong>다이노파크</strong><span>섬 배치 시안</span>
+    </div>
+    <div class="modes" role="group" aria-label="지도에 표시할 내용">
+      <button type="button" data-mode="main">전체 배치</button>
+      <button type="button" data-mode="spots">탐험 스팟<span class="total"></span></button>
+      <button type="button" data-mode="land">파크 확장</button>
+      <button type="button" data-mode="scale">비율 확인</button>
+      <button type="button" data-mode="art">지형만</button>
+    </div>
+  </div>
+  <div class="map-frame">
+    <div class="map-world">
+      <img class="terrain" src="__IMAGE__" width="1816" height="866" alt="왼쪽 아래 초승달 만에서 중앙 평원으로 커지는 파크와 북쪽 절벽, 동쪽 폭포, 남쪽 외해" draggable="false">
+      <img class="cove" style="__CROP__" alt="초승달 만 3D 모델의 울타리와 정문, 관람대, 파라와 선착장" src="__COVE__" draggable="false">
+      <svg class="marks" viewBox="0 0 1816 866" aria-hidden="true"></svg>
+      <div class="labels"></div>
+    </div>
+  </div>
+  <div class="below"></div>
+  <div class="sr" aria-live="polite"></div>
+  <script type="application/json" class="data">__DATA__</script>
+  <script>__SCRIPT__</script>
+</div>

@@ -18,12 +18,17 @@ import {
   type ParkParcelsResponse,
   type PurchaseParkFirstParcelRequest,
   type PurchaseIslandParkParcelRequest,
+  type ParkBranchRequest,
 } from '@dino-park/shared';
 import { PrismaService } from '../../prisma/prisma.service';
+import { branchView, expandedBranch, planBranchChange } from './park-branch';
+import { storeBranch } from './park-branch-state';
 import { IGUANODON_CARE_RECEIPT } from '../exploration/expedition-state';
 import { ResourcesService } from '../resources/resources.service';
 import {
   admissionSnapshot,
+  admissionResearch,
+  firstExhibitionSelection,
   buildingSize,
   entranceExit,
   entranceSide,
@@ -34,15 +39,15 @@ import { ParkOperationsService } from './park-operations.service';
 import { assertNormalParkOperation } from './park-recovery.state';
 import { readParkRoadTiles, roadTileKey } from './park-road-state';
 
-const parcelResearch = {
-  where: { technologyId: 'ops-land' },
-  select: { technologyId: true, level: true, completesAt: true },
+const parcelInclude = {
+  buildings: true,
+  dinosaurs: true,
+  technologyResearch: admissionResearch,
+  firstSynthesis: firstExhibitionSelection,
 } as const;
 
 type Tx = Prisma.TransactionClient;
-type ParcelPark = Prisma.ParkGetPayload<{ include: { buildings: true } }> & {
-  technologyResearch?: ResearchHistory;
-};
+type ParcelPark = Prisma.ParkGetPayload<{ include: typeof parcelInclude }>;
 type IslandParcelPark = Pick<
   ParcelPark,
   'gridSizeX' | 'gridSizeY' | 'earlyParcel' | 'level' | 'leaderId' | 'buildings'
@@ -176,7 +181,7 @@ export class ParkParcelsService {
         tx,
         await tx.park.findUniqueOrThrow({
           where: { userId },
-          include: { buildings: true, technologyResearch: parcelResearch },
+          include: parcelInclude,
         }),
       );
     });
@@ -188,7 +193,7 @@ export class ParkParcelsService {
       assertNormalParkOperation({ recoveryOpening });
       const park = await tx.park.findUniqueOrThrow({
         where: { userId },
-        include: { buildings: true, technologyResearch: parcelResearch },
+        include: parcelInclude,
       });
       this.assertCurrentGrid(park, request);
       const offerState = await this.firstParcel(tx, park);
@@ -221,7 +226,51 @@ export class ParkParcelsService {
           earlyParcel,
           ...(fenceLayout ? { fenceLayout: fenceLayout as unknown as Prisma.InputJsonObject } : {}),
         },
-        include: { buildings: true, technologyResearch: parcelResearch },
+        include: parcelInclude,
+      });
+      return this.response(tx, updated);
+    });
+  }
+
+  changeBranch(userId: string, input: ParkBranchRequest) {
+    return this.prisma.$transaction(async (tx) => {
+      const { settledAt, recoveryOpening } = await this.operations.settleInTransaction(tx, userId);
+      assertNormalParkOperation({ recoveryOpening });
+      const park = await tx.park.findUniqueOrThrow({ where: { userId }, include: parcelInclude });
+      const buying = input.action === 'buy';
+      const land = buying
+        ? getIslandParcelOffers(park).find((p) => p.id === input.parcelId)
+        : undefined;
+      const { branch, price, reason } = planBranchChange(park, input, settledAt.getTime(), land);
+      const data: Prisma.ParkUpdateInput = {
+        harborService: storeBranch(park.harborService, branch),
+      };
+      if (buying) {
+        const ids = [...park.islandParcelIds, input.parcelId];
+        data.islandParcelIds = ids;
+        const fence = resizeParkFenceLayout(
+          park.fenceLayout,
+          park.gridSizeX,
+          park.gridSizeY,
+          park.earlyParcel,
+          ids,
+        );
+        if (fence) data.fenceLayout = fence as unknown as Prisma.InputJsonObject;
+        if (readParkRoadTiles(park.roadLayout) === null)
+          data.roadLayout = this.existingPaths(park, settledAt.getTime());
+      }
+      if (price)
+        await this.resources.spendGold(
+          tx,
+          userId,
+          price,
+          reason,
+          'park-branch:' + park.id + ':' + branch.revision,
+        );
+      const updated = await tx.park.update({
+        where: { id: park.id },
+        data,
+        include: parcelInclude,
       });
       return this.response(tx, updated);
     });
@@ -233,7 +282,7 @@ export class ParkParcelsService {
       assertNormalParkOperation({ recoveryOpening });
       const park = await tx.park.findUniqueOrThrow({
         where: { userId },
-        include: { buildings: true, dinosaurs: true, technologyResearch: parcelResearch },
+        include: parcelInclude,
       });
       const offer = getIslandParcelOffers(park).find(({ id }) => id === parcelId);
       if (offer?.status === 'owned') throw new ConflictException('이미 보유한 부지예요.');
@@ -242,6 +291,7 @@ export class ParkParcelsService {
           offer?.unavailableReason ?? '현재 파크와 맞닿은 부지를 골라주세요.',
         );
       }
+      const branch = expandedBranch(park, parcelId);
       const islandParcelIds = [...(park.islandParcelIds ?? []), parcelId];
       const fenceLayout = resizeParkFenceLayout(
         park.fenceLayout,
@@ -267,10 +317,11 @@ export class ParkParcelsService {
         where: { id: park.id },
         data: {
           islandParcelIds,
+          ...(branch && { harborService: storeBranch(park.harborService, branch) }),
           ...(fenceLayout ? { fenceLayout: fenceLayout as unknown as Prisma.InputJsonObject } : {}),
           ...(roadLayout && { roadLayout }),
         },
-        include: { buildings: true, technologyResearch: parcelResearch },
+        include: parcelInclude,
       });
       return this.response(tx, updated);
     });
@@ -328,6 +379,7 @@ export class ParkParcelsService {
       offers: [],
       islandParcelIds: park.islandParcelIds,
       islandParcels: getIslandParcelOffers(park),
+      branch: branchView(park, park.economySettledAt?.getTime() ?? Date.now()),
     };
   }
 }

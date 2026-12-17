@@ -50,13 +50,18 @@ function setup() {
     update: jest.fn(async ({ data }) => Object.assign(job, data)),
   };
   const tx = {
+    $queryRaw: jest.fn(),
     park: { findUniqueOrThrow: async () => park },
     dinosaur: { create: jest.fn(async ({ data }) => ({ ...data, id: 'new-dino' })) },
     dinosaurCollection: { upsert: jest.fn() },
     repeatSynthesisJob: jobs,
     experimentalHybridJob: jobs,
     hybridSurveyPlan: { findUnique: jest.fn(async () => null) },
-    experimentalHybridLineage: { updateMany: jest.fn(), findUnique: async () => lineage },
+    experimentalHybridLineage: {
+      updateMany: jest.fn(),
+      findUnique: async () => lineage,
+      findUniqueOrThrow: async () => lineage,
+    },
     experimentalHybridRecipe: {
       upsert: async () => recipe,
       findUnique: async () => recipe,

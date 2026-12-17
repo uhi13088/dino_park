@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ParkBranchRequest,
   ParkParcelsResponse,
   PurchaseParkFirstParcelRequest,
   PurchaseParkParcelRequest,
@@ -12,13 +13,27 @@ import { safariKey } from './safari';
 const parcelsUrl = '/parks/me/parcels';
 const parcelsKey = [...queryKeys.park, 'parcels'] as const;
 
-export function useParkParcels(enabled = true) {
+export function useParkParcels(enabled = true, watchBranch = false) {
   return useQuery({
     queryKey: parcelsKey,
     queryFn: ({ signal }) => api.get<ParkParcelsResponse>(parcelsUrl, { signal }),
     enabled: enabled && tokenManager.isAuthenticated(),
     staleTime: 0,
+    refetchInterval: ({ state }) => {
+      const branch = state.data?.branch;
+      const site = branch?.site;
+      if (!watchBranch || !branch || !site) return false;
+      if (site.status === 'building' && site.completesAt)
+        return Math.max(1000, site.completesAt - branch.now + 250);
+      if (site.returnUntil && site.returnUntil > branch.now)
+        return Math.max(1000, Math.min(15000, site.returnUntil - branch.now + 250));
+      return site.status === 'open' ? 15000 : false;
+    },
   });
+}
+
+export function useParkBranchAction() {
+  return usePurchaseParcel<ParkBranchRequest>(`${parcelsUrl}/branch`);
 }
 
 export function useBuyParkParcel() {

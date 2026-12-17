@@ -1,4 +1,4 @@
-"""Use the same two progression models as the print guidebook."""
+"""Read regular and special facility levels from the progression models."""
 import json
 import sys
 from pathlib import Path

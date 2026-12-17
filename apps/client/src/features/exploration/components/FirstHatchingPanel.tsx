@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FIRST_EXPEDITION } from '@dino-park/game-data';
 import type { FirstExpeditionStateResponse } from '@dino-park/shared';
+import { dinosaurArtwork } from '@/game/parkArtwork';
 import { Button } from '@/components/ui';
 
 interface Props {
@@ -104,18 +105,11 @@ export default function FirstHatchingPanel({
   return (
     <section className="first-expedition__discovery" aria-label="이구아노돈 부화">
       <div className="first-expedition__discovery-body">
-        <figure>
-          <img
-            src={
-              isDinosaur
-                ? '/assets/dinosaurs/iguanodon/idle.webp'
-                : '/assets/placeholders/iguanodon-egg.svg'
-            }
-            width="180"
-            height="162"
-            alt={isDinosaur ? '이구아노돈' : '이구아노돈 알'}
-          />
-        </figure>
+        {isDinosaur && (
+          <figure>
+            <img src={dinosaurArtwork('iguanodon')} width="180" height="162" alt="이구아노돈" />
+          </figure>
+        )}
         <div>
           <h2>{title}</h2>
           <p className="first-expedition__lead">{description}</p>

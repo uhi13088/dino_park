@@ -47,12 +47,44 @@ export interface ScoutRegion {
   spots: readonly ScoutSpot[];
 }
 
+export interface ScoutDiscoveryRequest {
+  scoutId: string;
+  spotId: string;
+  focusSpeciesId?: string;
+}
+
+export interface ScoutDiscoverySnapshot {
+  focusSpeciesId?: string;
+  candidates: { speciesId: string; basisPoints: number }[];
+}
+
+export interface ScoutDiscoveryEstimate extends ScoutDiscoveryRequest {
+  researchLevel: number;
+  canFocus: boolean;
+  gold: number;
+  fuel: number;
+  seconds: number;
+  blockedReason?: string;
+  candidates: {
+    speciesId: string;
+    basisPoints: number;
+    baseBasisPoints: number;
+    blockedReason?: string;
+  }[];
+}
+
+export interface TrainScoutRequest {
+  scoutId: string;
+  targetLevel: number;
+}
+
 export interface ScoutReport {
   id: string;
   spotId: string;
   missionId: string;
   readyAt: string;
   reward: ScoutReward;
+  discovery?: ScoutDiscoverySnapshot;
 }
 
 export interface ParkScout {
@@ -64,8 +96,16 @@ export interface ParkScout {
   mobilityLevel: number;
   responseLevel: number;
   assignment: ScoutReport | null;
-  reservation?: Pick<ScoutReport, 'spotId' | 'missionId'> & { startsAt: string };
+  reservation?: Pick<ScoutReport, 'spotId' | 'missionId' | 'discovery'> & { startsAt: string };
   readyReports?: ScoutReport[];
+  training?: {
+    targetLevel: number;
+    labLevel: number;
+    gold: number;
+    seconds: number;
+    endsAt?: string;
+    blockedReason?: string;
+  };
 }
 
 export type ScoutMissionBlocker =
@@ -110,9 +150,7 @@ export interface ScoutExpeditionState {
   lastReport?: ScoutReport;
 }
 
-export interface DispatchScoutRequest {
-  scoutId: string;
-  spotId: string;
+export interface DispatchScoutRequest extends ScoutDiscoveryRequest {
   missionId: string;
 }
 

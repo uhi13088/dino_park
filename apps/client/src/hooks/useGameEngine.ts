@@ -18,6 +18,7 @@ import {
   ownsParkTile,
   type CreateParkRideRequest,
   type ParkEntranceSide,
+  type ParkBranchResponse,
   type ParkParcelBounds,
   type ParkRidesResponse,
   type ParkSafariResponse,
@@ -113,7 +114,11 @@ function keepPlacementInView(
 }
 
 /** The API owns park state; the renderer only mirrors successful server responses. */
-export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideActions) {
+export function useGameEngine(
+  safari?: ParkSafariResponse,
+  rideActions?: RideActions,
+  branch?: ParkBranchResponse['site'],
+) {
   const containerRef = useRef<HTMLDivElement>(null);
   const placementPanelRef = useRef<HTMLElement>(null);
   const [isReady, setIsReady] = useState(false);
@@ -231,6 +236,14 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
     [authoredRoads, roadTiles, roadEdges],
   );
 
+  const branchTiles = useMemo(
+    () => new Set(branch ? getOwnedParkTiles(0, 0, null, branch.parcelIds).map(tileKey) : []),
+    [branch],
+  );
+  const reservedBranchTiles = useMemo(
+    () => new Set(branch ? [branch.gate, ...branch.road.tiles].map(tileKey) : []),
+    [branch],
+  );
   const placementProblem = useCallback(
     (position: PlacementTile): string | null => {
       const width = placementData?.type === 'dinosaur' ? 1 : footprint.width;
@@ -252,6 +265,13 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
         )
       )
         return '구매한 파크 부지 안에 놓아주세요.';
+      if (tiles.some((tile) => reservedBranchTiles.has(tileKey(tile))))
+        return '지점 매표소와 연결도로는 비워주세요.';
+      if (tiles.some((tile) => branchTiles.has(tileKey(tile)))) {
+        if (movingParkEntrance) return '정문은 본점 경계에만 놓을 수 있어요.';
+        if (tiles.some((tile) => !branchTiles.has(tileKey(tile))))
+          return '한 시설은 본점과 지점 중 한쪽에 놓아주세요.';
+      }
       const overlaps = (tile: Tile) => keys.has(tileKey(tile));
       if (safariTiles.some(overlaps)) {
         return '사파리 우리나 지프길 밖의 빈칸을 선택해주세요.';
@@ -310,6 +330,8 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
     },
     [
       placementData,
+      branchTiles,
+      reservedBranchTiles,
       footprint.width,
       footprint.height,
       gridWidth,
@@ -507,6 +529,35 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
     (reserve = false) => savePlacement(targetTile, reserve),
     [savePlacement, targetTile],
   );
+  const selectDinosaurHabitat = (buildingId: string) => {
+    if (!dinosaurId || !isPlacementReady || placementInFlight.current) return;
+    const habitat = buildingsQuery.data?.buildings.find(({ id }) => id === buildingId);
+    if (!habitat) return;
+    const tiles = buildingFootprint(habitat);
+    const props = operations?.habitatEnrichments?.find(
+      (entry) => entry.habitatId === buildingId,
+    )?.props;
+    const occupied = new Set(
+      dinosaursQuery.data?.dinosaurs
+        .filter((dino) => dino.isInPark && dino.id !== dinosaurId)
+        .map((dino) => tileKey({ x: dino.positionX, y: dino.positionY })),
+    );
+    // A shortcut only moves the preview. The normal map checks still decide whether to place.
+    const tile =
+      tiles.find(
+        (point) =>
+          !occupied.has(tileKey(point)) &&
+          !placementProblem(point) &&
+          !props?.some(
+            (prop) =>
+              prop.x + habitat.positionX === point.x && prop.y + habitat.positionY === point.y,
+          ),
+      ) ?? tiles[0];
+    if (tile) {
+      setTargetTile(tile);
+      gameEngine.focusTile(tile.x, tile.y);
+    }
+  };
   const rotateEntrance = () => {
     if (!movingParkEntrance || !isPlacementReady || placementInFlight.current) return;
     const nextSide = targetTile.side === 'right' || targetTile.side === 'left' ? 'bottom' : 'left';
@@ -609,9 +660,13 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
   useEffect(() => {
     if (isReady && buildingsQuery.data) gameEngine.syncBuildings(buildingsQuery.data.buildings);
   }, [isReady, buildingsQuery.data]);
+  const branchRoad = branch?.road;
   useEffect(() => {
-    if (isReady && operations) gameEngine.syncPark(baseWidth, baseHeight, operations);
-  }, [isReady, operations, baseWidth, baseHeight]);
+    if (isReady && operations) {
+      const layout = branchRoad ? { ...operations, branchRoad } : operations;
+      gameEngine.syncPark(baseWidth, baseHeight, layout);
+    }
+  }, [isReady, operations, baseWidth, baseHeight, branchRoad]);
   useEffect(() => {
     if (isReady && safari) gameEngine.syncSafari(safari);
   }, [isReady, safari]);
@@ -631,6 +686,10 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
     )
       return;
     let initialTarget: Tile;
+    const preferredBranch =
+      placementData.preferredTile && branchTiles.has(tileKey(placementData.preferredTile))
+        ? placementData.preferredTile
+        : undefined;
     if (moveFromX !== undefined && moveFromY !== undefined)
       initialTarget = { x: moveFromX, y: moveFromY };
     else if (placementData.type === 'entrance' && operations?.suggestedEntrance)
@@ -638,14 +697,25 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
     else if (placementData.type === 'dinosaur') {
       const dinosaur = dinosaursQuery.data?.dinosaurs.find((dino) => dino.id === placementData.id);
       initialTarget = suggestDinosaurPlacement(
-        dinosaur ?? {
-          id: placementData.id ?? '',
-          speciesId: placementData.speciesId ?? 'parasaurolophus',
-          positionX: 9,
-          positionY: 9,
-          isInPark: false,
-        },
-        buildingsQuery.data?.buildings ?? [],
+        dinosaur && preferredBranch
+          ? {
+              ...dinosaur,
+              positionX: preferredBranch.x,
+              positionY: preferredBranch.y,
+              isInPark: false,
+            }
+          : (dinosaur ?? {
+              id: placementData.id ?? '',
+              speciesId: placementData.speciesId ?? 'parasaurolophus',
+              positionX: preferredBranch?.x ?? 9,
+              positionY: preferredBranch?.y ?? 9,
+              isInPark: false,
+            }),
+        preferredBranch
+          ? buildingsQuery.data.buildings.filter((b) =>
+              branchTiles.has(tileKey({ x: b.positionX, y: b.positionY })),
+            )
+          : buildingsQuery.data.buildings,
         dinosaursQuery.data?.dinosaurs ?? [],
         gridWidth,
         gridHeight,
@@ -656,7 +726,12 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
       initialTarget = { x: 12, y: 10 };
     } else {
       const suggestion = placementData.preferredTile ?? { x: 12, y: 10 };
-      const candidates = getOwnedParkTiles(baseWidth, baseHeight, earlyParcel, islandParcelIds);
+      const candidates = getOwnedParkTiles(
+        baseWidth,
+        baseHeight,
+        earlyParcel,
+        islandParcelIds,
+      ).filter((tile) => !!preferredBranch === branchTiles.has(tileKey(tile)));
       candidates.sort(
         (a, b) =>
           Math.abs(a.x - suggestion.x) +
@@ -683,6 +758,7 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
     isReady,
     placementData,
     preparedPlacement,
+    branchTiles,
     park,
     operations,
     moveFromX,
@@ -822,6 +898,7 @@ export function useGameEngine(safari?: ParkSafariResponse, rideActions?: RideAct
         : undefined,
     welfare,
     confirmPlacement,
+    selectDinosaurHabitat,
     rotateEntrance,
     movingParkEntrance,
     rotateBuilding,

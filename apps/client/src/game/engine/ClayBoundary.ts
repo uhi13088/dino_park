@@ -16,7 +16,8 @@ import {
   getBoundaryCornerCutShape,
   getParkOwnedPlots,
   type BoundaryTile as Point,
-  type ParkOperationsResponse as State,
+  type ParkOperationsResponse,
+  type BranchQuote,
   type ParkEntranceSide as Side,
 } from '@dino-park/shared';
 import {
@@ -27,6 +28,7 @@ import {
 import { screenToGridPoint } from './IsometricGrid';
 import stockade from './clayFence.json';
 
+type State = ParkOperationsResponse & { branchRoad?: BranchQuote };
 const key = (p: Point) => p.x + ':' + p.y;
 const TAU = Math.PI * 2;
 const normals = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] } as const;
@@ -49,6 +51,7 @@ export function clayBoundaryKey(
     state.fenceLayout?.perimeter,
     state.pathTiles,
     state.pathEdges,
+    state.branchRoad,
   ]);
 }
 
@@ -72,7 +75,47 @@ export function createClayBoundary(
   );
   if (includePerimeter) addPerimeter(group, width, height, state, frame);
   addPaths(group, width, height, state, frame);
+  if (state.branchRoad) addBranchGate(group, state.branchRoad);
   return group;
+}
+
+// A shared clay ticket booth sits inside the drop-off tile. Both approaches
+// meet the fence at the actual road edge, including roads that bend.
+function addBranchGate(group: Group, road: BranchQuote) {
+  const { end, tiles } = road;
+  const outside = tiles.at(-1);
+  if (!outside) return;
+  const booth = new InstancedMesh(
+    new RoundedBoxGeometry(1, 1, 1, 1, 0.11),
+    new MeshStandardMaterial({ roughness: 0.88 }),
+    20,
+  );
+  booth.name = 'Branch ticket booth';
+  booth.castShadow = booth.receiveShadow = true;
+  booth.position.set(end.x, 0, end.y);
+  booth.rotation.y = Math.atan2(outside.x - end.x, outside.y - end.y);
+  let n = 0;
+  function part(color: number, x: number, y: number, z: number, w: number, h: number, d: number) {
+    booth.setMatrixAt(n, new Matrix4().makeScale(w, h, d).setPosition(x, y, z));
+    booth.setColorAt(n++, new Color(color));
+  }
+  // Amber-lit sandstone pillars, a short ticket counter and terracotta canopy.
+  for (const x of [-0.33, 0.33]) {
+    part(0xab693a, x, 0.14, 0, 0.24, 0.22, 0.39);
+    part(0xedbe79, x, 0.6, 0, 0.19, 0.8, 0.29);
+    part(0x724323, x, 0.81, 0, 0.26, 0.09, 0.37);
+    part(0xffce62, x, 0.63, 0, 0.22, 0.16, 0.35);
+  }
+  part(0x63381d, 0, 0.96, 0, 1.05, 0.16, 0.72);
+  part(0xbd4f22, 0, 1.08, 0, 1.12, 0.13, 0.84);
+  part(0xdd6223, 0, 1.18, 0, 0.96, 0.1, 0.58);
+  part(0xe47828, 0, 1.27, 0, 0.75, 0.1, 0.33);
+  part(0x657b66, 0, 0.96, 0, 0.47, 0.24, 0.78);
+  part(0xffc154, 0, 0.96, 0, 0.22, 0.12, 0.86);
+  part(0x674324, 0.26, 0.4, 0, 0.43, 0.1, 0.78);
+  part(0x347268, 0.3, 0.28, 0, 0.32, 0.17, 0.55);
+  booth.count = n;
+  group.add(booth);
 }
 
 type Piece = keyof typeof stockade;
@@ -201,6 +244,11 @@ function addPerimeter(
       continue;
     for (const n of sides) cuts.add(key(tile) + '/' + key(n));
     run(start, end, 0, 0);
+  }
+  const road = state.branchRoad;
+  if (road && road.tiles.length) {
+    cuts.add(key(road.start) + '/' + key(road.tiles[0]));
+    cuts.add(key(road.end) + '/' + key(road.tiles[road.tiles.length - 1]));
   }
   for (const side of Object.keys(normals) as Side[]) {
     const [dx, dy] = normals[side];

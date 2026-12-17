@@ -1,3 +1,4 @@
+import { researchConflict } from '../research/research-reservation';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
@@ -148,6 +149,7 @@ export class ParkGrowthService {
         isOpen: true,
         admissionCareCompleted: true,
         recoveryOpening: true,
+        researchReservation: true,
         visitorDepartures: true,
         totalVisitors: true,
         firstSynthesis: firstExhibitionSelection,
@@ -333,6 +335,7 @@ export class ParkGrowthService {
     } else if (blockedByResearch) {
       unavailableReason = '다른 연구를 마친 뒤에 시작할 수 있어요.';
     } else if (researchStatus === 'available') {
+      unavailableReason = researchConflict(park.researchReservation, now, durationSeconds) ?? null;
       const currency = await tx.currency.findUniqueOrThrow({
         where: { userId },
         select: { gold: true },

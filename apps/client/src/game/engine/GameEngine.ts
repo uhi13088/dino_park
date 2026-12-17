@@ -1,5 +1,6 @@
 import * as PIXI from 'pixi.js';
 import type { ModelTarget, ParkModels3D } from './ParkModels3D';
+import type { HybridTarget } from './HybridModels3D';
 import {
   IsometricGrid,
   ISO_CONFIG,
@@ -13,7 +14,8 @@ import { harborTexturePaths } from './ParkHarbor';
 import { ParkSafariScenery } from './ParkSafariScenery';
 import { createDinosaurShadow } from './DinosaurShadow';
 import { getParkEntranceFrame } from './ParkExterior';
-import { bayHome } from './ClaySpace';
+import { bayArrival, bayHome, constrainBay, toClay } from './ClaySpace';
+import { projectGround, unprojectGround, type CameraState } from './ParkCamera';
 import { getIslandScreenBounds, getStarterParkSceneBounds } from './IslandWorld';
 import { placeEntranceGateArtwork } from './EntranceGateArtwork';
 import { createHabitatScenery, isHabitatWithScenery } from './HabitatScenery';
@@ -22,11 +24,7 @@ import { buildingFootprint } from '../logic/placement';
 import {
   buildingArtwork,
   buildingRasterArtwork,
-  dinosaurRasterArtwork,
-  entranceGateThumbnail,
   isParkEntrance,
-  fallbackBuildingArtwork,
-  fallbackDinosaurArtwork,
   getBuildingArtworkSpan,
   getBuildingGroundAnchor,
   getBuildingRasterArtwork,
@@ -34,10 +32,9 @@ import {
   HABITAT_FENCE_UPGRADE_LEVEL,
   hasHabitatFenceUpgrade,
   hybridArtworkUrl,
+  hybridAssetUrl,
   parkTexturePaths,
-  parasaurolophusArtwork,
-  safariGatePylonArtwork,
-  starterHabitatTexturePaths,
+  PARA_SPECIES_ID,
   type BuildingRaster,
 } from '../parkArtwork';
 import {
@@ -83,10 +80,16 @@ type RoadTile = { x: number; y: number };
 type RoadInput = { paint?: (from: RoadTile, to: RoadTile) => void };
 type RoadPreviewTile = { tile: RoadTile; state: 'add' | 'remove' | 'blocked' | 'cursor' };
 type ImprovedExhibit = { id: string; localViewing: ParkHabitatViewing };
-const viewingBench = '/assets/buildings/amenity-bench.webp';
-const coveredViewing = '/assets/buildings/viewing-platform-lv5.webp';
+const viewingBench = buildingArtwork('amenity-bench');
+const coveredViewing = buildingArtwork(PARK_ADMISSION.platformTypeId);
 type ScreenPoint = { x: number; y: number };
-type TouchViewport = { center: ScreenPoint; distance: number };
+type TouchViewport = { center: ScreenPoint; distance: number; angle: number };
+type TiltGesture = {
+  first: ScreenPoint;
+  second: ScreenPoint;
+  start: CameraState;
+  lastY?: number;
+};
 
 type EventCallback<T> = (data: T) => void;
 
@@ -94,6 +97,7 @@ type ParasaurolophusMotion = {
   id: string;
   entity: PIXI.Container;
   sprite: PIXI.Sprite;
+  walking: boolean;
   route: ParasaurolophusWalkRoute;
   elapsedMs: number;
 };
@@ -112,6 +116,9 @@ function setBuildingArtworkMirrored(artwork: PIXI.Container, isMirrored: boolean
 
 const PARK_MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2;
+const DEGREE = Math.PI / 180;
+const MIN_PITCH = 20 * DEGREE;
+const MAX_PITCH = 65 * DEGREE;
 
 /**
  * PixiJS 게임 엔진 코어
@@ -141,10 +148,23 @@ export class GameEngine {
   private parkEntranceLevel = 1;
 
   // 카메라
+  private cameraYaw = 0;
+  // Until the user tilts the view, let tall screens choose a suitable angle.
+  private cameraPitch?: number;
+  private cameraDepthScale = 1;
+  private islandView = false;
+  private rotating = false;
+  private zoomMotion?: { target: number; anchor: ScreenPoint; screen: ScreenPoint };
+  private deferredTouch?: TouchViewport;
+  private pinchStart = 0;
+  private pinching = false;
+  private twist = 0;
+  private tiltGesture?: TiltGesture;
   private cameraX = 0;
   private cameraY = 0;
   private cameraZoom = 1;
-  private cameraFit: 'home' | 'park' | 'island' | null = 'home';
+  private cameraFit: 'home' | 'park' | 'island' | 'arrival' | null = 'home';
+  private arrivalDrawer = 0;
   private activePointerId: number | null = null;
   private touchPointers = new Map<number, ScreenPoint>();
   private navigatingWithTouches = false;
@@ -223,26 +243,14 @@ export class GameEngine {
         autoDensity: true,
         antialias: true,
       });
-      const pavilionArt = [entranceGateThumbnail(true), entranceGateThumbnail()];
-      const [baseTextures, paraWalkTextures, ...rasterTextures] = await Promise.all([
-        PIXI.Assets.load(
-          parkTexturePaths.map((path) =>
-            pavilionArt.includes(path) ? { src: path, data: { autoGenerateMipmaps: true } } : path,
-          ),
-        ),
-        PIXI.Assets.load(parasaurolophusArtwork.walk).catch(() => ({})),
-        ...[...dinosaurRasterArtwork.values()].map((artwork) =>
-          PIXI.Assets.load([artwork.path]).catch(() => ({})),
-        ),
-        ...starterHabitatTexturePaths.map((path) => PIXI.Assets.load([path]).catch(() => ({}))),
+      const rasterTextures = await Promise.all([
+        ...parkTexturePaths.map((path) => PIXI.Assets.load([path]).catch(() => ({}))),
         ...parkEnvironmentTexturePaths.map((path) => PIXI.Assets.load([path]).catch(() => ({}))),
         ...shuttleTexturePaths.map((path) => PIXI.Assets.load([path]).catch(() => ({}))),
         ...harborTexturePaths.map((path) => PIXI.Assets.load([path]).catch(() => ({}))),
-        PIXI.Assets.load([safariGatePylonArtwork.path]).catch(() => ({})),
-        PIXI.Assets.load([viewingBench]).catch(() => ({})),
         PIXI.Assets.load([habitatEnrichmentArtwork.pond.path]).catch(() => ({})),
       ]);
-      textures = Object.assign({}, baseTextures, paraWalkTextures, ...rasterTextures);
+      textures = Object.assign({}, ...rasterTextures);
     } catch (error) {
       if (app.renderer) {
         app.destroy(true, { children: true });
@@ -309,6 +317,10 @@ export class GameEngine {
     this.resizeObserver = null;
     this.app?.canvas.removeEventListener('wheel', this.onWheel);
     this.app?.canvas.removeEventListener('click', this.onCanvasClick);
+    this.app?.canvas.removeEventListener('contextmenu', this.onContextMenu);
+    this.app?.canvas.removeEventListener('lostpointercapture', this.onPointerCancel);
+    this.islandView = false;
+    this.rotating = false;
 
     // 엔티티 정리
     this.dinosaurs.clear();
@@ -363,6 +375,7 @@ export class GameEngine {
     this.isInitialized = false;
     this.activePointerId = null;
     this.touchPointers.clear();
+    this.tiltGesture = undefined;
     this.navigatingWithTouches = false;
     this.placementDragOffset = null;
     this.tappedEntity = null;
@@ -389,13 +402,30 @@ export class GameEngine {
     // 휠 이벤트 (줌)
     this.app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.app.canvas.addEventListener('click', this.onCanvasClick);
+    this.app.canvas.style.touchAction = 'none';
+    this.app.canvas.addEventListener('contextmenu', this.onContextMenu);
+    this.app.canvas.addEventListener('lostpointercapture', this.onPointerCancel);
   }
+
+  private canRotate(): boolean {
+    return (
+      !!this.models && !this.islandView && !this.isPlacing && !this.roadEditor && !this.fencePicker
+    );
+  }
+
+  private onContextMenu = (event: MouseEvent) => {
+    if (this.canRotate()) event.preventDefault();
+  };
 
   /**
    * 포인터 다운
    */
   private onPointerDown = (event: PIXI.FederatedPointerEvent): void => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 && !(this.canRotate() && event.button === 2)) return;
+    this.zoomMotion = undefined;
+    if (typeof PointerEvent !== 'undefined' && event.nativeEvent instanceof PointerEvent) {
+      this.app?.canvas.setPointerCapture?.(event.pointerId);
+    }
     const point = { x: event.globalX, y: event.globalY };
     if (
       event.pointerType === 'touch' &&
@@ -404,6 +434,16 @@ export class GameEngine {
       this.touchPointers.set(event.pointerId, point);
       if (this.touchPointers.size > 1) {
         this.navigatingWithTouches = true;
+        const [first, second] = this.touchPointers.values();
+        this.tiltGesture =
+          this.canRotate() && this.touchPointers.size === 2
+            ? { first, second, start: this.getCameraState() }
+            : undefined;
+        this.deferredTouch = undefined;
+        this.pinchStart = this.getTouchViewport().distance;
+        this.pinching = false;
+        this.twist = 0;
+        this.rotating = false;
         this.didDrag = true;
         this.tappedEntity = null;
         this.placementDragOffset = null;
@@ -413,6 +453,7 @@ export class GameEngine {
     }
     if (this.activePointerId !== null) return;
     this.activePointerId = event.pointerId;
+    this.rotating = this.canRotate() && (event.button === 2 || event.shiftKey);
     this.tappedEntity = null;
     this.didDrag = false;
     this.pointerStart = point;
@@ -444,6 +485,11 @@ export class GameEngine {
       return;
     }
     if (event.pointerId !== this.activePointerId) return;
+    if (this.rotating) {
+      this.didDrag = true;
+      this.onPointerCancel(event);
+      return;
+    }
     if (this.roadEditor?.paint) {
       this.paintRoad(event.globalX, event.globalY);
     } else if (this.didDrag && this.placementDragOffset) {
@@ -454,8 +500,10 @@ export class GameEngine {
     this.onPointerCancel(event);
   };
 
-  private onPointerCancel = (event: PIXI.FederatedPointerEvent): void => {
+  private onPointerCancel = (event: { pointerId: number }): void => {
+    this.rotating = false;
     if (this.touchPointers.delete(event.pointerId) && this.navigatingWithTouches) {
+      this.tiltGesture = undefined;
       this.activePointerId = this.touchPointers.keys().next().value ?? null;
       this.navigatingWithTouches = this.activePointerId !== null;
       return;
@@ -497,31 +545,103 @@ export class GameEngine {
     const dx = event.globalX - this.lastPointerPosition.x;
     const dy = event.globalY - this.lastPointerPosition.y;
 
-    this.moveCamera(this.cameraX - dx / this.cameraZoom, this.cameraY - dy / this.cameraZoom);
+    if (this.rotating && this.canRotate()) {
+      this.cameraYaw += dx * 0.007;
+      this.tiltBy(dy);
+      this.moveCamera(this.cameraX, this.cameraY);
+    } else {
+      const delta = unprojectGround(dx, dy, this.getCameraState());
+      this.moveCamera(
+        this.cameraX - delta.x / this.cameraZoom,
+        this.cameraY - delta.y / this.cameraZoom,
+      );
+    }
 
     this.lastPointerPosition = { x: event.globalX, y: event.globalY };
   };
 
   private getTouchViewport(): TouchViewport {
     const [first, second] = this.touchPointers.values();
-    if (!second) return { center: first, distance: 0 };
+    if (!second) return { center: first, distance: 0, angle: 0 };
     return {
       center: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
       distance: Math.hypot(first.x - second.x, first.y - second.y),
+      angle: Math.atan2(second.y - first.y, second.x - first.x),
     };
+  }
+
+  private tiltBy(dy: number): void {
+    if (dy === 0) return;
+    const pitch = this.cameraPitch ?? Math.asin(this.cameraDepthScale / 2);
+    this.cameraPitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch - dy * 0.005));
+  }
+
+  private tryTouchTilt(next: TouchViewport): boolean {
+    const gesture = this.tiltGesture;
+    if (!gesture || !this.canRotate()) return false;
+    if (gesture.lastY === undefined) {
+      // Pointer moves arrive separately. Recognize parallel travel from both
+      // starting points, not the midpoint of a one-finger pinch or twist.
+      const [a, b] = this.touchPointers.values();
+      const ay = a.y - gesture.first.y;
+      const by = b.y - gesture.second.y;
+      const dx = Math.max(Math.abs(a.x - gesture.first.x), Math.abs(b.x - gesture.second.x));
+      const travel = Math.min(Math.abs(ay), Math.abs(by));
+      if ((dx > 10 && dx > travel) || ay * by < -36) {
+        this.tiltGesture = undefined;
+        return false;
+      }
+      if (travel < 6 || ay * by <= 0) {
+        // Defer small one-sided vertical movement until the other finger catches up.
+        return dx < 5 && Math.max(Math.abs(ay), Math.abs(by)) < 22;
+      }
+      // Undo any transient pinch/yaw from the first finger arriving early.
+      this.cameraYaw = gesture.start.yaw ?? 0;
+      this.cameraZoom = gesture.start.zoom;
+      this.cameraPitch = Math.asin((gesture.start.depthScale ?? 1) / 2);
+      gesture.lastY = (gesture.first.y + gesture.second.y) / 2;
+    }
+    this.tiltBy(next.center.y - gesture.lastY);
+    gesture.lastY = next.center.y;
+    this.moveCamera(gesture.start.x, gesture.start.y);
+    return true;
   }
 
   private moveTouchViewport(previous: TouchViewport, next: TouchViewport): void {
     if (!this.container) return;
+    // A pending vertical gesture may still be a pinch. Keep its initial
+    // distance and midpoint until the second touch disambiguates it.
+    if (this.tryTouchTilt(next)) {
+      this.deferredTouch ??= previous;
+      return;
+    }
+    previous = this.deferredTouch ?? previous;
+    this.deferredTouch = undefined;
     const anchor = this.toWorldPoint(previous.center.x, previous.center.y);
     if (!anchor) return;
-    if (previous.distance > 0 && next.distance !== previous.distance) {
-      this.setZoom((this.cameraZoom * next.distance) / previous.distance);
+    if (this.canRotate() && Math.min(previous.distance, next.distance) > 12) {
+      const angle = next.angle - previous.angle;
+      const delta = Math.atan2(Math.sin(angle), Math.cos(angle));
+      this.twist += delta;
+      // Lock an established pinch so small changes in finger angle do not turn the map.
+      if (
+        !this.rotating &&
+        Math.abs(this.twist) < 0.15 &&
+        Math.abs(next.distance - this.pinchStart) > Math.max(6, this.pinchStart * 0.08)
+      ) {
+        this.pinching = true;
+        this.tiltGesture = undefined;
+      }
+      if (!this.pinching && !this.rotating && Math.abs(this.twist) > 0.09) {
+        this.rotating = true;
+        this.cameraYaw += this.twist;
+      } else if (this.rotating) {
+        this.cameraYaw += delta;
+      }
     }
-    this.moveCamera(
-      anchor.x + (this.container.clientWidth / 2 - next.center.x) / this.cameraZoom,
-      anchor.y + (this.container.clientHeight / 2 - next.center.y) / this.cameraZoom,
-    );
+    const ratio =
+      previous.distance > 0 && next.distance > 0 ? next.distance / previous.distance : 1;
+    this.zoomAt(this.clampZoom(this.cameraZoom * ratio), anchor, next.center);
   }
 
   private recordEntityTap(
@@ -571,8 +691,20 @@ export class GameEngine {
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault();
 
-    const zoomDelta = event.deltaY > 0 ? 0.9 : 1.1;
-    this.setZoom(this.cameraZoom * zoomDelta);
+    if (!event.deltaY || this.activePointerId !== null) return;
+    // Wheel mice use lines or pages, trackpads send a stream of fractional pixels.
+    const unit =
+      event.deltaMode === 1
+        ? 16
+        : event.deltaMode === 2
+          ? (this.container?.clientHeight ?? 800)
+          : 1;
+    const delta = event.deltaY * unit * (event.ctrlKey ? 0.01 : 0.0022);
+    const limit = Math.log(1.25);
+    this.zoomBy(Math.exp(-Math.max(-limit, Math.min(limit, delta))), {
+      x: event.offsetX,
+      y: event.offsetY,
+    });
   };
 
   /**
@@ -592,10 +724,11 @@ export class GameEngine {
 
   private toWorldPoint(screenX: number, screenY: number): { x: number; y: number } | null {
     if (!this.worldContainer) return null;
-    return {
-      x: (screenX - this.worldContainer.x) / this.cameraZoom,
-      y: (screenY - this.worldContainer.y) / this.cameraZoom,
-    };
+    return unprojectGround(
+      (screenX - this.worldContainer.x) / this.cameraZoom,
+      (screenY - this.worldContainer.y) / this.cameraZoom,
+      this.getCameraState(),
+    );
   }
 
   /**
@@ -606,9 +739,13 @@ export class GameEngine {
 
     const { clientWidth, clientHeight } = this.container;
     if (clientWidth === 0 || clientHeight === 0) return;
+    if (this.app.screen?.width !== clientWidth || this.app.screen?.height !== clientHeight) {
+      this.zoomMotion = undefined;
+    }
     this.app.renderer.resize(clientWidth, clientHeight);
     if (this.cameraFit === 'island') this.fitIsland();
     else if (this.cameraFit === 'home') this.fitParkHome();
+    else if (this.cameraFit === 'arrival') this.frameFirstBoat(this.arrivalDrawer);
     else if (this.hasPresentedPark && this.cameraFit === 'park') this.fitPark();
     else this.updateCamera();
   };
@@ -618,16 +755,19 @@ export class GameEngine {
    */
   private update = (ticker: PIXI.Ticker): void => {
     if (this.isPaused) return;
+    this.advanceZoom(ticker.deltaMS);
     this.syncBuildingCountdowns();
 
     // 엔티티 정렬 (z-index)
     this.animateParasaurolophus(ticker.deltaMS);
     if (this.models) {
       const motion = this.parasaurolophusMotion;
-      const walking =
-        motion && motion.sprite.texture !== this.parkTextures[parasaurolophusArtwork.idle];
       try {
-        this.models.draw(this.getCameraState(), ticker.deltaMS, walking ? motion.id : undefined);
+        this.models.draw(
+          this.getCameraState(),
+          ticker.deltaMS,
+          motion?.walking ? motion.id : undefined,
+        );
       } catch (error) {
         console.warn('Clay park interrupted', error);
         this.modelFailure?.();
@@ -658,7 +798,9 @@ export class GameEngine {
         return false;
       }
       this.models = scene;
+      scene.setEditing(this.islandView);
       if (this.cameraFit === 'home') this.fitParkHome();
+      else this.updateCamera();
       this.syncModels();
       scene.draw(this.getCameraState(), 0);
       return true;
@@ -670,15 +812,25 @@ export class GameEngine {
   }
 
   disable3D(): void {
+    this.zoomMotion = undefined;
     this.modelRequest?.abort();
     this.modelRequest = undefined;
     this.modelFailure = undefined;
     this.models?.dispose();
     this.models = undefined;
+    this.cameraPitch = undefined;
+    if (this.cameraYaw || this.cameraDepthScale !== 1) {
+      this.cameraYaw = 0;
+      this.updateCamera();
+    }
   }
 
   set3DEditing(editing: boolean): void {
+    if (editing !== this.islandView) this.zoomMotion = undefined;
+    this.islandView = editing;
     this.models?.setEditing(editing);
+    this.updateCamera();
+    this.emit('camera:move', { x: this.cameraX, y: this.cameraY });
   }
 
   private syncModels(): void {
@@ -733,7 +885,7 @@ export class GameEngine {
         const size = getBuildingById(typeId)!.size;
         const occupiedByOtherSpecies = this.visibleDinosaurs.some(
           (d) =>
-            d.speciesId !== parasaurolophusArtwork.speciesId &&
+            d.speciesId !== PARA_SPECIES_ID &&
             d.positionX >= building.positionX &&
             d.positionX < building.positionX + size.width &&
             d.positionY >= building.positionY &&
@@ -744,9 +896,18 @@ export class GameEngine {
     }
     const meadows = targets.filter(({ kind }) => kind === 'meadow');
     const meadowSize = getBuildingById('habitat-grassland')!.size;
-    for (const { id, speciesId, positionX, positionY } of this.visibleDinosaurs) {
+    const hybrids: HybridTarget[] = [];
+    for (const { id, speciesId, positionX, positionY, hybrid } of this.visibleDinosaurs) {
       const entity = this.dinosaurs.get(id);
-      if (!entity || speciesId !== parasaurolophusArtwork.speciesId) continue;
+      if (!entity) continue;
+      if (speciesId !== PARA_SPECIES_ID) {
+        const art = hybrid?.artwork;
+        const url = hybridAssetUrl(speciesId, 'model', art?.modelUrl);
+        if (url && art && art.width > 0 && Number.isFinite(art.width)) {
+          hybrids.push({ id, entity, url, width: art.width });
+        }
+        continue;
+      }
       const onTurf = meadows.some(({ entity: habitat }) => {
         const center = screenToGridPoint(habitat.x, habitat.y);
         return (
@@ -756,19 +917,24 @@ export class GameEngine {
       });
       targets.push({ id, entity, kind: 'para', yaw: 0, elevation: onTurf ? 0.123 : 0 });
     }
-    this.models.sync(targets);
+    this.models.sync(targets, hybrids);
   }
 
   /**
    * 카메라 이동
    */
   moveCamera(x: number, y: number): void {
+    this.zoomMotion = undefined;
+    this.setCenter(x, y);
+    this.updateCamera();
+    this.emit('camera:move', { x: this.cameraX, y: this.cameraY });
+  }
+
+  private setCenter(x: number, y: number): void {
     this.cameraFit = null;
     const { left, top, right, bottom } = getIslandScreenBounds(this.islandLayout);
     this.cameraX = Math.max(left, Math.min(right, x));
     this.cameraY = Math.max(top, Math.min(bottom, y));
-    this.updateCamera();
-    this.emit('camera:move', { x: this.cameraX, y: this.cameraY });
   }
 
   /**
@@ -783,15 +949,70 @@ export class GameEngine {
     this.moveCamera(centerGrid.x, centerGrid.y);
   }
 
-  /**
-   * 줌 설정
-   */
+  private clampZoom(zoom: number): number {
+    let min = this.isPlacing ? PARK_MIN_ZOOM : Math.min(PARK_MIN_ZOOM, this.getIslandFitZoom());
+    if (this.container && this.models && !this.islandView && this.parkFitsBay()) {
+      const { clientWidth, clientHeight } = this.container;
+      min = constrainBay(
+        { ...this.getCameraState(), zoom: min },
+        clientWidth,
+        clientHeight,
+        this.cameraPitch,
+      ).zoom;
+    }
+    return Math.max(min, Math.min(MAX_ZOOM, zoom));
+  }
+
+  // Fit/restore commands must remain synchronous. User input accumulates a
+  // destination and the existing renderer ticker advances it once per frame.
   setZoom(zoom: number): void {
+    this.zoomMotion = undefined;
     this.cameraFit = null;
-    const minZoom = this.isPlacing
-      ? PARK_MIN_ZOOM
-      : Math.min(PARK_MIN_ZOOM, this.getIslandFitZoom());
-    this.cameraZoom = Math.max(minZoom, Math.min(MAX_ZOOM, zoom));
+    this.cameraZoom = this.clampZoom(zoom);
+    this.updateCamera();
+    this.emit('camera:zoom', { zoom: this.cameraZoom });
+  }
+
+  zoomBy(factor: number, pivot?: ScreenPoint): void {
+    if (!this.container || !Number.isFinite(factor) || factor <= 0 || factor === 1) return;
+    const screen = pivot ?? {
+      x: this.container.clientWidth / 2,
+      y: this.container.clientHeight / 2,
+    };
+    const anchor = pivot
+      ? this.toWorldPoint(screen.x, screen.y)
+      : { x: this.cameraX, y: this.cameraY };
+    if (!anchor) return;
+    const target = this.clampZoom((this.zoomMotion?.target ?? this.cameraZoom) * factor);
+    this.zoomMotion = undefined;
+    if (target === this.cameraZoom) return;
+    this.cameraFit = null;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      this.zoomAt(target, anchor, screen);
+      return;
+    }
+    this.zoomMotion = { target, anchor, screen };
+  }
+
+  private advanceZoom(deltaMS: number): void {
+    if (!this.zoomMotion || deltaMS <= 0) return;
+    const { target, anchor, screen } = this.zoomMotion;
+    // Interpolate in log space so zooming in and out have matching speed.
+    const remaining = Math.log(target / this.cameraZoom) * Math.exp(-Math.min(deltaMS, 40) / 60);
+    const done = Math.abs(remaining) < 0.0005;
+    if (done) this.zoomMotion = undefined;
+    this.zoomAt(done ? target : target * Math.exp(-remaining), anchor, screen);
+  }
+
+  private zoomAt(zoom: number, anchor: ScreenPoint, screen: ScreenPoint): void {
+    if (!this.container) return;
+    const offset = unprojectGround(
+      this.container.clientWidth / 2 - screen.x,
+      this.container.clientHeight / 2 - screen.y,
+      this.getCameraState(),
+    );
+    this.cameraZoom = zoom;
+    this.setCenter(anchor.x + offset.x / zoom, anchor.y + offset.y / zoom);
     this.updateCamera();
     this.emit('camera:zoom', { zoom: this.cameraZoom });
   }
@@ -802,15 +1023,117 @@ export class GameEngine {
   private updateCamera(): void {
     if (!this.worldContainer || !this.container) return;
 
-    const centerX = this.container.clientWidth / 2;
-    const centerY = this.container.clientHeight / 2;
+    const { clientWidth: width, clientHeight: height } = this.container;
+    const depthBefore = this.cameraDepthScale;
+    this.cameraDepthScale = 1;
+    if (this.models && !this.islandView && this.parkFitsBay()) {
+      const view = constrainBay(this.getCameraState(), width, height, this.cameraPitch);
+      this.cameraX = view.x;
+      this.cameraY = view.y;
+      this.cameraZoom = view.zoom;
+      this.cameraDepthScale = view.depthScale ?? 1;
+    } else if (this.models && !this.islandView && this.cameraPitch !== undefined) {
+      this.cameraDepthScale = 2 * Math.sin(this.cameraPitch);
+    }
+    const yaw = this.yaw;
+    const zoom = this.cameraZoom;
+    const center = projectGround(this.cameraX, this.cameraY, this.getCameraState());
+    const x = width / 2 - center.x * zoom;
+    const y = height / 2 - center.y * zoom;
+    if (yaw) {
+      const c = Math.cos(yaw) * zoom;
+      const s = Math.sin(yaw) * zoom;
+      this.worldContainer.setFromMatrix(
+        new PIXI.Matrix(
+          c,
+          s * 0.5 * this.cameraDepthScale,
+          -s * 2,
+          c * this.cameraDepthScale,
+          x,
+          y,
+        ),
+      );
+    } else {
+      this.worldContainer.rotation = 0;
+      this.worldContainer.skew?.set(0, 0);
+      this.worldContainer.x = x;
+      this.worldContainer.y = y;
+      this.worldContainer.scale.set(zoom, zoom * this.cameraDepthScale);
+    }
+    if (yaw !== this.spriteYaw || depthBefore !== this.cameraDepthScale) {
+      this.spriteYaw = yaw;
+      for (const entity of this.dinosaurs.values()) this.faceCamera(entity);
+      for (const [id, entity] of this.buildings) {
+        if (!this.habitatFences.has(id)) this.faceCamera(entity);
+      }
+    }
+  }
 
-    this.worldContainer.x = centerX - this.cameraX * this.cameraZoom;
-    this.worldContainer.y = centerY - this.cameraY * this.cameraZoom;
-    this.worldContainer.scale.set(this.cameraZoom);
+  // Flat assets for species without a model must stay upright when the ground turns.
+  private spriteYaw = 0;
+  private faceCamera(entity: PIXI.Container): void {
+    const c = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    entity.setFromMatrix(
+      new PIXI.Matrix(
+        c,
+        -0.5 * s,
+        (2 * s) / this.cameraDepthScale,
+        c / this.cameraDepthScale,
+        entity.x,
+        entity.y,
+      ),
+    );
+  }
+
+  // Do not trap the camera in the starter cove if a saved park owns land
+  // outside of it. Those plots still need to be reachable on the atlas.
+  private parkFitsBay(): boolean {
+    if (!this.parkViewSize) return true;
+    const { minX = 0, minY = 0, width, height } = this.parkViewSize;
+    const near = gridToScreen(minX, minY);
+    const far = gridToScreen(width - 1, height - 1);
+    return (
+      toClay(near.x, near.y).x >= -50 &&
+      toClay(far.x, far.y).x <= 50 &&
+      Math.max(width - minY, height - minX) <= 70
+    );
+  }
+
+  private get yaw(): number {
+    return this.islandView ? 0 : this.cameraYaw;
+  }
+
+  rotateCamera(): void {
+    if (!this.canRotate()) return;
+    const step = Math.PI / 4;
+    this.cameraYaw = ((Math.round(this.cameraYaw / step) + 1) % 8) * step;
+    this.moveCamera(this.cameraX, this.cameraY);
+  }
+
+  cycleCameraTilt(): void {
+    if (!this.canRotate()) return;
+    const current = this.cameraPitch ?? Math.asin(this.cameraDepthScale / 2);
+    this.cameraPitch =
+      current < 29 * DEGREE
+        ? undefined
+        : current < 44 * DEGREE
+          ? 45 * DEGREE
+          : current < 64 * DEGREE
+            ? MAX_PITCH
+            : MIN_PITCH;
+    this.moveCamera(this.cameraX, this.cameraY);
+  }
+
+  private resetRotation(): void {
+    if (!this.cameraYaw && this.cameraPitch === undefined) return;
+    this.cameraYaw = 0;
+    this.cameraPitch = undefined;
+    this.moveCamera(this.cameraX, this.cameraY);
   }
 
   setPlacementMode(active: boolean, movingBuildingId: string | null = null): void {
+    if (active) this.resetRotation();
     if (active && !this.isPlacing && this.parasaurolophusMotion)
       this.resetParasaurolophus(this.parasaurolophusMotion);
     if (active && !this.isPlacing) this.fitParkForEditing();
@@ -923,10 +1246,12 @@ export class GameEngine {
   }
 
   setFencePicker(pick?: (point: { x: number; y: number }) => void): void {
+    if (pick) this.resetRotation();
     this.fencePicker = pick;
   }
 
   setRoadEditor(editor?: RoadInput): void {
+    if (editor) this.resetRotation();
     this.roadEditor = editor;
     this.roadStrokeEnd = undefined;
   }
@@ -992,6 +1317,8 @@ export class GameEngine {
   }
 
   fitPark(): void {
+    this.cameraYaw = 0;
+    this.cameraPitch = undefined;
     if (!this.grid || !this.container) return;
     const { width, height, minX = 0, minY = 0 } = this.parkViewSize ?? this.grid.getGridSize();
     const span = width - minX + height - minY;
@@ -1018,7 +1345,27 @@ export class GameEngine {
     this.cameraFit = null;
   }
 
+  frameFirstBoat(drawer: number): void {
+    if (!this.container || !this.canRotate() || this.cameraYaw || this.cameraPitch !== undefined)
+      return;
+    const { clientWidth, clientHeight } = this.container;
+    if (!clientWidth || !clientHeight) return;
+    const view = bayArrival(clientWidth, clientHeight, drawer);
+    this.cameraZoom = Math.min(MAX_ZOOM, view.zoom);
+    this.moveCamera(view.x, view.y);
+    this.arrivalDrawer = drawer;
+    this.cameraFit = 'arrival';
+    this.emit('camera:zoom', { zoom: this.cameraZoom });
+  }
+
+  releaseArrivalDrawer(): void {
+    // Pan, tilt or zoom cancels cameraFit. Never pull an exploring player back.
+    if (this.cameraFit === 'arrival' && this.arrivalDrawer) this.frameFirstBoat(0);
+  }
+
   fitParkHome(): void {
+    this.cameraYaw = 0;
+    this.cameraPitch = undefined;
     if (!this.grid || !this.container) return;
     const { width, height } = this.grid.getGridSize();
     if (width > INITIAL_GRID_SIZE || height > INITIAL_GRID_SIZE || this.islandParcelIds.length) {
@@ -1100,21 +1447,23 @@ export class GameEngine {
       this.placementPreview = new PIXI.Container();
       this.placementPreview.label = previewKey;
       this.placementPreview.eventMode = 'none';
-      const habitat = expanded
-        ? createHabitatScenery(
-            typeId,
-            width,
-            height,
-            this.habitatCuts[expanded.id],
-            getCompletedBuildingArtworkLevel(expanded),
-            this.parkTextures,
-            expanded.habitatTiles ?? [],
-            isMirrored,
-          )
-        : this.fallbackHabitatScenery(typeId, width, height);
+      const completed = movingBuilding ? getCompletedBuildingArtworkLevel(movingBuilding) : 1;
+      const habitat =
+        expanded || (hasHabitatFenceUpgrade(typeId) && completed >= HABITAT_FENCE_UPGRADE_LEVEL)
+          ? createHabitatScenery(
+              typeId,
+              width,
+              height,
+              movingBuilding && this.habitatCuts[movingBuilding.id],
+              completed,
+              this.parkTextures,
+              expanded?.habitatTiles ?? [],
+              isMirrored,
+            )
+          : this.fallbackHabitatScenery(typeId, width, height);
       if (habitat) {
         this.placementPreview.addChild(habitat.ground, habitat.front);
-      } else this.placementPreview.addChild(isGate ? new PIXI.Container() : new PIXI.Sprite());
+      } else this.placementPreview.addChild(this.facilityView(typeId, width, height));
       this.grid.addEntity(this.placementPreview, position.x, position.y);
     }
     const artwork = this.placementPreview.children[0];
@@ -1128,12 +1477,10 @@ export class GameEngine {
         artwork,
         gateFrame,
         getParkEntranceLanes(this.parkEntranceLevel),
-        this.parkTextures,
         this.parkIsOpen,
       );
     } else if (artwork instanceof PIXI.Sprite) {
-      const level = movingBuilding ? getCompletedBuildingArtworkLevel(movingBuilding) : 1;
-      this.setBuildingArtwork(artwork, typeId, level);
+      this.setBuildingArtwork(artwork, typeId);
     }
     if (!isGate && !expanded) {
       for (const piece of this.placementPreview.children) {
@@ -1189,7 +1536,10 @@ export class GameEngine {
       const level = getCompletedBuildingArtworkLevel(building);
       const managed = this.environmentList().some((e) => e.habitatId === building.id);
       const design =
-        cuts.length || expansion.length || managed
+        cuts.length ||
+        expansion.length ||
+        managed ||
+        (hasHabitatFenceUpgrade(building.typeId) && level >= HABITAT_FENCE_UPGRADE_LEVEL)
           ? JSON.stringify([cuts, expansion, level, building.isMirrored, managed])
           : undefined;
       if (design !== this.habitatFenceEdits.get(building.id)) {
@@ -1212,19 +1562,12 @@ export class GameEngine {
       const status = building.status.toLowerCase();
       const constructing = status === 'constructing';
       const upgrading = status === 'upgrading';
-      const isPlatform = building.typeId === PARK_ADMISSION.platformTypeId;
       const artwork = sprite.children[0];
       const label = sprite.children[1] as PIXI.Text;
       artwork.alpha = constructing ? 0.5 : 1;
       label.alpha = artwork.alpha;
       const habitatFence = this.habitatFences.get(building.id);
       if (habitatFence) habitatFence.alpha = artwork.alpha;
-      if (
-        (isPlatform || hasHabitatFenceUpgrade(building.typeId)) &&
-        artwork instanceof PIXI.Sprite
-      ) {
-        this.setBuildingArtwork(artwork, building.typeId, level);
-      }
       if (!isParkEntrance(building.typeId)) {
         const isMirrored = !cuts.length && !expansion.length && (building.isMirrored ?? false);
         setBuildingArtworkMirrored(artwork, isMirrored);
@@ -1283,7 +1626,8 @@ export class GameEngine {
     this.viewingSceneKey = sceneKey;
     for (const sprite of this.viewingInstallations) sprite.destroy();
     this.viewingInstallations = sprites.flatMap(({ x, y, mirrored, covered }) => {
-      const texture = this.parkTextures[covered ? coveredViewing : viewingBench];
+      const path = covered ? coveredViewing : viewingBench;
+      const texture = path && this.parkTextures[path];
       if (!texture) return [];
       const sprite = new PIXI.Sprite(texture);
       sprite.eventMode = 'none';
@@ -1432,21 +1776,15 @@ export class GameEngine {
       return existing;
     }
     const dinosaur = new PIXI.Container();
-    const artwork = dinosaurRasterArtwork.get(speciesId);
-    const shadow = createDinosaurShadow(artwork?.width ?? 86);
-    const texture = artwork && this.parkTextures[artwork.path];
-    const sprite = new PIXI.Sprite(
-      texture ?? this.parkTextures[fallbackDinosaurArtwork(speciesId)],
-    );
-    if (artwork && texture) {
-      sprite.anchor.set(0.5, 228 / 256);
-      sprite.width = artwork.width;
-      sprite.height = (artwork.width * texture.height) / texture.width;
-    } else {
-      sprite.anchor.set(0.5, 0.94);
-      sprite.width = 86;
-      sprite.height = 78;
-    }
+    // Keep a touch target for the 3D model and the name even without a map sprite.
+    // Only player-created hybrids can supply a transparent sprite at runtime.
+    const width = speciesId === PARA_SPECIES_ID ? 66 : 86;
+    const shadow = createDinosaurShadow(width);
+    shadow.renderable = false;
+    const sprite = new PIXI.Sprite();
+    sprite.anchor.set(0.5, 0.9);
+    sprite.width = width;
+    sprite.height = width * 0.75;
     sprite.tint = color === 0x4caf50 ? 0xffffff : color;
     dinosaur.addChild(shadow, sprite, this.makeLabel(name, 18));
     dinosaur.eventMode = 'static';
@@ -1456,6 +1794,7 @@ export class GameEngine {
     );
     this.grid?.addEntity(dinosaur, gridX, gridY);
     this.dinosaurs.set(id, dinosaur);
+    if (this.yaw || this.cameraDepthScale !== 1) this.faceCamera(dinosaur);
     return dinosaur;
   }
 
@@ -1471,6 +1810,7 @@ export class GameEngine {
     void PIXI.Assets.load<PIXI.Texture>({ src, parser: 'texture' })
       .then((texture) => {
         if (!texture || this.dinosaurs.get(id) !== entity || sprite.label !== src) return;
+        entity.children[0].renderable = true;
         sprite.texture = texture;
         sprite.anchor.set(0.5, 228 / 256);
         sprite.width = artwork.width;
@@ -1492,12 +1832,9 @@ export class GameEngine {
     const grid = this.grid?.getGridSize();
     const candidate =
       this.visibleDinosaurs.find(({ id }) => id === current?.id) ??
-      this.visibleDinosaurs.find(({ speciesId }) => speciesId === parasaurolophusArtwork.speciesId);
+      this.visibleDinosaurs.find(({ speciesId }) => speciesId === PARA_SPECIES_ID);
     const entity = candidate && this.dinosaurs.get(candidate.id);
-    const canAnimate =
-      !!this.parkTextures[parasaurolophusArtwork.idle] &&
-      parasaurolophusArtwork.walk.every((path) => !!this.parkTextures[path]) &&
-      !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const canAnimate = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const route =
       entity && candidate && grid && canAnimate
         ? findParasaurolophusWalk(
@@ -1534,6 +1871,7 @@ export class GameEngine {
             id: candidate.id,
             entity,
             sprite: entity.children[1] as PIXI.Sprite,
+            walking: false,
             route,
             elapsedMs: 0,
           }
@@ -1543,7 +1881,7 @@ export class GameEngine {
   private resetParasaurolophus(motion: ParasaurolophusMotion, home = motion.route.home): void {
     motion.elapsedMs = 0;
     motion.entity.position.set(home.x, home.y);
-    motion.sprite.texture = this.parkTextures[parasaurolophusArtwork.idle];
+    motion.walking = false;
     motion.sprite.scale.x = Math.abs(motion.sprite.scale.x);
   }
 
@@ -1551,16 +1889,9 @@ export class GameEngine {
     const motion = this.parasaurolophusMotion;
     if (!motion || this.isPlacing || !Number.isFinite(deltaMs)) return;
     motion.elapsedMs += Math.max(0, deltaMs);
-    const pose = sampleParasaurolophusWalk(
-      motion.route,
-      motion.elapsedMs,
-      parasaurolophusArtwork.walk.length,
-    );
+    const pose = sampleParasaurolophusWalk(motion.route, motion.elapsedMs);
     motion.entity.position.set(pose.position.x, pose.position.y);
-    const path =
-      pose.frame === null ? parasaurolophusArtwork.idle : parasaurolophusArtwork.walk[pose.frame];
-    const texture = this.parkTextures[path];
-    if (motion.sprite.texture !== texture) motion.sprite.texture = texture;
+    motion.walking = pose.walking;
     motion.sprite.scale.x = Math.abs(motion.sprite.scale.x) * (pose.facingRight ? 1 : -1);
   }
 
@@ -1602,7 +1933,10 @@ export class GameEngine {
     const building = new PIXI.Container();
     building.visible = id !== this.movingBuildingId;
     const habitat =
-      cuts.length || expansion.length || managed
+      cuts.length ||
+      expansion.length ||
+      managed ||
+      (hasHabitatFenceUpgrade(typeId) && level >= HABITAT_FENCE_UPGRADE_LEVEL)
         ? createHabitatScenery(
             typeId,
             width,
@@ -1617,11 +1951,10 @@ export class GameEngine {
         : this.fallbackHabitatScenery(typeId, width, height);
     // Editable habitats already draw the front fence separately.
     building.zIndex = habitat ? -1 : 0;
-    const artwork =
-      habitat?.ground ?? (isParkEntrance(typeId) ? new PIXI.Container() : new PIXI.Sprite());
+    const artwork = habitat?.ground ?? this.facilityView(typeId, width, height);
     const label = this.makeLabel(type?.nameKo ?? typeId, 0);
     if (artwork instanceof PIXI.Sprite && !isParkEntrance(typeId)) {
-      this.setBuildingArtwork(artwork, typeId, 1, () => {
+      this.setBuildingArtwork(artwork, typeId, () => {
         const countdown = this.buildingTimers.get(id);
         if (countdown) countdown.badge.y = Math.min(-25, -artwork.height * 0.65);
         else label.y = this.buildingLabelY(typeId, artwork);
@@ -1656,6 +1989,7 @@ export class GameEngine {
       this.habitatFences.set(id, habitat.front);
     }
     this.buildings.set(id, building);
+    if (!habitat && (this.yaw || this.cameraDepthScale !== 1)) this.faceCamera(building);
     return building;
   }
 
@@ -1668,27 +2002,28 @@ export class GameEngine {
       if (this.environmentOwner.get(sprite) === id) sprite.visible = visible;
   }
 
-  private setBuildingArtwork(
-    sprite: PIXI.Sprite,
-    typeId: string,
-    completedLevel = 1,
-    onReady?: () => void,
-  ): void {
-    const path = buildingArtwork(typeId, completedLevel, this.parkIsOpen);
+  private facilityView(typeId: string, width: number, height: number): PIXI.Container {
+    if (isParkEntrance(typeId)) return new PIXI.Container();
+    if (getBuildingRasterArtwork(typeId)) return new PIXI.Sprite();
+    // An unillustrated decoration must remain selectable and draggable.
+    const x = (width * ISO_CONFIG.TILE_WIDTH) / 2;
+    const y = (height * ISO_CONFIG.TILE_HEIGHT) / 2;
+    return new PIXI.Graphics().poly([-x, 0, 0, -y, x, 0, 0, y]).fill({ alpha: 0, color: 0 });
+  }
+
+  private setBuildingArtwork(sprite: PIXI.Sprite, typeId: string, onReady?: () => void): void {
+    const raster = getBuildingRasterArtwork(typeId);
+    if (!raster) return;
+    const { path } = raster;
     const texture = this.parkTextures[path];
     const size = getBuildingById(typeId)?.size ?? { width: 1, height: 1 };
     const width = getBuildingArtworkSpan(size) * ISO_CONFIG.TILE_WIDTH;
-    const alignPlatform = typeId === PARK_ADMISSION.platformTypeId;
-    const raster = getBuildingRasterArtwork(typeId, completedLevel);
     if (texture) {
       sprite.label = path;
-      this.applyBuildingTexture(sprite, texture, width, raster, alignPlatform);
+      this.applyBuildingTexture(sprite, texture, width, raster);
       return;
     }
     if (sprite.label === path) return;
-    if (!sprite.label) {
-      this.applyBuildingTexture(sprite, this.parkTextures[fallbackBuildingArtwork(typeId)], width);
-    }
     sprite.label = path;
 
     const initializationId = this.initializationId;
@@ -1703,7 +2038,7 @@ export class GameEngine {
       if (!loaded || this.initializationId !== initializationId) return;
       this.parkTextures[path] = loaded;
       if (sprite.destroyed || sprite.label !== path) return;
-      this.applyBuildingTexture(sprite, loaded, width, raster, alignPlatform);
+      this.applyBuildingTexture(sprite, loaded, width, raster);
       onReady?.();
     });
   }
@@ -1712,19 +2047,13 @@ export class GameEngine {
     sprite: PIXI.Sprite,
     texture: PIXI.Texture,
     width: number,
-    raster?: BuildingRaster,
-    alignPlatform = false,
+    raster: BuildingRaster,
   ): void {
     const mirrored = sprite.scale.x < 0;
     if (sprite.texture !== texture) sprite.texture = texture;
     sprite.width = width;
-    if (alignPlatform || raster) {
-      sprite.height = width * (texture.height / texture.width);
-      sprite.anchor.set(0.5, getBuildingGroundAnchor(texture.width, texture.height, raster));
-    } else {
-      sprite.height = width * (128 / 192);
-      sprite.anchor.set(0.5, 63 / 128);
-    }
+    sprite.height = width * (texture.height / texture.width);
+    sprite.anchor.set(0.5, getBuildingGroundAnchor(texture.width, texture.height, raster));
     setBuildingArtworkMirrored(sprite, mirrored);
   }
 
@@ -1790,7 +2119,6 @@ export class GameEngine {
       building.children[0],
       frame,
       getParkEntranceLanes(level),
-      this.parkTextures,
       this.parkIsOpen,
     );
   }
@@ -1881,8 +2209,14 @@ export class GameEngine {
   /**
    * 카메라 상태
    */
-  getCameraState(): { x: number; y: number; zoom: number } {
-    return { x: this.cameraX, y: this.cameraY, zoom: this.cameraZoom };
+  getCameraState(): CameraState {
+    return {
+      x: this.cameraX,
+      y: this.cameraY,
+      zoom: this.cameraZoom,
+      ...(this.yaw && { yaw: this.yaw }),
+      ...(this.cameraDepthScale !== 1 && { depthScale: this.cameraDepthScale }),
+    };
   }
 }
 

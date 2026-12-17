@@ -1,0 +1,7 @@
+# API credentials belong to the running server, never to the client or build context.
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example

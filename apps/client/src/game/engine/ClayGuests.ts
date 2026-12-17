@@ -103,6 +103,20 @@ function crossing(index: number) {
  * walkers and ParkHarbor's scheduled queue, embarkation and sail times. */
 export class ClayGuests {
   readonly group = new Group();
+  private readonly rendered = {
+    ships: 0,
+    landed: 0,
+    gate: 0,
+    inside: 0,
+    exhibit: 0,
+    returning: 0,
+    regular: 0,
+  };
+
+  /** Counts only instances submitted for this camera, never paid admissions. */
+  get frame(): Readonly<typeof this.rendered> {
+    return this.rendered;
+  }
   private readonly vessels: Group[];
   private readonly courses = [crossing(0), crossing(1)];
   private readonly memories = new WeakMap<Point, { x: number; z: number; yaw: number }>();
@@ -113,12 +127,12 @@ export class ClayGuests {
   private readonly sphere = new Sphere();
   private readonly position = new Vector3();
   private readonly heading = new Vector3();
-  private readonly people = new InstancedMesh(
+  private people = new InstancedMesh(
     new SphereGeometry(1, 9, 6),
     new MeshStandardMaterial({ roughness: 0.818 }),
     15 * 128,
   );
-  private readonly glints = new InstancedMesh(
+  private glints = new InstancedMesh(
     new CircleGeometry(1, 10).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ transparent: true, opacity: 0.52, depthWrite: false }),
     2 * 128 + 2 * 29,
@@ -131,13 +145,34 @@ export class ClayGuests {
     private readonly meta: Deck,
   ) {
     this.vessels = [boat, boat.clone()];
-    this.group.add(...this.vessels, this.people, this.glints);
+    this.group.add(...this.vessels);
+    this.attachBatches();
+  }
+
+  private attachBatches() {
+    this.group.add(this.people, this.glints);
     for (const mesh of [this.people, this.glints]) {
       mesh.count = 0;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
     }
     this.people.receiveShadow = true;
+  }
+
+  private reserve(count: number) {
+    if (count * 15 <= this.people.instanceMatrix.count) return;
+    const capacity = MathUtils.ceilPowerOfTwo(count);
+    for (const mesh of [this.people, this.glints]) {
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
+    this.people = new InstancedMesh(this.people.geometry, this.people.material, 15 * capacity);
+    this.glints = new InstancedMesh(
+      this.glints.geometry,
+      this.glints.material,
+      2 * capacity + 2 * 29,
+    );
+    this.attachBatches();
   }
 
   private dot(
@@ -159,13 +194,13 @@ export class ClayGuests {
     mesh.setColorAt(mesh.count++, this.color.setHex(color));
   }
 
-  private walker(visitor: Point, index: number, time: number, view: Frustum) {
+  private walker(visitor: Point, index: number, time: number, view: Frustum, scale = 1) {
     const { pose, people, position } = this;
-    if (people.count + 15 > people.instanceMatrix.count) return;
+    if (people.count + 15 > people.instanceMatrix.count) return false;
     this.sphere.center.copy(position);
     this.sphere.center.y += 0.39;
     this.sphere.radius = 0.58;
-    if (!view.intersectsSphere(this.sphere)) return;
+    if (!view.intersectsSphere(this.sphere)) return false;
     const { x, z } = position;
     const last = this.memories.get(visitor) ?? { x, z, yaw: Math.PI };
     const walking = Math.hypot(x - last.x, z - last.z) > 0.0001;
@@ -175,7 +210,7 @@ export class ClayGuests {
     this.memories.set(visitor, last);
     pose.position.copy(position);
     pose.rotation.set(0, last.yaw, 0);
-    pose.scale.setScalar(index % 4 === 3 ? 0.81 : 0.937);
+    pose.scale.setScalar(scale * (index % 4 === 3 ? 0.81 : 0.937));
     pose.updateMatrix();
     const body = shirts[index % 8],
       hat = index % 2 ? 0xffca4e : 0xf5e2b0;
@@ -238,6 +273,7 @@ export class ClayGuests {
       this.dot(people, 0, 0.686 + bob, 0, 0.16, 0.115, 0.156, hat);
       this.dot(people, 0, 0.679 + bob, 0, 0.169, 0.046, 0.169, body);
     } else this.dot(people, 0.094, 0.701 + bob, -0.049, 0.081, 0.081, 0.081, hair[index % 4]);
+    return true;
   }
 
   private ferry(index: number, sailing: number, large: boolean, t: number, view: Frustum) {
@@ -259,6 +295,7 @@ export class ClayGuests {
     this.sphere.radius = 4.72 * size;
     boat.visible = view.intersectsSphere(this.sphere);
     if (!boat.visible) return;
+    this.rendered.ships++;
     boat.rotation.set(
       0.019 * Math.sin(t * 1.934),
       -Math.atan2(this.heading.z, this.heading.x),
@@ -313,7 +350,21 @@ export class ClayGuests {
             return path;
           });
     }
+    this.reserve(
+      scenery.harbor.crossings.reduce((n, ferry) => n + ferry.guests.length, 0) +
+        scenery.visitors.children.length +
+        3,
+    );
     this.people.count = this.glints.count = 0;
+    const counts = this.rendered;
+    counts.ships =
+      counts.landed =
+      counts.gate =
+      counts.inside =
+      counts.exhibit =
+      counts.returning =
+      counts.regular =
+        0;
     for (const vessel of this.vessels) vessel.visible = false;
     let id = 0;
     for (const [slot, ferry] of scenery.harbor.crossings.entries()) {
@@ -325,27 +376,35 @@ export class ClayGuests {
           path = this.paths[slot];
         if (path && passage.progress >= 0) {
           path.getPointAt(passage.progress, this.position);
+          if (passage.side) {
+            path.getTangentAt(passage.progress, this.heading);
+            this.position.x += this.heading.z * passage.side;
+            this.position.z -= this.heading.x * passage.side;
+          }
           this.position.x += passage.dx / tileWidth;
           this.position.z += passage.dy / tileDepth;
         } else {
           const { x, z } = toClay(guest.x, guest.y);
           this.position.set(x, 0.04, z);
         }
-        this.walker(guest, index, time, view);
+        if (this.walker(guest, passage.seat ?? index, time, view, passage.scale))
+          counts[passage.stage]++;
       }
     }
     // Walkers are in screen coordinates relative to the original map.
     // Customers of the ice cream shop are grouped at the shop's stop.
     for (const child of scenery.visitors.children) {
+      if (!scenery.visitors.visible) break;
       if (!child.visible) continue;
       const visitors = child.label === 'park-visitor' ? [child] : child.children;
       for (const visitor of visitors) {
+        if (!visitor.visible) continue;
         const { x, z } = toClay(
           visitor === child ? child.x : child.x + visitor.x,
           visitor === child ? child.y : child.y + visitor.y,
         );
         this.position.set(x, 0.04, z);
-        this.walker(visitor, id++, time, view);
+        if (this.walker(visitor, id++, time, view)) counts.regular++;
       }
     }
     for (const batch of [this.people, this.glints]) {

@@ -31,6 +31,7 @@ export class PersonalStoryService {
             select: {
               id: true,
               slot: true,
+              trainingEndsAt: true,
               assignments: { where: { claimedAt: null }, take: 1 },
             },
           },
@@ -61,10 +62,10 @@ export class PersonalStoryService {
         gold,
         cost: GLACIER_STORY_MISSION.gold,
         seconds: GLACIER_STORY_MISSION.seconds,
-        scouts: scouts.map(({ id, slot, assignments }) => ({
+        scouts: scouts.map(({ id, slot, assignments, trainingEndsAt }) => ({
           id,
           name: `탐험가 ${slot}`,
-          busy: assignments.length > 0,
+          busy: assignments.length > 0 || (trainingEndsAt?.getTime() ?? 0) > Date.now(),
         })),
         assignment: pending
           ? {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { getDinosaurById } from '@dino-park/game-data';
+import { Prisma } from '@prisma/client';
+import { experimentalHybridHabitatRequirements, getDinosaurById } from '@dino-park/game-data';
 import type {
   DinosaurSpecies,
   ExperimentalHybridTier,
@@ -8,6 +9,7 @@ import type {
 } from '@dino-park/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  type ArtRequest,
   ExperimentalHybridArtService,
   ExperimentalHybridProviderError,
 } from './experimental-hybrid-art.service';
@@ -49,27 +51,23 @@ export class ExperimentalHybridArtWorker implements OnModuleInit, OnModuleDestro
 
   private async work() {
     const now = new Date();
+    // An interrupted paid request may have completed upstream. Allow a technical
+    // refund instead of blindly resubmitting it.
     await this.prisma.experimentalHybridLineage.updateMany({
       where: {
         artworkState: 'running',
         artworkLease: { lte: now },
-        artworkAttempts: { gte: MAX_ATTEMPTS },
       },
       data: { artworkState: 'failed', artworkLease: null, artworkToken: null },
     });
     const available = {
       artworkAttempts: { lt: MAX_ATTEMPTS },
-      OR: [
-        {
-          artworkState: 'queued',
-          OR: [{ artworkLease: null }, { artworkLease: { lte: now } }],
-        },
-        { artworkState: 'running', artworkLease: { lte: now } },
-      ],
+      artworkState: 'queued',
+      OR: [{ artworkLease: null }, { artworkLease: { lte: now } }],
     };
     const candidate = await this.prisma.experimentalHybridLineage.findFirst({
       where: available,
-      select: { id: true, species: true, parentSpeciesIds: true, focus: true, tier: true },
+      select: { id: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     if (!candidate) return;
@@ -86,21 +84,61 @@ export class ExperimentalHybridArtWorker implements OnModuleInit, OnModuleDestro
     if (!reserved.count) return;
     const where = { id: candidate.id, artworkToken: token, artworkState: 'running' };
     try {
-      const species = candidate.species as unknown as DinosaurSpecies;
-      const artwork = await this.artist.generate({
-        lineageId: candidate.id,
-        name: species.nameKo,
-        parentNames: candidate.parentSpeciesIds.map((id) => getDinosaurById(id)?.nameKo ?? id),
-        focus: candidate.focus as RepeatSynthesisFocus,
-        size: species.size,
-        tier: candidate.tier as ExperimentalHybridTier,
+      const row = await this.prisma.experimentalHybridLineage.findFirst({
+        where,
+        select: {
+          species: true,
+          parentSpeciesIds: true,
+          focus: true,
+          tier: true,
+          generatedName: true,
+          characterSheet: true,
+        },
       });
+      if (!row) return;
+      const species = row.species as unknown as DinosaurSpecies;
+      const input: ArtRequest = {
+        lineageId: candidate.id,
+        name: row.generatedName ?? species.nameKo,
+        environments: experimentalHybridHabitatRequirements(species).map((r) => r.environment),
+        parentSpeciesIds: row.parentSpeciesIds,
+        parentNames: row.parentSpeciesIds.map((id) => getDinosaurById(id)?.nameKo ?? id),
+        focus: row.focus as RepeatSynthesisFocus,
+        size: species.size,
+        tier: row.tier as ExperimentalHybridTier,
+      };
+      // Persist each paid output before requesting the next. Lease checks prevent
+      // a superseded worker from publishing or incurring the next charge.
+      const save = async (data: Prisma.ExperimentalHybridLineageUpdateManyMutationInput) =>
+        (
+          await this.prisma.experimentalHybridLineage.updateMany({
+            where,
+            data: { ...data, artworkLease: new Date(Date.now() + LEASE_MS) },
+          })
+        ).count === 1;
+      if (!row.generatedName) {
+        input.name = await this.artist.generateName(input);
+        if (!(await save({ generatedName: input.name }))) return;
+      }
+      let sheet = row.characterSheet;
+      if (!sheet) {
+        sheet = await this.artist.generateSheet(input);
+        if (!(await save({ characterSheet: sheet, sheetReadyAt: new Date() }))) return;
+      }
+      const artwork = await this.artist.generateSprite(input, sheet);
       await this.prisma.experimentalHybridLineage.updateMany({
         where,
         data: { artwork, artworkState: 'ready', artworkToken: null, artworkLease: null },
       });
     } catch (error) {
-      const reason = error instanceof Error ? error.message : 'Unknown artwork error';
+      const duplicate =
+        error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+      const reason =
+        error instanceof ExperimentalHybridProviderError
+          ? error.status
+          : duplicate
+            ? 'name collision'
+            : 'incomplete';
       this.logger.warn(`하이브리드 외형 생성에 실패했습니다 (${candidate.id}): ${reason}`);
       const attempted = await this.prisma.experimentalHybridLineage.findFirst({
         where,
@@ -109,7 +147,7 @@ export class ExperimentalHybridArtWorker implements OnModuleInit, OnModuleDestro
       if (!attempted) return;
       const retry =
         attempted.artworkAttempts < MAX_ATTEMPTS &&
-        (!(error instanceof ExperimentalHybridProviderError) || error.retryable);
+        (duplicate || (error instanceof ExperimentalHybridProviderError && error.retryable));
       await this.prisma.experimentalHybridLineage.updateMany({
         where,
         data: {

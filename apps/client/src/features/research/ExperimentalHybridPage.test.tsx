@@ -2,6 +2,11 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  getDinosaurById,
+  getExperimentalHybridDesign,
+  hybridGuidanceOdds,
+} from '@dino-park/game-data';
+import {
   DinosaurCategory,
   DinosaurOrigin,
   DinosaurSize,
@@ -9,6 +14,7 @@ import {
   Rarity,
   ResearchMaterial,
   type ExperimentalHybridIdentity,
+  type ExperimentalHybridQuote,
   type ExperimentalHybridSelection,
   type ExperimentalHybridState,
 } from '@dino-park/shared';
@@ -26,8 +32,8 @@ vi.mock('@/api/queries/experimentalHybrid', () => ({
   useExperimentalHybridAction: () => ({ mutate: mock.action, isPending: false }),
 }));
 vi.mock('@/stores', () => ({
-  useAuthStore: (read: (state: { isAuthenticated: boolean }) => boolean) =>
-    read({ isAuthenticated: true }),
+  useAuthStore: (read: (state: { isAuthenticated: boolean; user: { id: string } }) => unknown) =>
+    read({ isAuthenticated: true, user: { id: 'hybrid-player' } }),
   useGameStore: (read: (state: { startPlacement: typeof mock.placement }) => unknown) =>
     read({ startPlacement: mock.placement }),
   useUIStore: (read: (state: { closeModal: () => void; closeSidePanel: () => void }) => unknown) =>
@@ -87,16 +93,39 @@ const initial: ExperimentalHybridState = {
   pendingProceeds: 0,
 };
 
+function owned(speciesId: string) {
+  const { name, nameKo, rarity } = getDinosaurById(speciesId)!;
+  return { ...initial.parents[0], id: speciesId, speciesId, name, nameKo, rarity };
+}
+
+function makeLineage(a: string, b: string): ExperimentalHybridIdentity {
+  const { species, parentSpeciesIds, focus } = getExperimentalHybridDesign(
+    getDinosaurById(a)!,
+    getDinosaurById(b)!,
+    'balanced',
+    Rarity.EPIC,
+    false,
+  )!;
+  return { species: { ...species, id: 'hybrid-pair' }, parentSpeciesIds, focus, artwork: null };
+}
+
 function open(
   overrides: Partial<ExperimentalHybridState> = {},
   tab = '',
-  quote: { registered: boolean; alreadyDeveloped?: boolean } = { registered: false },
+  quote: Partial<ExperimentalHybridQuote> = { registered: false },
+  investmentKey?: string,
 ) {
   mock.state.mockReturnValue({ data: { ...initial, ...overrides }, dataUpdatedAt: Date.now() });
   mock.quote.mockImplementation((selection: ExperimentalHybridSelection | null) => ({
     data: selection && {
       selection,
       design: lineage,
+      guidance: hybridGuidanceOdds(
+        quote.design?.species ?? lineage.species,
+        selection.guidance,
+        15,
+        new Map([['gene-analysis', 3]]),
+      ),
       ...quote,
       artReady: false,
       gold: 6000,
@@ -119,6 +148,18 @@ function open(
             { quality: MaterialQuality.HIGH, amount: 2, failureRefund: 1 },
           ],
         },
+        ...(selection.guidance
+          ? [
+              {
+                material: ResearchMaterial.MUTATION_CELL,
+                quality: selection.guidance.quality,
+                amount: 1,
+                available: 1,
+                failureRefund: selection.stabilizer ? 1 : 0,
+                allocations: [],
+              },
+            ]
+          : []),
       ],
     },
     error: null,
@@ -126,7 +167,7 @@ function open(
   }));
   render(
     <MemoryRouter
-      initialEntries={[`/research/hybrids${tab}`]}
+      initialEntries={[{ pathname: '/research/hybrids', search: tab, state: { investmentKey } }]}
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <Routes>
@@ -139,10 +180,171 @@ function open(
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.clearAllMocks();
 });
 
 describe('실험 합성 연구소', () => {
+  it('opens the server-named newborn sheet before the model is registered', () => {
+    const sheetUrl = lineage.artwork!.idleUrl + '/sheet';
+    open({
+      job: {
+        id: 'born',
+        status: 'succeeded',
+        readyAt: initial.serverTime,
+        dinosaurId: 'baby',
+        design: { ...lineage, artwork: { ...lineage.artwork!, sheetUrl } },
+        refunds: [],
+      },
+    });
+    expect(screen.getByText('3D 모델 미등록')).toBeVisible();
+    const alt = /이구아케라스 정면, 왼쪽, 뒤, 오른쪽 모습/;
+    expect(screen.queryByAltText(alt)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '네 방향 시트 보기' }));
+    expect(screen.getByAltText(alt)).toHaveAttribute('src', sheetUrl);
+    expect(screen.getByRole('link', { name: '원본 시트 새 창에서 보기' })).toHaveAttribute(
+      'href',
+      sheetUrl,
+    );
+  });
+
+  it('shows the effective parent and geneticist gains with the guidance cap', () => {
+    const design = makeLineage('iguanodon', 'pteranodon');
+    open(
+      {
+        parents: [
+          { ...owned('iguanodon'), level: 5 },
+          { ...owned('pteranodon'), level: 6 },
+        ],
+      },
+      '',
+      {
+        design,
+        guidance: {
+          environment: 'flight',
+          quality: MaterialQuality.MIDDLE,
+          materialBonus: 10,
+          researchBonus: 5,
+          labBonus: 5,
+          parentBonus: 4,
+          figureBonus: 2,
+          chance: 76,
+        },
+      },
+      'hybrid:iguanodon:pteranodon:balanced:epic:flight:2',
+    );
+    expect(screen.getAllByRole('option', { name: /이구아노돈 · Lv\.5/ }).length).toBeGreaterThan(0);
+    expect(screen.getByText(/부모 4%p \+ 위인 2%p · 최대 80%/)).toBeVisible();
+    expect(screen.getByText(/비행 우세 76% · 육상 우세 24%/)).toBeVisible();
+    expect(screen.getByText(/실패해도 두 부모는 남아요/)).toBeVisible();
+  });
+
+  it.each([
+    ['pteranodon', 'dimorphodon', '익룡', /익룡 돔 Lv.1/],
+    ['mosasaurus', 'tylosaurus', '해양 공룡', /해양관 Lv.15/],
+  ] as const)(
+    'uses two %s relatives without needing any terrestrial parent',
+    (left, right, group, facility) => {
+      open({ parents: [owned(left), owned(right)] }, '', { design: makeLineage(left, right) });
+      const first = screen.getByLabelText('첫 번째 원종');
+      expect(within(first).getByRole('group', { name: group })).toBeInTheDocument();
+      fireEvent.change(first, { target: { value: left } });
+      fireEvent.change(screen.getByLabelText('두 번째 원종'), { target: { value: right } });
+      expect(screen.getByText(facility)).toBeVisible();
+      expect(screen.queryByLabelText(/환경 적응 유도/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '합성 시작' }));
+      expect(mock.action.mock.calls[0][0].request).toMatchObject({ parentIds: [left, right] });
+      expect(mock.action.mock.calls[0][0].request).not.toHaveProperty('guidance');
+    },
+  );
+
+  it('offers both inherited habitats and optional guidance even for a restored mixed recipe', () => {
+    const design = makeLineage('quetzalcoatlus', 'ichthyosaurus');
+    open(
+      {
+        parents: [owned('quetzalcoatlus'), owned('ichthyosaurus'), owned('pteranodon')],
+        documents: [
+          {
+            id: design.species.id,
+            lineage: design,
+            tier: Rarity.EPIC,
+            author: '알렉스',
+            source: 'market',
+            canPublish: false,
+            activeListingId: null,
+          },
+        ],
+      },
+      '?tab=notes',
+      { design, habitats: [] },
+    );
+    fireEvent.click(screen.getByRole('button', { name: '조합 고르기' }));
+    const dome = screen.getByText(/익룡 돔 Lv.15 · 5단계/);
+    expect(screen.getByText(/해양관 Lv.1/)).toBeVisible();
+    fireEvent.click(dome);
+    expect(screen.getByText(/익룡 사육 Lv.1 · 거대종 사육 Lv.3 · 보안 3점/)).toBeVisible();
+    expect(screen.getByText(/비행 공간 최소 6점 · 적정 8점/)).toBeVisible();
+    const guidance = screen.getByLabelText(/환경 적응 유도/);
+    expect(guidance).toHaveValue('');
+    expect(screen.queryByText(/스트레스 \+/)).not.toBeInTheDocument();
+    fireEvent.change(guidance, { target: { value: 'water-3' } });
+    expect(screen.getByText(/안정제를 쓰면 변이세포를 돌려받아요/)).toBeVisible();
+    expect(screen.getByText('실패 시 1개 소모')).toBeVisible();
+    fireEvent.click(screen.getByLabelText('안정제 1개 사용'));
+    expect(screen.getByText('실패 시 0개 소모')).toBeVisible();
+    expect(screen.getByText(/합성 성공 시 해양 우세 80% · 비행 우세 20%/)).toBeVisible();
+    expect(screen.queryByText(/부모 0%p|위인 0%p/)).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem('hybrid:budget:hybrid-player')!).key).toMatch(
+      /:water:3$/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '합성 시작' }));
+    expect(mock.action.mock.calls[0][0].request.guidance).toEqual({
+      environment: 'water',
+      quality: MaterialQuality.HIGH,
+    });
+    const marine =
+      design.parentSpeciesIds.indexOf('ichthyosaurus') === 0 ? '첫 번째 원종' : '두 번째 원종';
+    fireEvent.change(screen.getByLabelText(marine), { target: { value: 'pteranodon' } });
+    expect(screen.queryByLabelText(/환경 적응 유도/)).not.toBeInTheDocument();
+    expect(mock.quote.mock.lastCall?.[0]).not.toHaveProperty('guidance');
+  });
+
+  it('reopens an exact guided investment and permits opting back into a random birth', () => {
+    const design = makeLineage('iguanodon', 'pteranodon');
+    open(
+      { parents: [owned('iguanodon'), owned('pteranodon')] },
+      '',
+      { design },
+      'hybrid:iguanodon:pteranodon:balanced:epic:flight:2',
+    );
+    const guidance = screen.getByLabelText(/환경 적응 유도/);
+    expect(guidance).toHaveValue('flight-2');
+    expect(screen.getByText(/합성 성공 시 비행 우세 70% · 육상 우세 30%/)).toBeVisible();
+    fireEvent.change(guidance, { target: { value: '' } });
+    expect(screen.queryByText(/우세 70%/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '합성 시작' }));
+    expect(mock.action.mock.calls[0][0].request).not.toHaveProperty('guidance');
+  });
+
+  it('shows individual affinity and extra stress for both choices after birth', () => {
+    const design = {
+      ...makeLineage('iguanodon', 'ichthyosaurus'),
+      affinity: { land: 30, water: 70 },
+    };
+    open({
+      job: {
+        id: 'born',
+        design,
+        status: 'succeeded',
+        readyAt: initial.serverTime,
+        dinosaurId: 'baby',
+        refunds: [],
+      },
+    });
+    expect(screen.getByText(/육식 서식지 .*적응도 30% · 스트레스 \+20/)).toBeVisible();
+    expect(screen.getByText(/해양관 .*적응도 70% · 스트레스 \+0/)).toBeVisible();
+  });
+
   it.each([
     [false, /배양이 끝난 레벨에서 이 계통을 처음 받아야 개발 성과.*외형 생성 중에도.*이월되지/],
     [true, /이미 얻은 계통/],

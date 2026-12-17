@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { dinosaurWelfareIssueMessage, getBuildingById } from '@dino-park/game-data';
+import AviaryExpansionEditor from './AviaryExpansionEditor';
+import { AVIARY_ID, dinosaurWelfareIssueMessage, getBuildingById } from '@dino-park/game-data';
 import {
   habitatFootprintOffsets,
   ownsParkTile,
@@ -25,7 +26,15 @@ const adjacent = ({ x, y }: BoundaryTile) => [
   { x, y: y + 1 },
 ];
 
-export default function HabitatExpansionEditor({
+export default function HabitatExpansionEditor(props: Parameters<typeof LandExpansionEditor>[0]) {
+  return props.habitat.typeId === AVIARY_ID ? (
+    <AviaryExpansionEditor {...props} />
+  ) : (
+    <LandExpansionEditor {...props} />
+  );
+}
+
+function LandExpansionEditor({
   engine,
   mapRef,
   operations,

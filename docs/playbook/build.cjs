@@ -1,13 +1,16 @@
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 process.chdir(path.resolve(__dirname, '../..'));
-const catalog = require('./catalog.cjs');
+const { game: data, personnel, technologies, scoutTargets, rides } = require('./catalog-data.cjs');
 const extractDocs = require('./markdown.cjs');
 const read = (f) => fs.readFileSync(f, 'utf8');
 const json = (f) => JSON.parse(read(f));
-const out = 'docs/playbook/.stage/',
+const { sourceRevision } = require('./freshness.cjs');
+const revision = sourceRevision();
+const out = 'docs/playbook/.stage/' + process.pid + '/',
   dist = 'docs/playbook/dist/';
 const dest = (f) => {
   fs.mkdirSync(path.dirname(out + f), { recursive: true });
@@ -19,10 +22,13 @@ function copy(file, name) {
   files[file] = name;
   return name;
 }
+const thumbHashes = {};
+const previousThumbs = fs.existsSync(dist + 'thumbs.json') ? json(dist + 'thumbs.json') : {};
 function thumb(file, name, size) {
   const old = dist + name;
-  if (fs.existsSync(old) && fs.statSync(old).mtimeMs > fs.statSync(file).mtimeMs)
-    fs.copyFileSync(old, dest(name));
+  const digest = createHash('sha256').update(fs.readFileSync(file)).update(size).digest('hex');
+  thumbHashes[name] = digest;
+  if (previousThumbs[name] === digest && fs.existsSync(old)) fs.copyFileSync(old, dest(name));
   else execFileSync('magick', [file, '-thumbnail', size + '>', '-quality', '91', dest(name)]);
   return name;
 }
@@ -49,7 +55,10 @@ const art = 'docs/assets/reference/tripo/',
 function sheet(id, kind) {
   const folder = art + (kind === 'building' ? 'buildings/' : '') + id + '/';
   const base = 'art/' + id + '/';
-  const img = copy(folder + 'sheet.png', base + 'sheet.png');
+  // Building comparison sheets include the retired model. Only publish the
+  // approved clay render and its four matching views from the production set.
+  const primary = kind === 'building' ? 'design.png' : 'sheet.png';
+  const img = copy(folder + primary, base + primary);
   const preview =
     kind === 'building'
       ? thumb(folder + 'design.png', base + 'thumb.webp', '560x380')
@@ -66,7 +75,7 @@ async function build() {
   const recipeSection = acquisition.split('## 합성 결과')[1];
   const recipes = rows(recipeSection, recipeSection.match(/\| (.*?) \|/)[1]);
   const welfare = rows(current('habitat-welfare'), '공룡');
-  const species = catalog('dinosaurs').DINOSAUR_DATA;
+  const species = data.DINOSAUR_DATA;
   const dinosaurs = rows(acquisition, '종').map((r, i) => {
     const entry = species.find((d) => d.nameKo === r[0]);
     assert(entry, r[0]);
@@ -78,14 +87,14 @@ async function build() {
       route: r,
       space,
       recipe: recipes.find((v) => v[0] === r[0])?.[1],
+      ride: data.getRideSpecies(entry.id)?.ticketGold,
       ...sheet(entry.id, 'dino'),
     };
   });
   const upgrades = JSON.parse(
     execFileSync('python3', ['-B', 'docs/playbook/levels.py'], { encoding: 'utf8' }),
   );
-  const b = catalog('buildings');
-  const catalogBuildings = [...b.BUILDING_DATA, b.DINOSAUR_RIDE_BUILDING];
+  const catalogBuildings = [...data.BUILDING_DATA, data.DINOSAUR_RIDE_BUILDING];
   const buildings = [];
   for (const folder of ['001-025', '026-051']) {
     for (const [, no, name, id, group] of read(art + 'buildings/' + folder + '/README.md').matchAll(
@@ -97,13 +106,7 @@ async function build() {
     }
   }
   for (const entry of catalogBuildings.filter((e) => !buildings.some((v) => v.id === e.id))) {
-    const image = game + 'buildings/' + entry.id + '.webp';
-    buildings.push({
-      ...entry,
-      label: entry.nameKo,
-      group: '장식',
-      preview: fs.existsSync(image) ? copy(image, 'art/' + entry.id + '.webp') : null,
-    });
+    buildings.push({ ...entry, label: entry.nameKo, group: '장식', preview: null });
   }
   for (const u of upgrades) {
     let entry = buildings.find((e) => e.nameKo === u.name);
@@ -130,15 +133,39 @@ async function build() {
       if (o) Object.assign(o, { mode, role });
     }
   }
-  const para = process.env.PARA_STUDIO;
-  if (para)
-    dinosaurs.find((o) => o.id === 'parasaurolophus').studio = copy(para, 'para-studio.html');
-  const research = json('packages/game-data/src/research/progression.generated.json');
-  const tech = research.technology.map((t) => ({ ...t, effect: research.effectText[t.id] }));
-  const figures = json('docs/guidebook/editorial/figures.json').content.figures;
+  const para = 'docs/assets/source/clay-3d/para/';
+  const esbuild = require('node:module').createRequire(
+    require.resolve('vite/package.json', { paths: ['apps/client'] }),
+  )('esbuild');
+  const viewer = esbuild.buildSync({
+    bundle: true,
+    entryPoints: [para + 'src/viewer.js'],
+    nodePaths: [path.resolve('apps/client/node_modules')],
+    minify: true,
+    write: false,
+  }).outputFiles[0].text;
+  const binary = (file) => fs.readFileSync(para + file).toString('base64');
+  const html = read(para + 'src/viewer-template.html')
+    .replace('__BINARY__', binary('model/Para-Detail.glb'))
+    .replace('__STAGE__', binary('checks/base.glb'))
+    .replace(
+      '__SCRIPT__',
+      () => '/* ' + read('apps/client/node_modules/three/LICENSE') + ' */' + viewer,
+    );
+  fs.writeFileSync(dest('para-studio.html'), html);
+  dinosaurs.find((o) => o.id === 'parasaurolophus').studio = 'para-studio.html';
+  const tech = technologies();
+  const { leaders, figures, figureRules } = personnel(
+    current,
+    rows,
+    json('docs/playbook/guide/figures.json'),
+  );
   const map = (id) => copy(game + 'exploration/maps/' + id + '.webp', 'art/' + id + '.webp');
   map('overworld');
-  const areas = current('exploration-spots')
+  // Training and research also have subheadings before the regional tables.
+  const areaTables = current('exploration-spots').split(/^## 공룡 발견 지역\s*$/m)[1];
+  assert(areaTables, '공룡 발견 지역');
+  const areas = areaTables
     .split(/^### /m)
     .slice(1)
     .map((section, i) => {
@@ -156,11 +183,13 @@ async function build() {
         '변이 분화구': 'mutation-crater',
       }[name];
       assert(id, name);
+      const spots = rows(section, '스팟');
       return {
         id,
         name,
         group: i < 5 ? '공룡 발견' : '재료 채집',
-        spots: rows(section, '스팟'),
+        spots,
+        targets: scoutTargets(id, spots),
         preview: map(id),
       };
     });
@@ -175,22 +204,10 @@ async function build() {
       group,
     });
   }
-  add(
-    'coast-concept',
-    proposal + 'crescent-bay-entrance/shoreline-concept.png',
-    '초승달 만 정문과 선착장',
-    '배경 시안',
-  );
+  add('park', 'docs/playbook/guide/crescent-bay.png', '초승달 만 · 실제 파크', '파크 지도');
+  add('island', game + 'environment/park-island-terrain.webp', '섬 전체 지형', '파크 지도');
   add('fence', art + 'environment/park-perimeter-fence/sheet.png', '파크 외곽 담장', '환경 시트');
   add('path', art + 'environment/park-visitor-path/sheet.png', '관람객 산책로', '환경 시트');
-  add('park', proposal + 'island-renewal/park.png', '성장한 파크 전경', '구조 검토안');
-  add('island', proposal + 'island-renewal/island.png', '시작 파크 전경', '구조 검토안');
-  for (const [name, title] of [
-    ['character', '공룡 조형과 색채'],
-    ['landscape', '파크와 시설'],
-    ['stegosaurus-character', '스테고사우루스'],
-  ])
-    add(name, 'docs/assets/reference/' + name + '-direction.webp', title, '아트 방향');
   for (const [key, title] of Object.entries({
     overview: '전체',
     ops: '운영',
@@ -204,13 +221,20 @@ async function build() {
       title + ' 연구 트리',
       '연구 도식',
     );
-  for (const name of ['wildwood', 'shoreline'])
-    copy(proposal + 'crescent-bay-entrance/' + name + '-3d.html', name + '.html');
+  copy(proposal + 'crescent-bay-entrance/wildwood-3d.html', 'wildwood.html');
+  const islandPlan = require('../proposals/island-masterplan/render.cjs');
+  const islandArt = copy(proposal + 'island-masterplan/island.png', 'art/island-plan.png');
+  const islandBay = copy(proposal + 'island-masterplan/crescent.png', 'art/island-crescent.png');
+  fs.writeFileSync(dest('island-plan.html'), islandPlan.page(islandArt, islandBay));
+  require('../proposals/ecosystem/build.cjs').publish(dest, islandArt, islandBay);
   for (const f of ['book', 'explore', 'gold', 'wood', 'stone', 'metal', 'figures', 'build'])
     copy(game + 'ui/park-hud/' + f + '.webp', 'art/' + f + '.webp');
-  thumb(proposal + 'island-renewal/park.png', 'art/banner.webp', '1750x1000');
-  for (const ext of ['pdf', 'docx'])
-    copy('docs/guidebook/output/dino-park-guidebook.' + ext, 'guidebook.' + ext);
+  for (const name of ['live-park.png', 'live-gate.png'])
+    copy('docs/handoff/2026-12-16-clay-3d/screens/' + name, 'art/' + name);
+  const guide = require('./guide.cjs')(
+    { tech, figures, buildings, current, rows, dinosaurs, areas },
+    files,
+  );
   const { docs, tasks } = await extractDocs(copy, files);
   const book = {
     docs,
@@ -220,8 +244,13 @@ async function build() {
     areas,
     tech,
     figures,
+    figureRules,
+    leaders,
+    rides,
     artbook,
-    version: json('docs/guidebook/manifest.json').book_version.split('-')[0],
+    guide,
+    revision,
+    version: '0.6',
     date: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()),
   };
   const counts = [
@@ -242,12 +271,24 @@ async function build() {
     Object.keys(docs).length,
   );
   assert.deepEqual(counts, [83, 15, 52, 625, 239, 80, 500]);
-  for (const f of ['index.html', 'app.js', 'style.css']) copy('docs/playbook/' + f, f);
+  for (const f of ['index.html', 'reader.js', 'app.js', 'style.css', 'live-update.js'])
+    copy('docs/playbook/' + f, f);
+  fs.writeFileSync(out + 'thumbs.json', JSON.stringify(thumbHashes));
   fs.writeFileSync(out + 'book.js', 'window.BOOK=' + JSON.stringify(book));
-  fs.rmSync(dist, { recursive: true, force: true });
-  fs.renameSync(out, dist);
+  fs.writeFileSync(out + 'revision.txt', revision);
+  assert.equal(sourceRevision(), revision, '원본이 변경됐습니다. 다시 생성하세요.');
+  const previous = 'docs/playbook/.stage/previous-' + process.pid;
+  if (fs.existsSync(dist)) fs.renameSync(dist, previous);
+  try {
+    fs.renameSync(out, dist);
+  } catch (error) {
+    if (fs.existsSync(previous)) fs.renameSync(previous, dist);
+    throw error;
+  }
+  fs.rmSync(previous, { recursive: true, force: true });
 }
 build().catch((e) => {
+  fs.rmSync(out, { recursive: true, force: true });
   console.error(e);
   process.exitCode = 1;
 });

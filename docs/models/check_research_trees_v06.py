@@ -295,6 +295,14 @@ def validate():
     stages = cost_model.all_costs()
     stage_map = {(row["id"], row["level"]): row for row in stages}
     assert len(stages) == len(stage_map) == sum(int(row["max"]) for row in nodes.values()) == 239
+    price_rows = building.table("research-price-bands")
+    price_bands = {(r["id"], int(r["level"])): int(r["band"]) for r in price_rows}
+    assert len(price_bands) == len(price_rows) and price_bands == cost_model.PRICE_BANDS
+    for key, band in price_bands.items():
+        assert 5 <= stage_map[key]["required_lab"] < band <= 25, key
+    unlocks = Counter(r["required_lab"] for r in stages)
+    assert all(unlocks[lab] for lab in range(6, 26)), "A lab upgrade opens no ranks"
+    assert [sum(unlocks[n] for n in range(1, lab + 1)) for lab in (10, 15, 25)] == [110, 155, 239]
     role_changes = []
     for node_id in order:
         node = nodes[node_id]
@@ -313,7 +321,7 @@ def validate():
             lab = row["required_lab"]
             if lab>=5:
                 from research_curve_v06 import BANDS as pace
-                minutes,gold,wood,stone,metal=pace[lab]
+                minutes,gold,wood,stone,metal=pace[price_bands.get((node_id, rank), lab)]
                 weight=9+rank
                 before=stage_map[node_id,rank-1] if rank>1 else {}
                 assert row["seconds"]==max(minutes*6*weight,before.get("seconds",0)+60)

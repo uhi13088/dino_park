@@ -1,0 +1,590 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-16T05:28:56.846Z",
+  "title": "Design System: 다이노 파크 타이쿤",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "파크 그린",
+        "tonalRamp": [
+          "#1B5E20",
+          "#2E7D32",
+          "#388E3C",
+          "#43A047",
+          "#4CAF50",
+          "#81C784",
+          "#C8E6C9",
+          "#E8F5E9"
+        ]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "골드",
+        "tonalRamp": [
+          "#FF6F00",
+          "#FF8F00",
+          "#FFA000",
+          "#FFB300",
+          "#FFC107",
+          "#FFD54F",
+          "#FFECB3",
+          "#FFF8E1"
+        ]
+      },
+      "accent": {
+        "role": "tertiary",
+        "displayName": "다이아몬드 시안",
+        "tonalRamp": [
+          "oklch(15% 0.1265 210.82)",
+          "oklch(26.43% 0.1265 210.82)",
+          "oklch(37.86% 0.1265 210.82)",
+          "oklch(49.29% 0.1265 210.82)",
+          "oklch(60.71% 0.1265 210.82)",
+          "oklch(72.14% 0.1265 210.82)",
+          "oklch(83.57% 0.1265 210.82)",
+          "oklch(95% 0.1265 210.82)"
+        ]
+      },
+      "codex-ink": {
+        "role": "neutral",
+        "displayName": "도감 숲색 잉크",
+        "tonalRamp": [
+          "oklch(15% 0.0513 160.45)",
+          "oklch(26.43% 0.0513 160.45)",
+          "oklch(37.86% 0.0513 160.45)",
+          "oklch(49.29% 0.0513 160.45)",
+          "oklch(60.71% 0.0513 160.45)",
+          "oklch(72.14% 0.0513 160.45)",
+          "oklch(83.57% 0.0513 160.45)",
+          "oklch(95% 0.0513 160.45)"
+        ]
+      },
+      "codex-muted": {
+        "role": "neutral",
+        "displayName": "도감 보조 숲색",
+        "tonalRamp": [
+          "oklch(15% 0.0355 155.11)",
+          "oklch(26.43% 0.0355 155.11)",
+          "oklch(37.86% 0.0355 155.11)",
+          "oklch(49.29% 0.0355 155.11)",
+          "oklch(60.71% 0.0355 155.11)",
+          "oklch(72.14% 0.0355 155.11)",
+          "oklch(83.57% 0.0355 155.11)",
+          "oklch(95% 0.0355 155.11)"
+        ]
+      },
+      "codex-line": {
+        "role": "neutral",
+        "displayName": "도감 녹색 구분선",
+        "tonalRamp": [
+          "oklch(15% 0.0232 147.42)",
+          "oklch(26.43% 0.0232 147.42)",
+          "oklch(37.86% 0.0232 147.42)",
+          "oklch(49.29% 0.0232 147.42)",
+          "oklch(60.71% 0.0232 147.42)",
+          "oklch(72.14% 0.0232 147.42)",
+          "oklch(83.57% 0.0232 147.42)",
+          "oklch(95% 0.0232 147.42)"
+        ]
+      },
+      "codex-ground": {
+        "role": "neutral",
+        "displayName": "도감 옅은 녹색 바탕",
+        "tonalRamp": [
+          "oklch(15% 0.0085 128.56)",
+          "oklch(26.43% 0.0085 128.56)",
+          "oklch(37.86% 0.0085 128.56)",
+          "oklch(49.29% 0.0085 128.56)",
+          "oklch(60.71% 0.0085 128.56)",
+          "oklch(72.14% 0.0085 128.56)",
+          "oklch(83.57% 0.0085 128.56)",
+          "oklch(95% 0.0085 128.56)"
+        ]
+      },
+      "codex-surface": {
+        "role": "neutral",
+        "displayName": "도감 흰 읽기 면",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.00)",
+          "oklch(26.43% 0.0000 0.00)",
+          "oklch(37.86% 0.0000 0.00)",
+          "oklch(49.29% 0.0000 0.00)",
+          "oklch(60.71% 0.0000 0.00)",
+          "oklch(72.14% 0.0000 0.00)",
+          "oklch(83.57% 0.0000 0.00)",
+          "oklch(95% 0.0000 0.00)"
+        ]
+      },
+      "codex-action": {
+        "role": "primary",
+        "displayName": "도감 액션 그린",
+        "tonalRamp": [
+          "oklch(15% 0.0884 150.54)",
+          "oklch(26.43% 0.0884 150.54)",
+          "oklch(37.86% 0.0884 150.54)",
+          "oklch(49.29% 0.0884 150.54)",
+          "oklch(60.71% 0.0884 150.54)",
+          "oklch(72.14% 0.0884 150.54)",
+          "oklch(83.57% 0.0884 150.54)",
+          "oklch(95% 0.0884 150.54)"
+        ]
+      },
+      "codex-collected": {
+        "role": "neutral",
+        "displayName": "도감 수집 연두",
+        "tonalRamp": [
+          "oklch(15% 0.0297 127.88)",
+          "oklch(26.43% 0.0297 127.88)",
+          "oklch(37.86% 0.0297 127.88)",
+          "oklch(49.29% 0.0297 127.88)",
+          "oklch(60.71% 0.0297 127.88)",
+          "oklch(72.14% 0.0297 127.88)",
+          "oklch(83.57% 0.0297 127.88)",
+          "oklch(95% 0.0297 127.88)"
+        ]
+      },
+      "codex-control-line": {
+        "role": "neutral",
+        "displayName": "도감 필드 테두리",
+        "tonalRamp": [
+          "oklch(15% 0.0326 146.72)",
+          "oklch(26.43% 0.0326 146.72)",
+          "oklch(37.86% 0.0326 146.72)",
+          "oklch(49.29% 0.0326 146.72)",
+          "oklch(60.71% 0.0326 146.72)",
+          "oklch(72.14% 0.0326 146.72)",
+          "oklch(83.57% 0.0326 146.72)",
+          "oklch(95% 0.0326 146.72)"
+        ]
+      },
+      "codex-focus": {
+        "role": "primary",
+        "displayName": "도감 포커스 그린",
+        "tonalRamp": [
+          "oklch(15% 0.1118 150.21)",
+          "oklch(26.43% 0.1118 150.21)",
+          "oklch(37.86% 0.1118 150.21)",
+          "oklch(49.29% 0.1118 150.21)",
+          "oklch(60.71% 0.1118 150.21)",
+          "oklch(72.14% 0.1118 150.21)",
+          "oklch(83.57% 0.1118 150.21)",
+          "oklch(95% 0.1118 150.21)"
+        ]
+      },
+      "codex-rarity-common-bg": {
+        "role": "neutral",
+        "displayName": "일반 배지 면",
+        "tonalRamp": [
+          "oklch(15% 0.0062 137.77)",
+          "oklch(26.43% 0.0062 137.77)",
+          "oklch(37.86% 0.0062 137.77)",
+          "oklch(49.29% 0.0062 137.77)",
+          "oklch(60.71% 0.0062 137.77)",
+          "oklch(72.14% 0.0062 137.77)",
+          "oklch(83.57% 0.0062 137.77)",
+          "oklch(95% 0.0062 137.77)"
+        ]
+      },
+      "codex-rarity-common-ink": {
+        "role": "neutral",
+        "displayName": "일반 배지 글자",
+        "tonalRamp": [
+          "oklch(15% 0.0245 149.57)",
+          "oklch(26.43% 0.0245 149.57)",
+          "oklch(37.86% 0.0245 149.57)",
+          "oklch(49.29% 0.0245 149.57)",
+          "oklch(60.71% 0.0245 149.57)",
+          "oklch(72.14% 0.0245 149.57)",
+          "oklch(83.57% 0.0245 149.57)",
+          "oklch(95% 0.0245 149.57)"
+        ]
+      },
+      "codex-rarity-uncommon-bg": {
+        "role": "secondary",
+        "displayName": "고급 배지 면",
+        "tonalRamp": [
+          "oklch(15% 0.0445 129.63)",
+          "oklch(26.43% 0.0445 129.63)",
+          "oklch(37.86% 0.0445 129.63)",
+          "oklch(49.29% 0.0445 129.63)",
+          "oklch(60.71% 0.0445 129.63)",
+          "oklch(72.14% 0.0445 129.63)",
+          "oklch(83.57% 0.0445 129.63)",
+          "oklch(95% 0.0445 129.63)"
+        ]
+      },
+      "codex-rarity-uncommon-ink": {
+        "role": "secondary",
+        "displayName": "고급 배지 글자",
+        "tonalRamp": [
+          "oklch(15% 0.0944 142.52)",
+          "oklch(26.43% 0.0944 142.52)",
+          "oklch(37.86% 0.0944 142.52)",
+          "oklch(49.29% 0.0944 142.52)",
+          "oklch(60.71% 0.0944 142.52)",
+          "oklch(72.14% 0.0944 142.52)",
+          "oklch(83.57% 0.0944 142.52)",
+          "oklch(95% 0.0944 142.52)"
+        ]
+      },
+      "codex-rarity-rare-bg": {
+        "role": "secondary",
+        "displayName": "희귀 배지 면",
+        "tonalRamp": [
+          "oklch(15% 0.0266 262.34)",
+          "oklch(26.43% 0.0266 262.34)",
+          "oklch(37.86% 0.0266 262.34)",
+          "oklch(49.29% 0.0266 262.34)",
+          "oklch(60.71% 0.0266 262.34)",
+          "oklch(72.14% 0.0266 262.34)",
+          "oklch(83.57% 0.0266 262.34)",
+          "oklch(95% 0.0266 262.34)"
+        ]
+      },
+      "codex-rarity-rare-ink": {
+        "role": "secondary",
+        "displayName": "희귀 배지 글자",
+        "tonalRamp": [
+          "oklch(15% 0.1132 258.24)",
+          "oklch(26.43% 0.1132 258.24)",
+          "oklch(37.86% 0.1132 258.24)",
+          "oklch(49.29% 0.1132 258.24)",
+          "oklch(60.71% 0.1132 258.24)",
+          "oklch(72.14% 0.1132 258.24)",
+          "oklch(83.57% 0.1132 258.24)",
+          "oklch(95% 0.1132 258.24)"
+        ]
+      },
+      "codex-rarity-epic-bg": {
+        "role": "secondary",
+        "displayName": "영웅 배지 면",
+        "tonalRamp": [
+          "oklch(15% 0.0303 309.08)",
+          "oklch(26.43% 0.0303 309.08)",
+          "oklch(37.86% 0.0303 309.08)",
+          "oklch(49.29% 0.0303 309.08)",
+          "oklch(60.71% 0.0303 309.08)",
+          "oklch(72.14% 0.0303 309.08)",
+          "oklch(83.57% 0.0303 309.08)",
+          "oklch(95% 0.0303 309.08)"
+        ]
+      },
+      "codex-rarity-epic-ink": {
+        "role": "secondary",
+        "displayName": "영웅 배지 글자",
+        "tonalRamp": [
+          "oklch(15% 0.1320 315.66)",
+          "oklch(26.43% 0.1320 315.66)",
+          "oklch(37.86% 0.1320 315.66)",
+          "oklch(49.29% 0.1320 315.66)",
+          "oklch(60.71% 0.1320 315.66)",
+          "oklch(72.14% 0.1320 315.66)",
+          "oklch(83.57% 0.1320 315.66)",
+          "oklch(95% 0.1320 315.66)"
+        ]
+      },
+      "codex-rarity-legendary-bg": {
+        "role": "secondary",
+        "displayName": "전설 배지 면",
+        "tonalRamp": [
+          "oklch(15% 0.0495 88.08)",
+          "oklch(26.43% 0.0495 88.08)",
+          "oklch(37.86% 0.0495 88.08)",
+          "oklch(49.29% 0.0495 88.08)",
+          "oklch(60.71% 0.0495 88.08)",
+          "oklch(72.14% 0.0495 88.08)",
+          "oklch(83.57% 0.0495 88.08)",
+          "oklch(95% 0.0495 88.08)"
+        ]
+      },
+      "codex-rarity-legendary-ink": {
+        "role": "secondary",
+        "displayName": "전설 배지 글자",
+        "tonalRamp": [
+          "oklch(15% 0.1004 66.12)",
+          "oklch(26.43% 0.1004 66.12)",
+          "oklch(37.86% 0.1004 66.12)",
+          "oklch(49.29% 0.1004 66.12)",
+          "oklch(60.71% 0.1004 66.12)",
+          "oklch(72.14% 0.1004 66.12)",
+          "oklch(83.57% 0.1004 66.12)",
+          "oklch(95% 0.1004 66.12)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "기존 게임 표시 제목",
+        "purpose": "Nunito의 게임 진입 제목. 도감에서는 사용하지 않는다."
+      },
+      "headline": {
+        "displayName": "도감 상세 이름",
+        "purpose": "긴 한국어 이름과 반응형 크기."
+      },
+      "title": {
+        "displayName": "도감 화면 제목",
+        "purpose": "목록 위의 페이지 제목."
+      },
+      "section": {
+        "displayName": "도감 상세 섹션",
+        "purpose": "서식지·획득 방법·레시피의 읽기 구조."
+      },
+      "body": {
+        "displayName": "도감 읽기 본문",
+        "purpose": "설명 문단의 여유 있는 행간."
+      },
+      "label": {
+        "displayName": "도감 조작 라벨",
+        "purpose": "등급·수집 상태 선택 필드의 명시적 이름."
+      },
+      "badge": {
+        "displayName": "도감 등급 배지",
+        "purpose": "배경·글자색 쌍으로 표시하는 등급 이름."
+      }
+    },
+    "shadows": [
+      {
+        "name": "inherited-profile-shadow",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "기존 TopBar 프로필의 Tailwind shadow-lg. 도감 카드에는 사용하지 않는다."
+      }
+    ],
+    "motion": [
+      {
+        "name": "codex-card-color-duration",
+        "value": "150ms",
+        "purpose": "카드의 background-color·border-color 전환. reduced-motion에서는 제거."
+      },
+      {
+        "name": "inherited-nav-active-spring",
+        "value": "{ type: 'spring', stiffness: 500, damping: 30 }",
+        "purpose": "기존 BottomNav 활성 배경의 Framer Motion 전환."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "codex-desktop-reader",
+        "value": "900px"
+      },
+      {
+        "name": "codex-three-column-list",
+        "value": "1400px"
+      },
+      {
+        "name": "park-operations-compact",
+        "value": "600px"
+      }
+    ],
+    "surfaceEvidence": {
+      "play04-local-extension": {
+        "updatedAt": "2026-11-16T10:21:59.066991Z",
+        "scope": "기존 녹색 한국어 셸과 아이소메트릭 파크 안의 첫 탐험·부화·배치·기본 자원·첫 관람대 확장. 전역 정체성·토큰은 변경하지 않는다.",
+        "briefs": [
+          ".impeccable/surfaces/apps-client-src-features-park-pages-parkpage-tsx.md",
+          ".impeccable/surfaces/apps-client-src-features-exploration-pages-explorationpage-tsx.md"
+        ],
+        "primarySources": [
+          "apps/client/src/features/park/pages/ParkPage.tsx",
+          "apps/client/src/features/park/components/ParkOperationsPanel.tsx",
+          "apps/client/src/features/park/components/ResourcePanel.tsx",
+          "apps/client/src/features/park/components/ResourcePanel.css",
+          "apps/client/src/hooks/useGameEngine.ts",
+          "apps/client/src/game/engine/GameEngine.ts",
+          "apps/client/src/game/logic/placement.ts",
+          "apps/server/src/modules/park/park-operations.service.ts",
+          "apps/server/src/modules/park/park-admission.logic.ts",
+          "apps/server/src/modules/resources/resources.service.ts",
+          "apps/client/src/features/exploration/pages/ExplorationPage.tsx",
+          "apps/client/src/features/exploration/components/FirstExpeditionPanel.tsx",
+          "apps/client/src/features/exploration/pages/FirstExpedition.css",
+          "apps/client/src/api/queries/index.ts",
+          "apps/server/src/modules/exploration/first-expedition.service.ts",
+          "packages/game-data/src/expedition/index.ts"
+        ],
+        "dataOwnership": "진행·보유·운영 스냅샷은 API, 카탈로그·탐험·생산 설정은 공유 game-data를 읽는다. 비용·시간·보상·정원 수치를 이 기록에 복제하지 않는다.",
+        "sourceReflectedFixes": [
+          "운영 목표의 관람대 레벨·상태·완료 시각과 정원은 같은 operations 응답을 사용한다.",
+          "포인터 지도 선택은 미리보기만 바꾸고 native 확정 버튼 또는 Enter/Space로 저장한다. Escape는 저장하지 않으며 지도와 추천 위치 준비 전에는 확정을 막는다.",
+          "기본 자원 패널의 제목과 native 닫기 버튼은 스크롤 본문 밖에 유지한다.",
+          "첫 탐험·직접 부화 수령·도감 등록·빈 호환 서식지 추천·자원 생산과 관람대 확장의 로컬 표면 기록을 갱신했다.",
+          "지도 휠 입력은 canvas에만 연결하며 자원 본문 스크롤은 지도 카메라를 변경하지 않는다."
+        ],
+        "captures": [
+          {
+            "surface": "expedition",
+            "mobile": ".impeccable/review/play04-expedition-mobile.png",
+            "desktop": ".impeccable/review/play04-expedition-desktop.png"
+          },
+          {
+            "surface": "placement",
+            "mobile": ".impeccable/review/play04-placement-mobile.png",
+            "desktop": ".impeccable/review/play04-placement-desktop.png"
+          },
+          {
+            "surface": "resources",
+            "mobile": ".impeccable/review/play04-resources-mobile.png",
+            "desktop": ".impeccable/review/play04-resources-desktop.png"
+          },
+          {
+            "surface": "park",
+            "mobile": ".impeccable/review/play04-park-mobile.png",
+            "desktop": ".impeccable/review/play04-park-desktop.png"
+          }
+        ],
+        "verification": {
+          "documentationPass": "기존 디자인 기록과 구현 소스를 읽고 JSON 직렬화를 확인했다. 이 문서화 작업에서 브라우저·캡처·테스트·빌드·검출기는 실행하지 않았다.",
+          "parentReported": "상위 작업은 두 차례의 화면 검토/8장 재캡처와 서버106·클라이언트72·브라우저8 통과를 기록했다. 마지막 휠 입력은 두 화면 크기의 실제 wheel로 본문 스크롤/카메라 불변·캔버스 줌을 확인했다. 추가 화면 캡처는 하지 않았다.",
+          "reviewDisposition": "ship — 운영 상태 일치·명시적 배치 확정·자원 닫기 유지·로컬 기록·휠 입력 분리의 5개 지적 모두 resolved. 남은 항목 없음."
+        }
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "도감 복구 액션",
+      "kind": "button",
+      "refersTo": "codex-action",
+      "description": "빈 결과 복구·불러오기 재시도에 쓰이는 현행 도감 액션. 별도 호버 색 변형은 없다.",
+      "html": "<button class=\"ds-codex-action\" type=\"button\">전체 공룡 보기</button>",
+      "css": ".ds-codex-action{min-height:44px;padding:10px 18px;margin-top:20px;background:#275f37;border:0;border-radius:10px;color:#fff;font-family:Pretendard,sans-serif;font-size:16px;line-height:1.5;cursor:pointer}.ds-codex-action:hover:not(:disabled){cursor:pointer}.ds-codex-action:focus-visible{outline:3px solid #28743f;outline-offset:3px;}.ds-codex-action:disabled{cursor:wait;opacity:.5}"
+    },
+    {
+      "name": "도감 이름 검색",
+      "kind": "input",
+      "refersTo": "codex-search",
+      "description": "실제 돋보기 SVG와 이름이 있는 검색 필드. 필드 전체에 포커스 경계가 생긴다.",
+      "html": "<label class=\"ds-codex-search\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><circle cx=\"10\" cy=\"10\" r=\"6\"/><path d=\"m15 15 5 5\" stroke-linecap=\"round\"/></svg><input type=\"search\" aria-label=\"공룡 이름 검색\" placeholder=\"이름으로 공룡 찾기\"></label>",
+      "css": ".ds-codex-search{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid #acbfad;border-radius:10px;background:#fff;font-family:Pretendard,sans-serif;color:#526859}.ds-codex-search svg{flex-shrink:0}.ds-codex-search input{width:100%;min-width:0;height:42px;background:none;border:0;outline:0;color:#193c2b;caret-color:#26733c;font-family:inherit;font-size:16px;line-height:1.5}.ds-codex-search input::placeholder{color:#5e7163}.ds-codex-search:focus-within{outline:2px solid #28743f;outline-offset:1px}"
+    },
+    {
+      "name": "도감 선택 필드",
+      "kind": "input",
+      "refersTo": "codex-select",
+      "description": "공룡 등급·수집 상태를 위한 라벨이 있는 native select.",
+      "html": "<label class=\"ds-codex-select-label\">공룡 등급<select class=\"ds-codex-select\"><option>모든 등급</option><option>일반</option><option>고급</option><option>희귀</option><option>영웅</option><option>전설</option></select></label>",
+      "css": ".ds-codex-select-label{display:flex;flex-direction:column;gap:4px;min-width:0;font-family:Pretendard,sans-serif;font-size:12px;font-weight:600;color:#526859}.ds-codex-select{height:44px;width:100%;padding:0 10px;border:1px solid #acbfad;border-radius:10px;background:#fff;color:#193c2b;font-family:inherit;font-size:14px;font-weight:inherit;line-height:1.5}.ds-codex-select:focus-visible{outline:3px solid #28743f;outline-offset:3px;}"
+    },
+    {
+      "name": "도감 계보 필터",
+      "kind": "chip",
+      "refersTo": "codex-origin-filter-selected",
+      "description": "자연종·변종·하이브리드 계보를 등급과 별도로 좁히는 버튼 행.",
+      "html": "<div class=\"ds-codex-origins\" role=\"group\" aria-label=\"공룡 계보\"><button type=\"button\" aria-pressed=\"true\">전체</button><button type=\"button\" aria-pressed=\"false\">자연종</button><button type=\"button\" aria-pressed=\"false\">변종</button><button type=\"button\" aria-pressed=\"false\">하이브리드</button></div>",
+      "css": ".ds-codex-origins{display:flex;gap:6px;flex-wrap:wrap;background:#f6f9f3}.ds-codex-origins button{min-height:44px;padding:0 15px;border:1px solid transparent;border-radius:24px;background:transparent;color:#3b5944;font-family:Pretendard,sans-serif;font-size:13px;font-weight:400;line-height:1.5;cursor:pointer}.ds-codex-origins button:hover{background:#e4eddc}.ds-codex-origins button[aria-pressed=true]{background:#275f37;color:#fff}.ds-codex-origins button:focus-visible{outline:3px solid #28743f;outline-offset:3px;}"
+    },
+    {
+      "name": "도감 등급 배지",
+      "kind": "chip",
+      "refersTo": "codex-rarity-common",
+      "description": "도감의 실제 등급 배경·글자색 쌍. 항상 등급 이름을 함께 표시한다.",
+      "html": "<div class=\"ds-codex-badges\"><span class=\"ds-codex-rarity ds-common\">일반</span><span class=\"ds-codex-rarity ds-uncommon\">고급</span><span class=\"ds-codex-rarity ds-rare\">희귀</span><span class=\"ds-codex-rarity ds-epic\">영웅</span><span class=\"ds-codex-rarity ds-legendary\">전설</span></div>",
+      "css": ".ds-codex-badges{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.ds-codex-rarity{display:inline-flex;align-items:center;padding:3px 8px;border-radius:6px;font-family:Pretendard,sans-serif;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}.ds-codex-rarity.ds-common{background:#ecefeb;color:#435045}.ds-codex-rarity.ds-uncommon{background:#ddedce;color:#285725}.ds-codex-rarity.ds-rare{background:#e3edff;color:#234d8b}.ds-codex-rarity.ds-epic{background:#f0e5fa;color:#69327e}.ds-codex-rarity.ds-legendary{background:#fff0cc;color:#865313}"
+    },
+    {
+      "name": "도감 목록 카드",
+      "kind": "card",
+      "refersTo": "codex-card",
+      "description": "미수집 카드와 실제 분류별 임시 SVG. 수집 완료 면과 선택 외곽선은 독립 상태다.",
+      "html": "<button type=\"button\" class=\"ds-codex-card\" aria-label=\"갈리미무스 상세 보기\" aria-describedby=\"ds-card-rarity ds-card-origin ds-card-status\"><span class=\"ds-codex-card-badges\"><span id=\"ds-card-rarity\" class=\"ds-codex-rarity ds-common\">일반</span><span id=\"ds-card-origin\" class=\"ds-codex-card-origin\">자연종</span></span><span class=\"ds-codex-card-art\"><svg viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 20c-5-7-10-5-8 2l5 6M30 15c-2-9-8-9-8 0l2 11M44 21c3-8-2-11-6-4l-2 10M44 42c0 9-23 11-28 2-4-8 5-17 14-17s17 7 14 15Z\"/></svg></span><strong class=\"ds-codex-card-name\">갈리미무스</strong><span id=\"ds-card-status\" class=\"ds-codex-card-status\">미수집</span></button>",
+      "css": ".ds-codex-rarity{display:inline-flex;align-items:center;padding:3px 8px;border-radius:6px;font-family:Pretendard,sans-serif;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}.ds-codex-rarity.ds-common{background:#ecefeb;color:#435045}.ds-codex-rarity.ds-uncommon{background:#ddedce;color:#285725}.ds-codex-rarity.ds-rare{background:#e3edff;color:#234d8b}.ds-codex-rarity.ds-epic{background:#f0e5fa;color:#69327e}.ds-codex-rarity.ds-legendary{background:#fff0cc;color:#865313}.ds-codex-card{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:196px;padding:12px;border:1px solid #ccdacd;border-radius:14px;background:#fff;color:#193c2b;text-align:left;font-family:Pretendard,sans-serif;line-height:1.5;cursor:pointer;transition:background-color 150ms,border-color 150ms}.ds-codex-card:hover{border-color:#6d9970;background:#f0f6e9}.ds-codex-card.ds-is-collected{background:#eaf4df;border-color:#9aba88}.ds-codex-card.ds-is-selected{outline:2px solid #377443;outline-offset:-2px}.ds-codex-card:focus-visible{outline:3px solid #28743f;outline-offset:3px;}.ds-codex-card-badges{display:flex;align-items:center;justify-content:space-between;gap:4px}.ds-codex-card-origin{font-size:11px;color:#526859}.ds-codex-card-art{display:flex;align-items:center;justify-content:center;height:100px;color:#5d8062}.ds-codex-card-art svg{width:70px;height:70px;opacity:.3}.ds-codex-card-name{font-size:14px;line-height:1.45;overflow-wrap:anywhere;word-break:keep-all}.ds-codex-card-status{font-size:12px;margin-top:auto;padding-top:5px;color:#526859}@media(max-width:899px){.ds-codex-card{min-height:186px;padding:10px}.ds-codex-card-origin{font-size:10px}.ds-codex-card-art{height:88px}}@media(prefers-reduced-motion:reduce){.ds-codex-card{transition:none}}"
+    },
+    {
+      "name": "기존 하단 메뉴의 레이블·활성 면",
+      "kind": "nav",
+      "refersTo": "shell-nav-item-active",
+      "description": "기존 메뉴의 경로·균등 배치·색과 라벨만 추출했다. 이모지는 재사용 아이콘 체계에 포함하지 않았다.",
+      "html": "<nav class=\"ds-shell-nav\" aria-label=\"게임 메뉴\"><a href=\"/\">홈</a><a href=\"/park\">파크</a><a href=\"/dinosaur\" aria-current=\"page\">도감</a><a href=\"/exploration\">탐험</a><a href=\"/story\">스토리</a><a href=\"/shop\">상점</a></nav>",
+      "css": ".ds-shell-nav{display:flex;align-items:center;justify-content:space-around;gap:0;padding:8px;background:rgb(0 0 0 / .5);backdrop-filter:blur(4px);font-family:Pretendard,sans-serif}.ds-shell-nav a{position:relative;display:flex;min-height:44px;min-width:0;flex:1;flex-direction:column;align-items:center;border-radius:12px;padding:4px;color:rgb(255 255 255 / .6);font-size:10px;font-weight:500;line-height:1.5;text-decoration:none;transition:color .15s cubic-bezier(.4,0,.2,1)}.ds-shell-nav a:hover{color:rgb(255 255 255 / .8)}.ds-shell-nav a:active{transform:scale(.95)}.ds-shell-nav a[aria-current=page]{background:var(--color-primary,#4caf50);color:#fff;transform:none}.ds-shell-nav a:focus-visible{outline:auto}"
+    },
+    {
+      "name": "도감 예정 연구 안내",
+      "kind": "custom",
+      "description": "읽기 패널의 레시피 섹션은 현재 개방 상태를 설명한다. 게임 수치·레시피 데이터는 예시에 복제하지 않았다.",
+      "html": "<section class=\"ds-codex-recipe\" aria-label=\"합성 레시피\"><div class=\"ds-codex-section-heading\"><h3>합성 레시피</h3><span>연구 개방 예정</span></div><p class=\"ds-codex-planned-note\">아직 연구가 개방되지 않았어요. 원종과 재료를 미리 확인할 수 있습니다.</p></section>",
+      "css": ".ds-codex-recipe{border-top:1px solid #ccdacd;padding-top:20px;margin-top:4px;margin-bottom:20px;color:#193c2b;font-family:Pretendard,sans-serif}.ds-codex-section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.ds-codex-section-heading h3{font-size:16px;font-weight:700;line-height:1.5;margin:0 0 10px}.ds-codex-section-heading span{color:#526859;font-size:12px;line-height:1.7}.ds-codex-planned-note{padding:12px;background:#f2f6ed;border-radius:10px;color:#3e5d40;font-size:14px;line-height:1.8;margin-top:5px}"
+    },
+    {
+      "name": "파크 운영 패널의 상태·목표",
+      "kind": "custom",
+      "description": "파크 전용 단계 안내. 탐험·부화·배치·자원·관람대 확장으로 다음 액션을 연결한다. 관람대 레벨·상태와 정원은 같은 operations 스냅샷을 읽고 수치는 예시에 복제하지 않는다.",
+      "html": "<section class=\"ds-park-operations\" aria-label=\"파크 운영\"><div class=\"ds-park-heading\"><div class=\"ds-park-name\"><h1>파크 운영</h1><span class=\"ds-park-open\">개장 중</span></div><button type=\"button\" class=\"ds-park-secondary\">파크 휴장</button></div><div class=\"ds-park-goal\"><div><h2>두 친구가 파크에 모였어요</h2><p>목재·석재를 모아 관람대를 확장해보세요. 첫 탐험과 부화 진행은 저장돼 있어요.</p></div><button type=\"button\" class=\"ds-park-primary\">자원 시설 보기</button></div></section>",
+      "css": ".ds-park-operations{padding:12px 16px 10px;background:#f5fbf4;border-bottom:1px solid #cfe3ce;color:#234c32;font-family:Pretendard,sans-serif}.ds-park-heading,.ds-park-name{display:flex;align-items:center;gap:8px}.ds-park-heading{justify-content:space-between}.ds-park-name h1{margin:0;font-size:16px;font-weight:800;line-height:1.5}.ds-park-open{border-radius:6px;padding:3px 6px;background:#d5ead2;color:#285b27;font-size:11px;font-weight:700;line-height:1.5}.ds-park-operations button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;height:auto;padding:8px 12px;border-radius:8px;font-family:inherit;font-size:13px;font-weight:500;line-height:1.4;white-space:nowrap;box-shadow:none;cursor:pointer;transition:all 200ms}.ds-park-operations button:focus-visible{outline:2px solid #234c32;outline-offset:3px}.ds-park-operations button:active{transform:scale(.95)}.ds-park-operations button:disabled{opacity:.5;cursor:not-allowed}.ds-park-secondary{border:2px solid #2e6a3a;background:transparent;color:#234c32}.ds-park-secondary:hover{background:#e8f5e9}.ds-park-primary{flex-shrink:0;border:0;background:#2e6a3a;color:#fff}.ds-park-primary:hover{background:#1c4f2c}.ds-park-goal{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid #dbe9d8}.ds-park-goal h2{margin:0;font-size:14px;font-weight:750;line-height:1.5}.ds-park-goal p{margin:2px 0 0;max-width:65ch;font-size:12px;line-height:1.6;color:#526951}@media(max-width:600px){.ds-park-operations{padding:8px 12px}.ds-park-goal{gap:8px;margin-top:8px;padding-top:8px}.ds-park-goal h2{font-size:13px}}@media(prefers-reduced-motion:reduce){.ds-park-operations button{transition:none;transform:none}}",
+      "scope": "route:/park",
+      "sources": [
+        "apps/client/src/features/park/pages/ParkPage.tsx",
+        "apps/client/src/features/park/components/ParkOperationsPanel.tsx",
+        "apps/client/src/features/park/components/ParkOperations.css"
+      ],
+      "surfaceBrief": ".impeccable/surfaces/apps-client-src-features-park-pages-parkpage-tsx.md"
+    },
+    {
+      "name": "첫 탐험 조사 선택",
+      "kind": "custom",
+      "scope": "route:/exploration",
+      "description": "현재 단서의 조사 선택 한 개를 발췌했다. 넓은 화면의 가로 선택과 모바일 세로 선택은 해당 표면의 규칙이다. 이름·설명과 native 버튼이 의미를 제공하고 SVG는 장식으로 둔다.",
+      "sources": [
+        "apps/client/src/features/exploration/pages/ExplorationPage.tsx",
+        "apps/client/src/features/exploration/components/FirstExpeditionPanel.tsx",
+        "apps/client/src/features/exploration/pages/FirstExpedition.css"
+      ],
+      "surfaceBrief": ".impeccable/surfaces/apps-client-src-features-exploration-pages-explorationpage-tsx.md",
+      "html": "<button type=\"button\" class=\"ds-expedition-choice\"><svg viewBox=\"0 0 72 52\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><ellipse cx=\"23\" cy=\"32\" rx=\"6\" ry=\"9\" transform=\"rotate(-25 23 32)\"/><ellipse cx=\"45\" cy=\"17\" rx=\"6\" ry=\"9\" transform=\"rotate(-25 45 17)\"/><path d=\"m16 21 2-4m5 3 2-4m12-10 2-4m5 4 2-4\"/></svg><strong>풀숲으로 이어진 발자국</strong><span>같은 모양의 발자국이 나란히 이어져 있어요.</span><span class=\"ds-expedition-choice-action\">이 흔적 조사하기</span></button>",
+      "css": ".ds-expedition-choice{display:flex;flex-direction:column;align-items:start;min-height:44px;text-align:left;padding:22px 20px 18px;border:1px solid #c4d5b8;border-radius:12px;background:#fff;color:#2a5233;font-family:Pretendard,sans-serif;cursor:pointer;transition:background 120ms ease-out,border-color 120ms ease-out}.ds-expedition-choice:hover:not(:disabled){background:#e7f0dc;border-color:#638f55}.ds-expedition-choice:focus-visible{outline:3px solid #2b6237;outline-offset:4px}.ds-expedition-choice:disabled{opacity:.6;cursor:not-allowed}.ds-expedition-choice>svg{width:72px;height:52px;margin-bottom:18px}.ds-expedition-choice strong{font-size:16px;line-height:1.55}.ds-expedition-choice>span{margin-top:8px;color:#5b7155;font-size:13px;line-height:1.7}.ds-expedition-choice .ds-expedition-choice-action{margin-top:auto;padding-top:18px;color:#2d6237;font-size:12px;font-weight:750;text-decoration:underline;text-underline-offset:4px}@media(max-width:650px){.ds-expedition-choice{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px 14px;padding:14px}.ds-expedition-choice>svg{width:52px;height:46px;margin-bottom:0;grid-row:1/4;align-self:center}.ds-expedition-choice strong{font-size:14px}.ds-expedition-choice>span{margin-top:3px;font-size:12px}.ds-expedition-choice .ds-expedition-choice-action{margin-top:3px;padding-top:0}}@media(prefers-reduced-motion:reduce){.ds-expedition-choice{transition:none}}"
+    },
+    {
+      "name": "기본 자원의 고정 제목과 스크롤 본문",
+      "kind": "custom",
+      "scope": "route:/park",
+      "description": "지도 위 자원 패널의 구조 발췌. 제목·native 닫기는 본문 스크롤 밖에 유지한다. 실제 재료함·생산·직접 수령·관람대 확장 내용과 수치는 API가 공급하며 예시에 복제하지 않는다.",
+      "sources": [
+        "apps/client/src/features/park/components/ResourcePanel.tsx",
+        "apps/client/src/features/park/components/ResourcePanel.css"
+      ],
+      "surfaceBrief": ".impeccable/surfaces/apps-client-src-features-park-pages-parkpage-tsx.md",
+      "html": "<section class=\"ds-resource-panel\" role=\"region\" aria-label=\"기본 자원\"><header class=\"ds-resource-header\"><div><h2>기본 자원</h2><p>필요한 만큼 구매하거나, 시설에서 생산해요.</p></div><button type=\"button\" class=\"ds-resource-close\" aria-label=\"기본 자원 닫기\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg></button></header><div class=\"ds-resource-body\"><h3>생산 시설</h3><p class=\"ds-resource-hint\">작업비에 운영비가 포함돼요. 자동으로 다음 작업을 시작하지 않아요.</p></div></section>",
+      "css": ".ds-resource-panel{display:flex;flex-direction:column;overflow:hidden;max-width:660px;max-height:calc(100% - 24px);margin-inline:auto;background:#fff;color:#234c32;border-radius:14px;box-shadow:0 12px 32px rgb(25 60 43 / 18%);font-family:Pretendard,sans-serif;font-size:14px;line-height:1.6;font-variant-numeric:tabular-nums}.ds-resource-header{display:flex;justify-content:space-between;align-items:start;gap:16px;flex-shrink:0;padding:20px;background:#fff}.ds-resource-header h2{margin:0;font-size:20px;font-weight:800}.ds-resource-header p,.ds-resource-hint{margin:0;max-width:65ch;color:#526951;font-size:12px}.ds-resource-body{min-height:0;overflow-y:auto;padding:0 20px 20px;scrollbar-color:#a4bca5 #f5fbf4}.ds-resource-body h3{margin:22px 0 8px;font-size:16px;font-weight:750}.ds-resource-close{display:grid;flex-shrink:0;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:10px;background:transparent;color:inherit;cursor:pointer}.ds-resource-close:hover{background:#eaf4df}.ds-resource-close:focus-visible{outline:2px solid #234c32;outline-offset:3px}.ds-resource-close:disabled{opacity:.5;cursor:not-allowed}@media(max-width:500px){.ds-resource-header{padding:16px}.ds-resource-body{padding:0 16px 16px}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "파크 안의 수집 안내서",
+    "overview": "녹색 파크, 둥근 카툰 공룡, Pretendard와 Nunito가 현행 게임의 시각적 기반이다. 이 문서는 그 기반을 유지하면서 완성한 공룡 도감의 밝은 목록·읽기 화면을 기록한다. 도감은 진한 녹색 글자와 옅은 녹색 바탕, 흰 읽기 면으로 내용을 구분한다. 색과 그림은 공룡을 찾고 수집 상태를 이해하는 일을 돕는다.\n\n적용 범위는 기존 공통 셸의 팔레트·서체와 `/dinosaur` 도감의 구현이다. `codex-` 토큰, 읽기 패널, 카드, 필터 규칙은 도감 범위다. 다른 게임 화면의 배치까지 새로 정한 기록으로 해석하지 않는다. 토큰은 현행 소스의 반복값을 추출한 문서이며 별도 런타임 설정을 추가하지 않는다.\n\n제품·수치의 권한은 [CLAUDE.md](CLAUDE.md)와 [문서 안내](docs/README.md)를 따른다. 게임 범위는 [game-design.md](docs/current/game-design.md), 운영 수치는 [balance.md](docs/current/balance.md), 획득·레시피 규칙은 [dna-and-collection.md](docs/current/dna-and-collection.md), 자원·생산 규칙은 [resources-and-production.md](docs/current/resources-and-production.md)가 소유한다. 실제 화면의 수치와 상태는 API 및 공유 game-data가 공급한다. 이 문서는 게임 규칙이나 수치를 복제하지 않는다.",
+    "keyCharacteristics": [
+      "기존 게임 셸과 녹색 정체성을 이어가는 도감.",
+      "목록 탐색과 상세 읽기가 분명한 정보 위계.",
+      "수집·보유·등급·계보를 글자로도 구분하는 상태 표현.",
+      "작은 화면에서 하나의 읽기 화면에 집중하는 전환."
+    ],
+    "rules": [
+      {
+        "name": "The State in Words Rule.",
+        "body": "등급·계보·수집 상태는 화면의 텍스트와 접근 가능한 설명으로 함께 남긴다. 색, 실루엣, 선택 외곽선만으로 상태를 전달하지 않는다.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reading First Rule.",
+        "body": "상세의 한국어 이름, 설명, 사실, 획득·레시피 순서를 타이포그래피로 드러낸다. 숫자는 수집 진행·사실·재료 표에서 고정폭 숫자 형태를 사용한다.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Reader Rule.",
+        "body": "도감의 카드와 읽기 면에는 그림자를 추가하지 않는다. 구분선은 목록·상세 및 본문 섹션의 실제 경계를 드러내는 데 사용한다.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** 공통 셸의 녹색·서체를 유지하고 도감 전용 토큰은 도감에 적용한다.",
+      "**Do** 선택·수집·현재 보유 상태를 각각의 면·선·텍스트로 표현한다.",
+      "**Do** 상세 선택 시 스크롤 초기화·제목 포커스·목록 복귀의 연결을 함께 유지한다.",
+      "**Do** API·공유 데이터의 실제 상태를 읽고 예정·미정 정보를 그대로 표시한다.",
+      "**Do** 그림의 비율과 placeholder의 기준점을 유지한다."
+    ],
+    "donts": [
+      "**Don't** 도감의 밝은 읽기 구조를 다른 게임 화면의 의무 레이아웃으로 확대한다.",
+      "**Don't** 계보를 등급 색상에 합치거나 색·실루엣만으로 상태를 전달한다.",
+      "**Don't** 도감 카드에 입체 그림자·호버 이동·반복 확대 효과를 추가한다.",
+      "**Don't** 임시 분류 선 그림이나 셸의 이모지를 최종 종별 아트·아이콘 체계로 정한다.",
+      "**Don't** 게임 수치·레시피를 이 문서에 복제하거나 예정 연구를 실행 가능한 기능처럼 표시한다."
+    ]
+  }
+}

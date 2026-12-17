@@ -1,9 +1,5 @@
-import { ParkOperationsService } from './park-operations.service';
-import { ParkHarborService } from './park-harbor.service';
-import { ParkShuttleService } from './park-shuttle.service';
-import { PrismaService } from '../../prisma/prisma.service';
-import { ResourcesService } from '../resources/resources.service';
-import { AT, world, building, busyHarborWorld, dinosaur } from './park-admission.fixtures';
+import { setup } from './park-operations.fixtures';
+import { AT, building, busyHarborWorld, dinosaur } from './park-admission.fixtures';
 import { admissionSnapshot, currentDinosaurState } from './park-admission.logic';
 import {
   connectedExhibitsGrowthFlag,
@@ -17,6 +13,7 @@ import { assertParkBuilderSlot } from '../building/building-upgrade.logic';
 import {
   PARK_ADMISSION,
   PARK_DINOSAUR_RIDES,
+  PARK_HARBOR,
   emptySafariLayout,
   getSafariBarrierEdgeKey,
 } from '@dino-park/shared';
@@ -27,113 +24,6 @@ import {
   PARK_GROWTH_OPERATIONS_MILESTONES,
   RESEARCH_STORAGE_ID,
 } from '@dino-park/game-data';
-
-function setup() {
-  const park = {
-    ...world(),
-    id: 'park',
-    userId: 'user',
-    level: 1,
-    exp: 0,
-    economySettledAt: new Date(AT),
-    onlineUntil: new Date(AT + 3600000),
-    visitorRemainder: 0,
-    visitorDepartures: [] as number[],
-    maintenanceRemainder: 0,
-    totalVisitors: 0,
-    totalAdmissionGold: 0,
-    recoveryIntroVisitors: 0,
-    recoveryLoan: null as { principal: number } | null,
-    firstVisitorsRewarded: false,
-    leaderId: null as string | null,
-    rideVenues: [] as ParkRideVenue[],
-  };
-  const currency = { gold: 10000 };
-  const constructionStock = new Map<string, number>();
-  const storyFlags = new Set<string>();
-  const patch = (target: object, data: Record<string, unknown>) => {
-    for (const [field, value] of Object.entries(data)) {
-      (target as Record<string, unknown>)[field] =
-        value && typeof value === 'object' && 'increment' in value
-          ? Number((target as Record<string, unknown>)[field]) + Number(value.increment)
-          : value;
-    }
-    return target;
-  };
-  const tx = {
-    $queryRaw: jest.fn(),
-    park: {
-      findUnique: jest.fn(async () => park),
-      findUniqueOrThrow: jest.fn(async () => park),
-      update: jest.fn(async ({ data }) => patch(park, data)),
-    },
-    currency: {
-      findUniqueOrThrow: jest.fn(async () => currency),
-      update: jest.fn(async ({ data }) => patch(currency, data)),
-      updateMany: jest.fn(async ({ where, data }) => {
-        if (currency.gold < where.gold.gte) return { count: 0 };
-        currency.gold -= data.gold.decrement;
-        return { count: 1 };
-      }),
-    },
-    transaction: { create: jest.fn() },
-    parkTechnologyResearch: { findMany: jest.fn().mockResolvedValue([]) },
-    parkGrowthClaim: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn() },
-    firstSynthesisJob: { findUnique: jest.fn().mockResolvedValue(null) },
-    resourceInventory: {
-      findUnique: jest.fn().mockResolvedValue({ produced: 0 }),
-      findMany: jest.fn(async () =>
-        [...constructionStock].map(([material, amount]) => ({ material, amount })),
-      ),
-      updateMany: jest.fn(async ({ where, data }) => {
-        const available = constructionStock.get(where.material) ?? 0;
-        if (available < where.amount.gte) return { count: 0 };
-        constructionStock.set(where.material, available - data.amount.decrement);
-        return { count: 1 };
-      }),
-    },
-    parkRideVenue: {
-      update: jest.fn(async ({ where, data }) => {
-        const found = park.rideVenues.find(({ id }) => id === where.id);
-        return found ? patch(found, data) : null;
-      }),
-    },
-    greatFigureActivity: { createMany: jest.fn() },
-    storyFlag: {
-      findMany: jest.fn(async ({ where }) =>
-        (where.flagId?.in ?? [...storyFlags])
-          .filter((id: string) => storyFlags.has(id))
-          .map((flagId: string) => ({ flagId })),
-      ),
-      createMany: jest.fn(async ({ data }) => {
-        for (const { flagId } of data) storyFlags.add(flagId);
-      }),
-    },
-    building: {
-      update: jest.fn(async ({ where, data }) => {
-        const found = park.buildings.find(({ id }) => id === where.id);
-        return found ? patch(found, data) : null;
-      }),
-      updateMany: jest.fn(async ({ where, data }) => {
-        park.buildings.filter((b) => where.id.in.includes(b.id)).forEach((b) => patch(b, data));
-      }),
-    },
-    dinosaur: {
-      update: jest.fn(async ({ where, data }) => {
-        const found = park.dinosaurs.find(({ id }) => id === where.id);
-        return found ? patch(found, data) : null;
-      }),
-    },
-  };
-  const prisma = { $transaction: jest.fn(async (callback) => callback(tx)) };
-  const service = new ParkOperationsService(prisma as unknown as PrismaService);
-  const resources = new ResourcesService(prisma as unknown as PrismaService, service);
-  const shuttle = new ParkShuttleService(prisma as unknown as PrismaService, service, resources);
-  const harbor = new ParkHarborService(prisma as unknown as PrismaService, service, resources);
-  const settle = (seconds: number) =>
-    service.settleInTransaction(tx as never, 'user', false, new Date(AT + seconds * 1000));
-  return { service, harbor, shuttle, settle, tx, park, currency, constructionStock, storyFlags };
-}
 
 it('settles a keeper round once using shared feed first and cash only while affordable', async () => {
   const s = setup();
@@ -280,7 +170,7 @@ describe('recovery loan repayment from ordinary park operations', () => {
     }
     const result = await whole.settle(14_400);
     for (const at of [123, 552, 1800, 3600, 3990, 7121, 9982, 14_400]) await split.settle(at);
-    expect(result).toMatchObject({ gross: 2880, maintenance: 230 });
+    expect(result).toMatchObject({ visitors: 960, gross: 2880, maintenance: 230 });
     expect(whole.currency.gold).toBe(2120);
     expect(whole.park.recoveryLoan).toMatchObject({ principal: 1470, repaymentNet: 0 });
     expect(split.currency.gold).toBe(whole.currency.gold);
@@ -309,14 +199,14 @@ describe('recovery loan repayment from ordinary park operations', () => {
     const whole = setup();
     const split = setup();
     for (const scenario of [whole, split]) {
-      scenario.currency.gold = PARK_ADMISSION.baseGoldCapacity - 5;
+      scenario.currency.gold = PARK_ADMISSION.baseGoldCapacity - 8;
       scenario.park.recoveryLoan = { principal: 2000 };
       scenario.park.onlineUntil = new Date(AT);
     }
     await whole.settle(3600);
-    await split.settle(30);
+    await split.settle(45);
     expect(split.currency.gold).toBe(PARK_ADMISSION.baseGoldCapacity);
-    expect(split.park.recoveryLoan).toMatchObject({ principal: 2000, repaymentNet: 6 });
+    expect(split.park.recoveryLoan).toMatchObject({ principal: 2000, repaymentNet: 9 });
     await split.settle(3600);
     expect(split.currency.gold).toBe(whole.currency.gold);
     expect(split.park.totalAdmissionGold).toBe(whole.park.totalAdmissionGold);
@@ -328,6 +218,213 @@ describe('recovery loan repayment from ordinary park operations', () => {
 describe('Crescent Bay harbor', () => {
   beforeEach(() => jest.useFakeTimers().setSystemTime(AT));
   afterEach(() => jest.useRealTimers());
+
+  // Keep the game connected during long jumps between foreground observations.
+  async function stayOnlineUntil(s: ReturnType<typeof setup>, ms: number) {
+    const grace = PARK_ADMISSION.onlineGraceSeconds * 1000;
+    while (Date.now() + grace < AT + ms) {
+      jest.setSystemTime(Date.now() + grace);
+      await s.service.getOperations('user');
+    }
+    jest.setSystemTime(AT + ms);
+  }
+
+  it('starts the admission clock only after travel and keeps it on retry and reconnect', async () => {
+    const s = setup();
+    s.park.isOpen = s.park.admissionCareCompleted = false;
+    const opened = await s.service.setOpen('user', true);
+    expect(opened).toMatchObject({
+      visitorsPerMinute: 12,
+      offlineVisitorsPerMinute: 4,
+      occupancy: { current: 0 },
+      harbor: {
+        openingElapsedSeconds: 0,
+        traffic: {
+          voyages: [{ departAt: AT, ship: 0, count: 36, processed: 0 }],
+          waiting: 0,
+          approaching: 36,
+          visits: [],
+          nextTicketAt: AT + 20000,
+        },
+      },
+    });
+    expect(PARK_HARBOR.openingTravelSeconds).toBe(15);
+    jest.setSystemTime(AT + 8000);
+    const retry = await s.service.setOpen('user', true);
+    expect(retry.harbor.openingElapsedSeconds).toBe(8);
+    expect(retry.occupancy?.current).toBe(0);
+    jest.setSystemTime(AT + 15_000);
+    const firstQueue = await s.service.getOperations('user');
+    expect(firstQueue.totalVisitors).toBe(0);
+    expect(firstQueue.harbor.traffic).toMatchObject({ waiting: 1, approaching: 35, visits: [] });
+    expect(s.park.visitorRemainder).toBe(0);
+    expect(s.park.maintenanceRemainder).toBeGreaterThan(0);
+    jest.setSystemTime(AT + 19_999);
+    expect((await s.service.getOperations('user')).totalAdmissionGold).toBe(0);
+    jest.setSystemTime(AT + 20_000);
+    await expect(s.service.getOperations('user')).resolves.toMatchObject({
+      totalVisitors: 1,
+      occupancy: { current: 1 },
+      totalAdmissionGold: PARK_ADMISSION.ticketPrice,
+      harbor: {
+        openingElapsedSeconds: 20,
+        traffic: {
+          waiting: 8,
+          approaching: 27,
+          nextTicketAt: AT + 25000,
+          visits: [
+            { departAt: AT, seat: 0, price: 3, enteredAt: AT + 20000, leavesAt: AT + 140000 },
+          ],
+        },
+      },
+    });
+    expect(s.park.visitorDepartures).toEqual([AT + 20_000 + PARK_ADMISSION.visitSeconds * 1000]);
+    await stayOnlineUntil(s, 59_999);
+    expect((await s.service.getOperations('user')).harbor.openingElapsedSeconds).toBe(59.999);
+    jest.setSystemTime(AT + 60_000);
+    expect((await s.service.getOperations('user')).harbor).not.toHaveProperty(
+      'openingElapsedSeconds',
+    );
+    jest.setSystemTime(AT + 65_000);
+    expect((await s.service.getOperations('user')).parkLevel).toBe(2);
+    expect(s.park.totalVisitors).toBe(10);
+  });
+
+  it('holds the queue at capacity, then replaces only the departing visitor and never sells a seat twice', async () => {
+    const s = setup();
+    s.park.isOpen = false;
+    await s.service.setOpen('user', true);
+    const check = async (ms: number) => {
+      await stayOnlineUntil(s, ms);
+      const { harbor, totalVisitors, totalAdmissionGold, occupancy } =
+        await s.service.getOperations('user');
+      const { visits } = harbor.traffic!;
+      expect(new Set(visits.map((v) => v.departAt + ':' + v.seat)).size).toBe(visits.length);
+      expect(visits.filter((v) => v.leavesAt > AT + ms)).toHaveLength(occupancy!.current);
+      expect(totalAdmissionGold).toBe(totalVisitors * 3);
+      return { ...harbor.traffic, totalVisitors, current: occupancy!.current };
+    };
+    expect(await check(135000)).toMatchObject({ waiting: 12, current: 24, totalVisitors: 24 });
+    expect(await check(139999)).toMatchObject({
+      waiting: 12,
+      current: 24,
+      totalVisitors: 24,
+      nextTicketAt: AT + 140000,
+    });
+    const after = await check(140000);
+    expect(after).toMatchObject({ waiting: 11, current: 24, totalVisitors: 25 });
+    expect(after.visits!.at(-1)).toMatchObject({ departAt: AT, seat: 24, price: 3 });
+    expect(await check(140000)).toEqual(after);
+    expect(await check(180000)).toMatchObject({
+      waiting: 3,
+      approaching: 36,
+      current: 24,
+      totalVisitors: 33,
+      voyages: [{ processed: 33 }, { departAt: AT + 180000, processed: 0 }],
+    });
+    expect(await check(200000)).toMatchObject({ current: 24, totalVisitors: 37 });
+  });
+
+  it('retains a completed check-in during an unexpected capacity block without banking extra admissions', async () => {
+    const s = setup();
+    s.park.visitorDepartures = Array.from({ length: 24 }, (_, i) => AT + 30000 + 1000 * i);
+    expect(await s.settle(29)).toMatchObject({ visitors: 0, gross: 0 });
+    expect(s.park.visitorRemainder).toBe(1);
+    expect(await s.settle(30)).toMatchObject({ visitors: 1, gross: 3 });
+    expect(await s.settle(34)).toMatchObject({ visitors: 0, gross: 0 });
+    expect(await s.settle(35)).toMatchObject({ visitors: 1, gross: 3 });
+  });
+
+  it('never books gate income while awaiting the next departure, even on an offline settlement', async () => {
+    const s = setup();
+    s.park.onlineUntil = new Date(AT);
+    s.park.harborService = { gate: { nextAt: AT + 90000, nextShip: 0, voyages: [], visits: [] } };
+    // 90s to departure + 15s to the gate + 15s for the first offline check-in.
+    expect(await s.settle(119.999)).toMatchObject({ visitors: 0, gross: 0 });
+    expect(await s.settle(120)).toMatchObject({ visitors: 1, gross: 3 });
+  });
+
+  it('settles the same offline arrivals across unsplit and split opening intervals', async () => {
+    const whole = setup();
+    const split = setup();
+    for (const s of [whole, split]) {
+      s.park.isOpen = false;
+      await s.service.setOpen('user', true);
+    }
+    await whole.settle(65);
+    for (const time of [7, 15, 19, 20, 42, 65]) await split.settle(time);
+    expect(whole.park.totalVisitors).toBe(3);
+    expect(whole.park.totalAdmissionGold).toBe(3 * PARK_ADMISSION.offlineTicketPrice);
+    expect(whole.park.level).toBe(1);
+    expect(split.park.visitorDepartures).toEqual(whole.park.visitorDepartures);
+    expect(split.currency.gold).toBe(whole.currency.gold);
+    await whole.settle(7200);
+    for (const time of [133, 136, 140, 164, 165, 180, 195, 200, 470, 1234, 7200]) {
+      split.park.harborService = JSON.parse(JSON.stringify(split.park.harborService));
+      await split.settle(time);
+      if (time === 164) expect(split.park).toMatchObject({ level: 1, totalVisitors: 9 });
+      if (time === 165) expect(split.park).toMatchObject({ level: 2, totalVisitors: 10 });
+    }
+    expect(split.park.harborService).toEqual(whole.park.harborService);
+    expect(split.park.visitorDepartures).toEqual(whole.park.visitorDepartures);
+    expect(split.park.totalAdmissionGold).toBe(whole.park.totalAdmissionGold);
+    expect(split.currency.gold).toBe(whole.currency.gold);
+  });
+
+  it('restarts sailings on reopen without recharging remaining guests', async () => {
+    const s = setup();
+    s.park.isOpen = false;
+    await s.service.setOpen('user', true);
+    jest.setSystemTime(AT + 8000);
+    const closed = await s.service.setOpen('user', false);
+    expect(closed.harbor).not.toHaveProperty('openingElapsedSeconds');
+    expect(s.park.harborService).not.toHaveProperty('firstSailingAt');
+    jest.setSystemTime(AT + 12_000);
+    const reopened = await s.service.setOpen('user', true);
+    expect(reopened.harbor.openingElapsedSeconds).toBe(0);
+    await stayOnlineUntil(s, 32_000);
+    const withGuests = await s.service.setOpen('user', false);
+    expect(withGuests.occupancy?.current).toBe(1);
+    jest.setSystemTime(AT + 33_000);
+    const resumed = await s.service.setOpen('user', true);
+    expect(resumed.harbor.openingElapsedSeconds).toBe(0);
+    jest.setSystemTime(AT + 38_000);
+    expect((await s.service.getOperations('user')).occupancy?.current).toBe(1);
+    jest.setSystemTime(AT + 53_000);
+    expect((await s.service.getOperations('user')).occupancy?.current).toBe(2);
+  });
+
+  it('keeps harbor upgrades and the voyage independent in either write order', async () => {
+    const s = setup();
+    s.park.isOpen = false;
+    s.park.level = 8;
+    s.currency.gold = 20000;
+    s.constructionStock.set('wood', 35);
+    s.constructionStock.set('stone', 45);
+    await s.service.setOpen('user', true);
+    jest.setSystemTime(AT + 3000);
+    const upgrade = await s.harbor.upgrade('user', 2);
+    expect(upgrade.harbor.openingElapsedSeconds).toBe(3);
+    jest.setSystemTime(AT + 10_000);
+    const closed = await s.service.setOpen('user', false);
+    expect(closed.totalVisitors).toBe(0);
+    expect(closed.harbor.upgrade?.completesAt).toBe(new Date(AT + 903_000).toISOString());
+    expect((await s.service.setOpen('user', true)).harbor.upgrade).toEqual(closed.harbor.upgrade);
+  });
+
+  it('applies no opening delay to legacy saves, malformed state or recovery admission', async () => {
+    for (const firstSailingAt of [undefined, 'bad', AT + 60_000]) {
+      const s = setup();
+      if (firstSailingAt !== undefined) s.park.harborService = { firstSailingAt };
+      expect((await s.settle(5)).visitors).toBe(1);
+    }
+    const recovery = setup();
+    recovery.park.harborService = { firstSailingAt: AT };
+    recovery.park.recoveryOpening = { dinosaurId: 'para', habitatId: 'grass', startedAt: AT };
+    await recovery.settle(5);
+    expect(recovery.park.recoveryIntroVisitors).toBe(1);
+    expect(recovery.park.totalAdmissionGold).toBe(0);
+  });
 
   it('keeps the first ferry operating during construction and charges a retried upgrade only once', async () => {
     const s = setup();
@@ -442,7 +539,7 @@ describe('Crescent Bay harbor', () => {
     await whole.settle(120);
     await split.settle(60);
     await split.settle(120);
-    expect(whole.park).toMatchObject({ totalVisitors: 23, totalAdmissionGold: 23 });
+    expect(whole.park).toMatchObject({ totalVisitors: 7, totalAdmissionGold: 21 });
     expect(split.park.totalVisitors).toBe(whole.park.totalVisitors);
     expect(split.park.visitorDepartures).toEqual(whole.park.visitorDepartures);
     expect(split.currency.gold).toBe(whole.currency.gold);
@@ -556,7 +653,8 @@ describe('park dinosaur rides', () => {
     for (const s of [whole, split]) {
       s.park.level = 10;
       s.park.onlineUntil = new Date(AT);
-      s.park.economySettledAt = new Date(AT + (eightHours - 104) * 1000);
+      // The tenth admission (first interested rider) now arrives after 323.44s.
+      s.park.economySettledAt = new Date(AT + (eightHours - 315) * 1000);
       s.park.dinosaurs[0].lastFedAt = s.park.economySettledAt;
     }
     await whole.settle(eightHours + 60);
@@ -1300,17 +1398,17 @@ describe('server admission settlement', () => {
     });
   });
 
-  it('charges 1 gold per offline admission at the calibrated midgame arrival and upkeep rates', async () => {
+  it('charges 3 gold per offline admission at the calibrated midgame arrival and upkeep rates', async () => {
     const online = setup();
     const offline = setup();
     offline.park.level = 10;
     offline.park.onlineUntil = new Date(AT);
 
     expect(await online.settle(120)).toMatchObject({ visitors: 24, gross: 72, maintenance: 3 });
-    expect(await offline.settle(120)).toMatchObject({ visitors: 11, gross: 11, maintenance: 1 });
-    expect(offline.park.visitorDepartures).toHaveLength(11);
-    expect(offline.park.totalAdmissionGold).toBe(11);
-    expect(offline.currency.gold).toBe(10_010);
+    expect(await offline.settle(120)).toMatchObject({ visitors: 3, gross: 9, maintenance: 1 });
+    expect(offline.park.visitorDepartures).toHaveLength(3);
+    expect(offline.park.totalAdmissionGold).toBe(9);
+    expect(offline.currency.gold).toBe(10_008);
   });
 
   it('keeps midgame daily gate net steady with one hour or two half-hour visits', async () => {
@@ -1330,14 +1428,13 @@ describe('server admission settlement', () => {
 
     expect(once.park.totalAdmissionGold).toBe(twice.park.totalAdmissionGold);
     expect(once.currency.gold).toBe(twice.currency.gold);
-    const stableWorld = admissionSnapshot(setup().park, AT);
-    const legacyGross = 60 * stableWorld.visitorsPerMinute * 3 + 16 * 60 * 8;
-    const legacyMaintenance = stableWorld.hourlyMaintenance * (1 + 16 * 0.5);
-    const legacyNet = legacyGross - legacyMaintenance;
-    expect(Math.abs(once.currency.gold - 10_000 - legacyNet)).toBeLessThan(legacyNet * 0.01);
+    // 3,252 paid guests at 3 gold each, less 855 gold of upkeep over the day.
+    expect(once.park.totalVisitors).toBe(3252);
+    expect(once.currency.gold).toBe(18_901);
+    expect(once.park.totalAdmissionGold).toBe(once.park.totalVisitors * 3);
   });
 
-  it('keeps the actual mixed ticket revenue when a poll crosses the online grace boundary', async () => {
+  it('keeps the same ticket price when a poll crosses the online grace boundary', async () => {
     const whole = setup();
     const split = setup();
     for (const s of [whole, split]) {
@@ -1345,27 +1442,28 @@ describe('server admission settlement', () => {
       s.park.onlineUntil = new Date(AT + 62_000);
     }
 
-    expect(await whole.settle(120)).toMatchObject({ visitors: 17, gross: 41, maintenance: 2 });
+    expect(await whole.settle(120)).toMatchObject({ visitors: 14, gross: 42, maintenance: 2 });
     for (const second of [61, 62, 63, 120]) await split.settle(second);
     expect(split.park.totalVisitors).toBe(whole.park.totalVisitors);
-    expect(split.park.totalAdmissionGold).toBe(41);
+    expect(split.park.totalAdmissionGold).toBe(42);
     expect(split.park.visitorDepartures).toEqual(whole.park.visitorDepartures);
     expect(split.currency.gold).toBe(whole.currency.gold);
     expect(whole.tx.transaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ type: 'EARN', amount: 41, reason: '방문객 입장료' }),
+      data: expect.objectContaining({ type: 'EARN', amount: 42, reason: '방문객 입장료' }),
     });
   });
 
   it('continues departures after the vault fills offline', async () => {
     const s = setup();
     s.park.level = 10;
-    s.currency.gold = PARK_ADMISSION.baseGoldCapacity - 1;
+    s.currency.gold = PARK_ADMISSION.baseGoldCapacity - 3;
     s.park.onlineUntil = new Date(AT);
-    expect(await s.settle(11)).toMatchObject({ visitors: 1, gross: 1 });
+    expect(await s.settle(32)).toMatchObject({ visitors: 0, gross: 0 });
+    expect(await s.settle(33)).toMatchObject({ visitors: 1, gross: 3 });
     expect(s.park.visitorDepartures).toHaveLength(1);
-    expect(await s.settle(130)).toMatchObject({ visitors: 0, gross: 0 });
+    expect(await s.settle(152)).toMatchObject({ visitors: 0, gross: 0 });
     expect(s.park.visitorDepartures).toHaveLength(1);
-    expect(await s.settle(131)).toMatchObject({ visitors: 0, gross: 0 });
+    expect(await s.settle(153)).toMatchObject({ visitors: 0, gross: 0 });
     expect(s.park.visitorDepartures).toHaveLength(0);
   });
 
@@ -1422,16 +1520,17 @@ describe('server admission settlement', () => {
     expect(s.currency.gold).toBe(25000);
   });
 
-  it('fills the last two gold of vault space with offline tickets after online admission pauses', async () => {
+  it('requires room for one whole 3 gold ticket even after going offline', async () => {
     const s = setup();
     s.park.level = 10;
     s.currency.gold = 24_998;
     s.park.onlineUntil = new Date(AT + 10_000);
 
     expect(await s.settle(10)).toMatchObject({ visitors: 0, gross: 0, maintenance: 0 });
-    expect(await s.settle(35)).toMatchObject({ visitors: 2, gross: 2, maintenance: 0 });
+    expect(await s.settle(35)).toMatchObject({ visitors: 0, gross: 0, maintenance: 0 });
+    expect(s.currency.gold).toBe(24_998);
+    expect(await s.settle(130)).toMatchObject({ visitors: 1, gross: 3, maintenance: 1 });
     expect(s.currency.gold).toBe(25_000);
-    expect(await s.settle(40)).toMatchObject({ visitors: 0, gross: 0, maintenance: 0 });
     expect(s.park.visitorRemainder).toBe(0);
   });
 
@@ -1619,7 +1718,17 @@ describe('server admission settlement', () => {
     expect(admissionSnapshot(s.park, AT + 59999).gateCapacity).toBe(62);
     expect(admissionSnapshot(s.park, AT + 60000).gateCapacity).toBeCloseTo(64.48);
     const result = await s.settle(120);
-    expect(result).toMatchObject({ visitors: 126, gross: 126 * PARK_ADMISSION.ticketPrice });
+    // Ship one carried exactly 93 passengers at the old rate. Once they have
+    // passed the gate, the faster gate must still wait for ship two at 90s.
+    expect(result).toMatchObject({ visitors: 125, gross: 125 * PARK_ADMISSION.ticketPrice });
+    expect(s.park.harborService).toMatchObject({
+      gate: {
+        voyages: [
+          { ship: 0, count: 93, processed: 93 },
+          { ship: 1, count: 97, processed: 32 },
+        ],
+      },
+    });
   });
 });
 

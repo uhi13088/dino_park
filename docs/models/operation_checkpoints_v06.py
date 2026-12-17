@@ -107,9 +107,9 @@ SCENARIOS = {
 
 ASSUMPTIONS = [
     "이미 첫 영웅을 수령한 4개 독립 파크의 하루를 계산했다. 해당 파크까지 성장한 기간을 합산하지 않았다.",
-    "12시간 간격으로 30분 접속한 운영 예시다. 방문객당 입장료는 접속 중 3골드, 비접속 중 1골드다. 비접속에는 금고 한도까지 파크 레벨에 따른 입장 속도와 유지비를 적용한다.",
+    "12시간 간격으로 30분 접속한 운영 예시다. 방문객당 입장료는 접속 여부와 관계없이 3골드다. 비접속에는 금고 한도까지 파크 레벨에 따른 입장 속도와 유지비를 적용한다.",
     "호환 공룡을 전시한 서식지마다 관람길이 닿는다고 가정한다. 같은 서식지에 사는 종들은 전시 구역 한 곳을 공유한다. 12시간마다 영양 급식 2의 사료 1개로 행복 최대24와 허기 최대100을 회복한다. 매 회차 행복100·허기0 회복 가능 여부를 확인했으며 비전시 보유종은 골드 유지비를 계산한다.",
-    "분 단위로 정산하며 같은 분의 유지비를 먼저 차감한다. 금고가 차면 여유 공간이 생길 때까지 입장과 기본 유지비가 멈춘다.",
+    "이 표는 정문 대기열에 손님이 계속 있다는 가정으로 분 단위로 정산하며 같은 분의 유지비를 먼저 차감한다. 금고가 차면 여유 공간이 생길 때까지 입장과 기본 유지비가 멈춘다.",
     "기준 수입일은 골드 잔액 0에서 시작하고 지출 없이 유지비만 정산한다. 급식 사료는 미리 확보했다고 가정한다. 당일 사료 보충비를 다음 투자 여력에서 별도로 뺀다.",
     "건설자2명과 연구원1명을 사용한다. 유료 고용·광고·가속·위인·테마 전시·별도 보너스 수입은 계산에서 제외한다.",
     "시설·기술·탐험은 선택 투자 예시다. 빈 창고에서 시작해 직접 구매와 수동 생산에 필요한 비용을 비교한다.",
@@ -235,6 +235,7 @@ def income_profile(snapshot, species, routes, tech):
     base_demand = 8 + 4 * attraction + 4 * (len(exhibits) - 1)
     offline_factor = building.P["offline_midgame_factor"]
     offline_upkeep = building.P["offline_rate"] * offline_factor
+    offline_boost = effect.value("ops-offline", tech.get("ops-offline", 0)) / 100
     rate_parameters = {
         "gate_level": facilities["gate"], "occupied_zones": len(set(exhibits.values())),
         "foodcourt_level": facilities["foodcourt"],
@@ -255,7 +256,8 @@ def income_profile(snapshot, species, routes, tech):
         online = minute < ONLINE_MINUTES
         factor = 1 if online else offline_upkeep
         if not online:
-            rate = min(rate, max(8, rate * F(35, 100))) * offline_factor
+            base = min(rate, max(8, rate * F(35, 100))) * offline_factor
+            rate = min(rate, base + rate * offline_boost) / building.P["offline_paid_divisor"]
         return rate, upkeep * factor / 60, int(building.P["ticket" if online else "offline_ticket"])
 
     half_day = [interval(m) for m in range(HALF_DAY_MINUTES)]

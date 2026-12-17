@@ -49,6 +49,8 @@ export default function DinosaurPage() {
         if (ORIGINS.includes(origin as DinosaurOrigin) && entry.origin !== origin) return false;
         if (collection === 'owned' && !entry.collection.ownedCount) return false;
         if (collection === 'collected' && !entry.collection.collected) return false;
+        if (collection === 'egg' && (!entry.collection.discovered || entry.collection.collected))
+          return false;
         if (collection === 'missing' && entry.collection.collected) return false;
         return !query || (entry.nameKo + ' ' + entry.name).toLocaleLowerCase('ko').includes(query);
       })
@@ -135,6 +137,11 @@ export default function DinosaurPage() {
               <> · 실험 계통 {data.entries.filter((e) => e.experimental).length}종</>
             )}
           </p>
+          <p>
+            자연종 {data.entries.filter(({ origin }) => origin === DinosaurOrigin.NATURAL).length}종
+            중 알 포함 발견 {summary.discoveredNaturalSpecies}종 · 도감 등록{' '}
+            {summary.collectedNaturalSpecies}종
+          </p>
           <progress
             aria-label="도감 수집 진행"
             max={summary.totalSpecies || 1}
@@ -211,12 +218,15 @@ export default function DinosaurPage() {
           <label>
             수집 상태
             <select
-              value={['owned', 'collected', 'missing'].includes(collection) ? collection : ''}
+              value={
+                ['owned', 'collected', 'egg', 'missing'].includes(collection) ? collection : ''
+              }
               onChange={(event) => setFilter('collection', event.target.value)}
             >
               <option value="">전체 공룡</option>
               <option value="owned">현재 보유 중</option>
               <option value="collected">수집 완료</option>
+              <option value="egg">알만 발견</option>
               <option value="missing">아직 미수집</option>
             </select>
           </label>
@@ -301,7 +311,9 @@ export default function DinosaurPage() {
                       ? entry.collection.ownedCount + '마리 보유'
                       : entry.collection.collected
                         ? '수집 완료'
-                        : '미수집'}
+                        : entry.collection.discovered
+                          ? '알 발견 · 미등록'
+                          : '미수집'}
                   </span>
                 </button>
               ))}

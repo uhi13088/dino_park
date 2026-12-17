@@ -22,7 +22,13 @@ const views = [
 
 type Status = 'loading' | 'ready' | 'model' | 'graphics';
 
-export default function StegosaurusRealtimePage() {
+export default function StegosaurusRealtimePage({
+  modelUrl,
+  backgroundUrl,
+}: {
+  modelUrl: string;
+  backgroundUrl: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<HTMLImageElement>(null);
   const sceneRef = useRef<StegosaurusScene>();
@@ -40,6 +46,7 @@ export default function StegosaurusRealtimePage() {
     if (!canvas || !field) return;
     try {
       const scene = createStegosaurusScene({
+        modelUrl,
         canvas,
         field,
         onReady: () => setStatus('ready'),
@@ -54,12 +61,12 @@ export default function StegosaurusRealtimePage() {
     } catch {
       setStatus('graphics');
     }
-  }, [loadAttempt]);
+  }, [loadAttempt, modelUrl]);
 
   useEffect(() => {
     sceneRef.current?.setPaused(paused);
     sceneRef.current?.setView(view);
-  }, [paused, view, loadAttempt]);
+  }, [paused, view, loadAttempt, modelUrl]);
 
   const ready = status === 'ready';
   const error = status === 'model' || status === 'graphics';
@@ -85,12 +92,7 @@ export default function StegosaurusRealtimePage() {
       data-ready={ready}
       data-paused={paused}
     >
-      <img
-        ref={fieldRef}
-        className="stegosaurus-realtime__field"
-        src="/assets/safari-encounter/field.webp"
-        alt=""
-      />
+      <img ref={fieldRef} className="stegosaurus-realtime__field" src={backgroundUrl} alt="" />
       <canvas
         ref={canvasRef}
         className="safari-preview__canvas"

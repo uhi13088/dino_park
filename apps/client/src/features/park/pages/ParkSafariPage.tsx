@@ -22,7 +22,7 @@ import { ApiError, useBuildings, useParkOperations } from '@/api';
 import { useParkSafari, useSaveParkSafari } from '@/api/queries/safari';
 import SafariMap from './SafariMap';
 import SafariBarrierPanel, { SafariBarrierStatus, SafariRotateButton } from './SafariBarrierPanel';
-import { safariDinosaurArt } from './drawSafariPark';
+import { dinosaurArtwork } from '@/game/parkArtwork';
 import {
   applySafariTool,
   createSafariDraft,
@@ -524,7 +524,7 @@ export default function ParkSafariPage() {
                     >
                       {viewing.sightings.map(({ dinosaurId, behavior }) => {
                         const dinosaur = safari.dinosaurs.find((entry) => entry.id === dinosaurId);
-                        const image = dinosaur && safariDinosaurArt(dinosaur.speciesId);
+                        const image = dinosaur && dinosaurArtwork(dinosaur.speciesId);
                         return (
                           <li key={dinosaurId}>
                             {image && <img alt="" src={image} />}

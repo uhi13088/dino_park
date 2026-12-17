@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { DinosaurOrigin, MaterialQuality, Rarity, ResearchMaterial } from '@dino-park/shared';
 import {
   DINOSAUR_DATA,
+  FREE_SURVEY_SPOTS,
   SYNTHESIS_RECIPES,
   getDinosaurById,
   getExperimentalHybridDesign,
@@ -15,6 +16,7 @@ function setup() {
   const registered = new Map([['iguanodon', firstDate]]);
   const tx = {
     park: { findUnique: jest.fn().mockResolvedValue({ id: 'park-1' }) },
+    hatchingQueue: { findMany: jest.fn().mockResolvedValue([]) },
     experimentalHybridLineage: { findMany: jest.fn().mockResolvedValue([]) },
     dinosaur: {
       findMany: jest.fn().mockResolvedValue([
@@ -48,6 +50,37 @@ function setup() {
 }
 
 describe('dinosaur codex', () => {
+  it('shows both real facilities and their levels without counting a new natural species', async () => {
+    const { service, tx, registered, firstDate } = setup();
+    const design = getExperimentalHybridDesign(
+      getDinosaurById('quetzalcoatlus')!,
+      getDinosaurById('mosasaurus')!,
+      'balanced',
+      Rarity.EPIC,
+      true,
+    )!;
+    const id = 'hybrid-mixed';
+    registered.set(id, firstDate);
+    tx.experimentalHybridLineage.findMany.mockResolvedValue([
+      {
+        id,
+        species: { ...design.species, id },
+        focus: design.focus,
+        parentSpeciesIds: design.parentSpeciesIds,
+        artworkWidth: design.artworkWidth,
+        artworkState: 'ready',
+      },
+    ]);
+    const result = await service.getByUserId('user-1');
+    expect(result.entries.find((entry) => entry.speciesId === id)).toMatchObject({
+      experimental: true,
+      origin: DinosaurOrigin.HYBRID,
+      habitatNames: expect.arrayContaining(['해양관 Lv.15 이상', '익룡 돔 Lv.15 이상']),
+      recipe: { parentSpeciesIds: design.parentSpeciesIds },
+    });
+    expect(result.summary.discoveredNaturalSpecies).toBe(2);
+  });
+
   it('retains a collected experimental lineage and its recipe after release', async () => {
     const { service, tx, registered, firstDate } = setup();
     const design = getExperimentalHybridDesign(
@@ -74,16 +107,93 @@ describe('dinosaur codex', () => {
       experimental: true,
       imageUrl: '/api/experimental-hybrids/art/' + id,
       recipe: { goldCost: 4000, ingredients: design.cost.ingredients },
-      collection: { collected: true, ownedCount: 0, firstCollectedAt: firstDate.toISOString() },
+      collection: {
+        discovered: true,
+        collected: true,
+        ownedCount: 0,
+        firstCollectedAt: firstDate.toISOString(),
+      },
     });
-    expect(result.entries).toHaveLength(84);
-    expect(result.summary).toMatchObject({ totalSpecies: 83, collectedSpecies: 2 });
+    expect(result.entries).toHaveLength(DINOSAUR_DATA.length + 1);
+    expect(result.summary).toMatchObject({
+      totalSpecies: DINOSAUR_DATA.length,
+      collectedSpecies: 2,
+    });
+  });
+  it('counts an egg once at discovery and registers it only on hatch collection', async () => {
+    const { service, tx, registered, firstDate } = setup();
+    registered.set('parasaurolophus-lux', firstDate);
+    registered.set('stegoceratops', firstDate);
+    tx.hatchingQueue.findMany.mockResolvedValue([
+      { speciesId: 'helicoprion' },
+      { speciesId: 'helicoprion' },
+      { speciesId: 'iguanodon' },
+    ]);
+    const pending = await service.getByUserId('user-1');
+    expect(tx.hatchingQueue.findMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', completed: false, speciesId: { not: null } },
+      select: { speciesId: true },
+    });
+    expect(pending.entries.find((d) => d.speciesId === 'helicoprion')?.collection).toEqual({
+      discovered: true,
+      collected: false,
+      firstCollectedAt: null,
+      ownedCount: 0,
+    });
+    expect(pending.entries.find((d) => d.speciesId === 'ichthyotitan')?.collection).toMatchObject({
+      discovered: false,
+      collected: false,
+    });
+    expect(registered.has('helicoprion')).toBe(false);
+    expect(pending.summary).toMatchObject({
+      discoveredNaturalSpecies: 3,
+      collectedNaturalSpecies: 2,
+      collectedSpecies: 4,
+    });
+
+    // The hatch receipt survives release, even when there is no egg or living individual.
+    tx.hatchingQueue.findMany.mockResolvedValue([]);
+    registered.set('helicoprion', firstDate);
+    const collected = await service.getByUserId('user-1');
+    expect(collected.entries.find((d) => d.speciesId === 'helicoprion')?.collection).toEqual({
+      discovered: true,
+      collected: true,
+      firstCollectedAt: firstDate.toISOString(),
+      ownedCount: 0,
+    });
+    expect(collected.summary).toMatchObject({
+      discoveredNaturalSpecies: 3,
+      collectedNaturalSpecies: 3,
+      collectedSpecies: 5,
+    });
+  });
+  it('lists all 200 survey species once and keeps all 15 variants and hybrids separate', async () => {
+    const { service } = setup();
+    const { entries } = await service.getByUserId('user-1');
+    const natural = entries.filter((entry) => entry.origin === DinosaurOrigin.NATURAL);
+    const outcomes = FREE_SURVEY_SPOTS.flatMap((spot) => spot.candidates.map((c) => c.speciesId));
+    expect(entries).toHaveLength(215);
+    expect(natural).toHaveLength(200);
+    expect(new Set(natural.map((entry) => entry.speciesId))).toEqual(new Set(outcomes));
+    const additions = natural.filter((entry) => entry.acquisition.title === '자유 조사 · 알 부화');
+    expect(additions).toHaveLength(132);
+    for (const entry of additions) {
+      expect(entry.acquisition.description).toContain('탐색력 Lv.');
+      expect(entry.recipe).toBeNull();
+      expect(entry.hatchTimeMs).toBeGreaterThan(0);
+      expect(entry.habitatNames.length).toBeGreaterThan(0);
+    }
+    expect(additions.find((d) => d.speciesId === 'helicoprion')?.acquisition.description).toContain(
+      '깊은 바다 · 해저 협곡',
+    );
   });
   it('counts unique collected species independently of current owned dinosaurs', async () => {
     const { service, tx, firstDate } = setup();
     const result = await service.getByUserId('user-1');
     expect(result.summary).toEqual({
-      totalSpecies: 83,
+      totalSpecies: DINOSAUR_DATA.length,
+      discoveredNaturalSpecies: 2,
+      collectedNaturalSpecies: 2,
       collectedSpecies: 2,
       ownedSpecies: 1,
       ownedDinosaurs: 2,
@@ -91,8 +201,14 @@ describe('dinosaur codex', () => {
     });
     expect(
       result.entries.find((entry) => entry.speciesId === 'parasaurolophus')?.collection,
-    ).toEqual({ collected: true, ownedCount: 2, firstCollectedAt: firstDate.toISOString() });
+    ).toEqual({
+      discovered: true,
+      collected: true,
+      ownedCount: 2,
+      firstCollectedAt: firstDate.toISOString(),
+    });
     expect(result.entries.find((entry) => entry.speciesId === 'iguanodon')?.collection).toEqual({
+      discovered: true,
       collected: true,
       ownedCount: 0,
       firstCollectedAt: firstDate.toISOString(),

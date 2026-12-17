@@ -35,7 +35,7 @@ function habitatRequirements(species: DinosaurSpecies) {
     const kind =
       biome === 'giant-plains'
         ? 'grassland'
-        : ['aviary', 'sky-dome'].includes(biome)
+        : ['aviary', 'sky-dome', 'sky-dome-special'].includes(biome)
           ? 'pterosaur-dome'
           : biome === 'large-marine'
             ? 'marine-aquarium'
@@ -66,10 +66,13 @@ export function giantPermit(species?: DinosaurSpecies) {
 export function habitatTypesForSpecies(species?: DinosaurSpecies) {
   return species ? [...habitatRequirements(species).keys()] : [];
 }
+export function minimumHabitatLevel(species: DinosaurSpecies, typeId: string) {
+  return habitatRequirements(species).get(typeId);
+}
 export function habitatMatchesSpecies(
   species: DinosaurSpecies | undefined,
   building: { typeId: string; level: number },
 ) {
   if (!species) return false;
-  return building.level >= (habitatRequirements(species).get(building.typeId) ?? Infinity);
+  return building.level >= (minimumHabitatLevel(species, building.typeId) ?? Infinity);
 }

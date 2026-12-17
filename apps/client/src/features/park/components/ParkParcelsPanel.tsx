@@ -7,6 +7,8 @@ import {
   useParkParcels,
 } from '@/api/queries/parkParcels';
 import type { GameEngine } from '@/game/engine/GameEngine';
+import { PARK_BRANCH } from '@dino-park/shared';
+import ParkBranchPanel, { type BranchAction } from './ParkBranchPanel';
 import { ParkIcon } from './ParkHud';
 
 const directionLabels = { right: '오른쪽 위 ↗', bottom: '오른쪽 아래 ↘' };
@@ -20,6 +22,7 @@ interface Props {
   hasFirstParcelHabitat: boolean;
   selectedIslandParcelId?: string;
   onSelectIslandParcel: (parcelId: string) => void;
+  onBranchNavigate?: (action: BranchAction) => void;
   onBuildHabitat: (area: ParkParcelBounds) => void;
   onConnectRoad: (area: ParkParcelBounds) => void;
   onClose: () => void;
@@ -32,11 +35,12 @@ export default function ParkParcelsPanel({
   hasFirstParcelHabitat,
   selectedIslandParcelId,
   onSelectIslandParcel,
+  onBranchNavigate,
   onBuildHabitat,
   onConnectRoad,
   onClose,
 }: Props) {
-  const { data, error, refetch } = useParkParcels();
+  const { data, error, refetch, dataUpdatedAt } = useParkParcels();
   const buy = useBuyParkParcel();
   const [selectedSide, setSelectedSide] = useState<ParkParcelSide>();
   const offer = data?.offers.find(({ side }) => side === selectedSide);
@@ -80,7 +84,7 @@ export default function ParkParcelsPanel({
         ) : (
           <p role="status">구매할 수 있는 부지를 확인하고 있어요…</p>
         ))}
-      {data && starter && (
+      {data && starter && (starter.status !== 'purchased' || data.parkLevel < data.unlockLevel) && (
         <StarterParcel data={data} parcel={starter} isMapReady={isMapReady} engine={engine} />
       )}
       {starter?.status === 'purchased' &&
@@ -105,6 +109,8 @@ export default function ParkParcelsPanel({
       {data && data.islandParcels?.length ? (
         <IslandParcels
           data={data}
+          updatedAt={dataUpdatedAt}
+          onNavigate={onBranchNavigate}
           selectedId={selectedIslandParcelId}
           onSelect={onSelectIslandParcel}
         />
@@ -163,10 +169,14 @@ export default function ParkParcelsPanel({
 
 function IslandParcels({
   data,
+  updatedAt,
+  onNavigate,
   selectedId,
   onSelect,
 }: {
   data: ParkParcelsResponse;
+  updatedAt: number;
+  onNavigate?: (action: BranchAction) => void;
   selectedId?: string;
   onSelect: (id: string) => void;
 }) {
@@ -177,9 +187,56 @@ function IslandParcels({
   const adjacent = data.islandParcels?.filter(
     ({ status }) => status === 'available' || status === 'adjacent-locked',
   );
+  const { branch } = data;
+  const site = branch?.site;
+  const unlocked = data.parkLevel >= PARK_BRANCH.unlockLevel;
+  const options =
+    data.islandParcels?.filter(
+      ({ id, status }) => status === 'unconnected' && branch?.offers[id],
+    ) ?? [];
+  const branchId = site?.parcelIds[0] ?? options[0]?.id;
+  const homeId =
+    adjacent?.[0]?.id ?? data.islandParcels?.find(({ id }) => !site?.parcelIds.includes(id))?.id;
+  const inBranch =
+    !!selected &&
+    unlocked &&
+    !!(site
+      ? site.parcelIds.includes(selected.id)
+      : selected.status === 'unconnected' && branch?.offers[selected.id]);
   return (
     <div className="park-parcels__island">
-      {selected ? (
+      {onNavigate && (branch || !unlocked) && (
+        <div className="park-branch-tabs" role="group" aria-label="부지 유형">
+          <button
+            type="button"
+            aria-pressed={!inBranch}
+            disabled={!homeId}
+            onClick={() => homeId && onSelect(homeId)}
+          >
+            인접 확장
+          </button>
+          <button
+            type="button"
+            aria-pressed={inBranch}
+            disabled={!branchId || !unlocked}
+            onClick={() => branchId && onSelect(branchId)}
+          >
+            {site ? '내 지점' : unlocked ? '새 지점' : `지점 Lv.${PARK_BRANCH.unlockLevel}`}
+          </button>
+        </div>
+      )}
+      {onNavigate && branch && selected && inBranch ? (
+        <ParkBranchPanel
+          key={selected.id}
+          branch={branch}
+          updatedAt={updatedAt}
+          gold={data.gold}
+          selection={selected}
+          options={options}
+          onSelect={onSelect}
+          onNavigate={onNavigate}
+        />
+      ) : selected ? (
         <div className="park-parcels__island-selection">
           <div>
             <strong>{selected.name}</strong>
@@ -188,7 +245,9 @@ function IslandParcels({
               {selected.status === 'owned'
                 ? ' · 보유 중'
                 : selected.status === 'unconnected'
-                  ? ' · 인접 부지 먼저 구매'
+                  ? site
+                    ? ' · 지점은 한 곳만 열 수 있어요'
+                    : ' · 인접 부지 먼저 구매'
                   : selected.status === 'adjacent-locked' && isLevelLocked
                     ? ` · 파크 Lv.${data.unlockLevel}부터`
                     : ''}
@@ -218,7 +277,7 @@ function IslandParcels({
       ) : (
         <p>지도의 부지를 눌러 확인하세요.</p>
       )}
-      {!!adjacent?.length && (
+      {!inBranch && !!adjacent?.length && (
         <ul className="park-parcels__offers" aria-label="인접 부지">
           {adjacent.map((parcel) => (
             <li key={parcel.id}>

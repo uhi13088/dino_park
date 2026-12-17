@@ -25,17 +25,8 @@ import {
 } from '@dino-park/shared';
 import { gridToScreen, screenToGrid } from '@game/engine/IsometricGrid';
 import { safariBarrierGeometry, SECONDARY_FENCE_HEIGHT } from '@game/engine/SafariBarrierVisual';
-import {
-  getBuildingRasterArtwork,
-  getCompletedBuildingArtworkLevel,
-  SAFARI_CARNIVORE_FENCE_HEIGHT,
-} from '@game/parkArtwork';
-import {
-  drawSafariPark,
-  safariDinosaurArt,
-  safariMapArt,
-  type SafariCamera,
-} from './drawSafariPark';
+import { getBuildingRasterArtwork, SAFARI_CARNIVORE_FENCE_HEIGHT } from '@game/parkArtwork';
+import { drawSafariPark, safariMapArt, type SafariCamera } from './drawSafariPark';
 import {
   sameSafariTile,
   safariDraftLayout,
@@ -307,19 +298,12 @@ export default function SafariMap({
   );
   const paths = useMemo(() => {
     const used = new Set(Object.values(safariMapArt));
-    for (const dino of safari.dinosaurs) {
-      const path = safariDinosaurArt(dino.speciesId);
-      if (path) used.add(path);
-    }
     for (const building of buildings) {
-      const path = getBuildingRasterArtwork(
-        building.typeId,
-        getCompletedBuildingArtworkLevel(building),
-      )?.path;
+      const path = getBuildingRasterArtwork(building.typeId)?.path;
       if (path) used.add(path);
     }
     return [...used].sort().join('|');
-  }, [safari.dinosaurs, buildings]);
+  }, [buildings]);
   const jeep = traveling ? (jeepMotion?.position ?? tour?.path[0]) : view?.tile;
   const jeepFlipped = traveling
     ? (jeepMotion?.flipped ?? movesLeft(tour?.path[0], tour?.path[1]))

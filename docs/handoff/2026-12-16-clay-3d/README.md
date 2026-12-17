@@ -53,8 +53,8 @@ git diff --stat
 아래는 현재 제작 기준에서 제외한 버전과 비교 자료다. 실제 파일은 삭제하지 않았다.
 
 - **초기 001** — `para-clay.html`, `001-Para-*`는 초기 결과다. 이후 버전인 `Para-01/Para-Studio.html`과 저장소의 `para/model`을 사용한다. 걷기와 네 걸음 전진을 구분하고 받침대 밖으로 이동량이 누적되지 않는지 확인한다.
-- **초승달 만** — 초기 Bay·02 → Mobile → Workshop 정문 → Fence 담장 → Meadow 전시 → Path·Boardwalk 길 → [Shoreline 정문·선착장](../../proposals/crescent-bay-entrance/shoreline-3d.html) → **Wildwood 숲·해안** 순서다. Shoreline은 해변 세부 비교에 유용하다. 최종 전경은 Wildwood를 본다.
-- **전체 섬** — [섬 개편 제안](../../proposals/island-renewal/README.md), `park.png`와 로컬 `Crescent-Island-3D/Crescent-Island.html`은 구조 검토 자료다. 섬 전체를 작은 공원 하나로 만드는 방향은 보류했다. **초승달 만의 20×20 시작 부지는 큰 섬의 일부**다. 탐험과 주변 필지 확장 공간을 남긴다. 전체 월드맵 설계는 [현행 기획](../../current/production-and-services.md)과 별도 논의를 따른다.
+- **초승달 만** — 정문, 담장, 초원 전시, 관람길과 데크, 선착장, 숲과 해안은 [Wildwood 최종 시연](../../proposals/crescent-bay-entrance/wildwood-3d.html#0)에서 함께 확인한다.
+- **전체 섬** — **초승달 만의 20×20 시작 부지는 큰 섬의 일부**다. 탐험과 주변 필지 확장 공간을 남긴다. 전체 월드맵 설계는 [현행 기획](../../current/production-and-services.md)을 따른다.
 - **게임 합성 실험** — `Para-01-InGame/Park-3D-Optimized.html`은 중앙 한 마리의 3D 합성·그림자·거리별 모델 전환 실험이다. 1.22배에서 상세, 1.08배에서 경량으로 바꾸는 값과 5배 확대는 이 시연 사양이다. 본게임 전체에 동일하게 적용됐다고 판단하지 않는다.
 
 위의 로컬 전용 경로는 이 Mac의 다음 폴더가 기준이다. 다른 환경에서는 Git에 보관된 원본부터 시작한다.

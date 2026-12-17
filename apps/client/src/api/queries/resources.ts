@@ -52,7 +52,11 @@ export function useResources() {
     queryFn: async ({ signal }) =>
       syncResources(client, await api.get<ResourcesResponse>('/resources', { signal })),
     enabled: tokenManager.isAuthenticated() && visible,
-    refetchInterval: 5000,
+    // No production timer to follow during the first admission tutorial.
+    refetchInterval: ({ state }) =>
+      state.data?.parkLevel === 1 && !state.data.facilities.some((f) => f.building || f.job)
+        ? 30_000
+        : 5000,
     refetchIntervalInBackground: false,
   });
 }

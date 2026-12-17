@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
 import MainLayout from '@components/layout/MainLayout';
 import LoadingScreen from '@components/ui/LoadingScreen';
@@ -7,8 +7,6 @@ import LoadingScreen from '@components/ui/LoadingScreen';
 const HomePage = lazy(() => import('@features/park/pages/HomePage'));
 const ParkPage = lazy(() => import('@features/park/pages/ParkPage'));
 const ParkSafariPage = lazy(() => import('@features/park/pages/ParkSafariPage'));
-const SafariPreviewPage = lazy(() => import('@features/park/pages/SafariPreviewPage'));
-const StegosaurusRealtimePage = lazy(() => import('@features/park/pages/StegosaurusRealtimePage'));
 const DinosaurPage = lazy(() => import('@features/dinosaur/pages/DinosaurPage'));
 const ExplorationPage = lazy(() => import('@features/exploration/pages/ExplorationPage'));
 const ResearchPage = lazy(() => import('@features/research/ResearchPage'));
@@ -29,8 +27,8 @@ function App() {
           <Route path="park/safari" element={<ParkSafariPage />} />
           {import.meta.env.DEV && (
             <>
-              <Route path="park/safari-preview" element={<SafariPreviewPage />} />
-              <Route path="park/3d-preview" element={<StegosaurusRealtimePage />} />
+              <Route path="park/safari-preview" element={<Navigate to="/park/safari" replace />} />
+              <Route path="park/3d-preview" element={<Navigate to="/park/safari" replace />} />
             </>
           )}
           <Route path="dinosaur" element={<DinosaurPage />} />

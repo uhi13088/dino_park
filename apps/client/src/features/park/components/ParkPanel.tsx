@@ -1,4 +1,12 @@
-import { canAddViewingPlatform, applyConstructionResearch } from '@dino-park/game-data';
+import { footprintContains } from '@/game/logic/placement';
+import { HybridHabitats } from '@/features/dinosaur/components/HybridHabitats';
+import { HybridAppearance } from '@/features/dinosaur/components/HybridAppearance';
+import {
+  AVIARY_ID,
+  MARINE_AQUARIUM_TYPE_ID,
+  canAddViewingPlatform,
+  applyConstructionResearch,
+} from '@dino-park/game-data';
 import { Link } from 'react-router-dom';
 import {
   calculateMiraBuildingGold,
@@ -41,7 +49,6 @@ import { Button } from '@/components/ui';
 import {
   buildingArtwork,
   dinosaurArtwork,
-  entranceGateThumbnail,
   getCompletedBuildingArtworkLevel,
   HABITAT_FENCE_UPGRADE_LEVEL,
   hasHabitatFenceUpgrade,
@@ -80,6 +87,7 @@ const iceCreamType = getBuildingById(ICE_CREAM_STALL_ID);
 const gateRate = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
 
 interface ParkPanelProps {
+  preferredTile?: { x: number; y: number };
   dinosaurs: DinosaurResponse[];
   buildings: BuildingResponse[];
   operations?: ParkOperationsResponse;
@@ -100,6 +108,7 @@ interface ParkPanelProps {
 }
 
 export default function ParkPanel({
+  preferredTile,
   dinosaurs,
   buildings,
   operations,
@@ -160,7 +169,12 @@ export default function ParkPanel({
   const place = (item: DinosaurResponse) => {
     closeSidePanel();
     closeModal();
-    startPlacement({ type: 'dinosaur', id: item.id, speciesId: item.speciesId });
+    startPlacement({
+      type: 'dinosaur',
+      id: item.id,
+      speciesId: item.speciesId,
+      ...(preferredTile && { preferredTile }),
+    });
   };
   const handleFeed = async (id: string) => {
     try {
@@ -173,6 +187,7 @@ export default function ParkPanel({
       });
     }
   };
+  const portrait = dinosaur && dinosaurArtwork(dinosaur.speciesId, dinosaur.hybrid);
   const name = dinosaur ? (resolveDinosaurSpecies(dinosaur)?.nameKo ?? dinosaur.speciesId) : '';
   const buildingType = building ? getBuildingById(building.typeId) : undefined;
   const resort = operations?.resort;
@@ -217,6 +232,8 @@ export default function ParkPanel({
   const isPlatform = building?.typeId === PARK_ADMISSION.platformTypeId;
   const isFuelDepot = building?.typeId === FUEL_DEPOT_TYPE_ID;
   const isSecurityCenter = showBuilding && building.typeId === SECURITY_CENTER_TYPE_ID;
+  const isAquarium = showBuilding && building.typeId === MARINE_AQUARIUM_TYPE_ID;
+  const isAviary = showBuilding && building.typeId === AVIARY_ID;
   const isUpgrading = building?.status.toUpperCase() === 'UPGRADING';
   const isConstructing = building?.status.toUpperCase() === 'CONSTRUCTING';
   const production = resources?.facilities.find(
@@ -232,9 +249,17 @@ export default function ParkPanel({
   const hasGenericUpgrade =
     hasFenceUpgrade ||
     building?.typeId === 'production-feed-factory' ||
-    (leaderId === 'mira' && eligibleMiraBuilding && !isPlatform);
+    (leaderId === 'mira' &&
+      eligibleMiraBuilding &&
+      !isPlatform &&
+      !isSecurityCenter &&
+      !isAviary &&
+      !isAquarium);
   const artworkLevel = building ? getCompletedBuildingArtworkLevel(building) : 1;
-  const shownLevel = isPlatform || hasFenceUpgrade || mainGate ? artworkLevel : building?.level;
+  const shownLevel =
+    isAquarium || isAviary || isSecurityCenter || isPlatform || hasFenceUpgrade || mainGate
+      ? artworkLevel
+      : building?.level;
   const platformLevel = isPlatform ? artworkLevel : null;
   const platformStats = platformLevel === null ? null : getViewingPlatformStats(platformLevel);
   const entranceUpgrade =
@@ -319,11 +344,7 @@ export default function ParkPanel({
     buildingType?.category === 'dinosaur' &&
     dinosaurs.some(
       ({ isInPark, positionX, positionY }) =>
-        isInPark &&
-        positionX >= building.positionX &&
-        positionX < building.positionX + buildingType.size.width &&
-        positionY >= building.positionY &&
-        positionY < building.positionY + buildingType.size.height,
+        isInPark && footprintContains(building, { x: positionX, y: positionY }),
     );
   const collect = async (button: HTMLButtonElement) => {
     if (!job || !production) return;
@@ -365,15 +386,18 @@ export default function ParkPanel({
         {showDinosaur ? (
           <div className="space-y-3">
             <div className="park-context__hero">
-              <div className="park-context__art">
-                <img
-                  src={dinosaurArtwork(dinosaur.speciesId, dinosaur.hybrid)}
-                  alt=""
-                  width="104"
-                  height="90"
-                />
-              </div>
-              <div className="min-w-0">
+              {portrait && (
+                <div className="park-context__art">
+                  <img
+                    src={portrait}
+                    className="mix-blend-multiply"
+                    alt=""
+                    width="104"
+                    height="90"
+                  />
+                </div>
+              )}
+              <div className={portrait ? 'min-w-0' : 'col-span-full min-w-0'}>
                 <p className="park-context__level">
                   {name} · Lv.{dinosaur.level}
                 </p>
@@ -404,6 +428,16 @@ export default function ParkPanel({
               <p role="alert" className="text-sm text-red-700">
                 배치 대기로 옮기지 못했어요. 다시 시도해주세요.
               </p>
+            )}
+            {dinosaur.hybrid && (
+              <>
+                <HybridAppearance
+                  speciesId={dinosaur.speciesId}
+                  name={dinosaur.hybrid.species.nameKo}
+                  {...dinosaur.hybrid.artwork}
+                />
+                <HybridHabitats lineage={dinosaur.hybrid} />
+              </>
             )}
             {dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID && !protectedDinosaur && (
               <HybridExhibitPanel key={dinosaur.id} selected={dinosaur} dinosaurs={dinosaurs} />
@@ -527,18 +561,11 @@ export default function ParkPanel({
           <>
             {!buildingStall && (
               <div className="park-context__hero">
-                <div className="park-context__art">
-                  <img
-                    src={
-                      isParkEntrance(building.typeId)
-                        ? entranceGateThumbnail(operations?.isOpen)
-                        : buildingArtwork(building.typeId, artworkLevel)
-                    }
-                    alt=""
-                    width="104"
-                    height="90"
-                  />
-                </div>
+                {buildingArtwork(building.typeId) && (
+                  <div className="park-context__art">
+                    <img src={buildingArtwork(building.typeId)} alt="" width="104" height="90" />
+                  </div>
+                )}
                 <div className="park-context__details">
                   <div className="park-context__facts">
                     <span className="park-context__level">Lv.{shownLevel}</span>
@@ -585,8 +612,13 @@ export default function ParkPanel({
                 </div>
               </div>
             )}
-            {isSecurityCenter && (
+            {(isSecurityCenter || isAviary || isAquarium) && (
               <SecurityCenterPanel
+                security={operations?.security}
+                dinosaurs={dinosaurs}
+                onExpand={
+                  canExpandHabitat && isAviary ? () => onExpandHabitat?.(building.id) : undefined
+                }
                 key={building.id}
                 building={building}
                 onShowResources={onShowResources}
@@ -615,6 +647,7 @@ export default function ParkPanel({
             {(operations?.parkLevel ?? 0) >=
               Math.min(HABITAT_EXPANSION_LEVEL, PARK_HABITAT_VIEWING.unlockParkLevel) &&
               !isConstructing &&
+              !isAviary &&
               habitatCanExpand(building.typeId) && (
                 <div className="park-context__habitat-tools">
                   {(canExpandHabitat || canEditHabitat) && (
@@ -639,13 +672,14 @@ export default function ParkPanel({
                       )}
                     </div>
                   )}
-                  {(operations?.parkLevel ?? 0) >= PARK_HABITAT_VIEWING.unlockParkLevel && (
-                    <ExhibitViewingPanel
-                      key={building.id}
-                      habitatId={building.id}
-                      parkGold={gold}
-                    />
-                  )}
+                  {hasEditableHabitatFence(building.typeId) &&
+                    (operations?.parkLevel ?? 0) >= PARK_HABITAT_VIEWING.unlockParkLevel && (
+                      <ExhibitViewingPanel
+                        key={building.id}
+                        habitatId={building.id}
+                        parkGold={gold}
+                      />
+                    )}
                   {canEditHabitat && (
                     <HabitatKeeperPanel
                       key={`keeper-${building.id}`}
@@ -731,7 +765,11 @@ export default function ParkPanel({
               onShowDinosaurs={() => openSidePanel('dinosaur_list')}
               onBuild={(typeId) => {
                 close();
-                startPlacement({ type: 'building', typeId });
+                startPlacement({
+                  type: 'building',
+                  typeId,
+                  ...(preferredTile && { preferredTile }),
+                });
               }}
             />
             {onReturnToGrowth && (
@@ -751,13 +789,7 @@ export default function ParkPanel({
             )}
             {dinosaurs.map((item) => (
               <li key={item.id} className="flex items-center gap-3">
-                <img
-                  src={dinosaurArtwork(item.speciesId, item.hybrid)}
-                  alt=""
-                  width="58"
-                  height="54"
-                  className="object-contain"
-                />
+                <DinosaurThumbnail dinosaur={item} />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">
                     {item.nickname || resolveDinosaurSpecies(item)?.nameKo}
@@ -834,7 +866,11 @@ export default function ParkPanel({
                           disabled={locked || operations.gold < cost || !!resortIssue}
                           onClick={() => {
                             close();
-                            startPlacement({ type: 'building', typeId: id });
+                            startPlacement({
+                              type: 'building',
+                              typeId: id,
+                              ...(preferredTile && { preferredTile }),
+                            });
                           }}
                         >
                           위치 선택
@@ -856,18 +892,16 @@ export default function ParkPanel({
                     : item.level;
                 return (
                   <li key={item.id} className="flex items-center gap-3">
-                    <img
-                      className="shrink-0 object-contain"
-                      src={
-                        isParkEntrance(item.typeId)
-                          ? entranceGateThumbnail(operations?.isOpen)
-                          : buildingArtwork(item.typeId, level)
-                      }
-                      alt=""
-                      width="70"
-                      height="60"
-                      loading="lazy"
-                    />
+                    {buildingArtwork(item.typeId) && (
+                      <img
+                        className="shrink-0 object-contain"
+                        src={buildingArtwork(item.typeId)}
+                        alt=""
+                        width="70"
+                        height="60"
+                        loading="lazy"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">
                         {getBuildingById(item.typeId)?.nameKo ?? item.typeId}
@@ -878,6 +912,8 @@ export default function ParkPanel({
                     </div>
                     {(isViewingPlatform ||
                       isParkEntrance(item.typeId) ||
+                      item.typeId === AVIARY_ID ||
+                      item.typeId === MARINE_AQUARIUM_TYPE_ID ||
                       item.typeId === SECURITY_CENTER_TYPE_ID ||
                       item.typeId === FUEL_DEPOT_TYPE_ID ||
                       item.typeId === PARK_RESORT.buildingTypeId) && (
@@ -894,11 +930,15 @@ export default function ParkPanel({
                           ? '관람대 상세'
                           : isParkEntrance(item.typeId)
                             ? '정문 상세'
-                            : item.typeId === SECURITY_CENTER_TYPE_ID
-                              ? '보안센터 상세'
-                              : item.typeId === FUEL_DEPOT_TYPE_ID
-                                ? '연료 보급소 상세'
-                                : '리조트 상세'}
+                            : item.typeId === MARINE_AQUARIUM_TYPE_ID
+                              ? '해양관 상세'
+                              : item.typeId === AVIARY_ID
+                                ? '익룡 돔 상세'
+                                : item.typeId === SECURITY_CENTER_TYPE_ID
+                                  ? '보안센터 상세'
+                                  : item.typeId === FUEL_DEPOT_TYPE_ID
+                                    ? '연료 보급소 상세'
+                                    : '리조트 상세'}
                       </Button>
                     )}
                   </li>
@@ -1003,4 +1043,18 @@ export default function ParkPanel({
       )}
     </section>
   );
+}
+
+function DinosaurThumbnail({ dinosaur }: { dinosaur: DinosaurResponse }) {
+  const image = dinosaurArtwork(dinosaur.speciesId, dinosaur.hybrid);
+  return image ? (
+    <img
+      src={image}
+      alt=""
+      width="58"
+      height="54"
+      loading="lazy"
+      className="object-contain mix-blend-multiply"
+    />
+  ) : null;
 }

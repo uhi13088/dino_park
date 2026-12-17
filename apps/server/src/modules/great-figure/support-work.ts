@@ -58,7 +58,7 @@ const claimKey = 'support:claim:';
 export async function scheduleSupport(
   tx: Tx,
   userId: string,
-  b: Support,
+  b: Pick<Support, 'figureId'>,
   job: string,
   ready?: Date,
 ) {

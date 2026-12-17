@@ -287,7 +287,7 @@ main {
   z-index: -1;
 }
 .hero:before {
-  background: url(art/banner.webp) right 52% / cover no-repeat;
+  background: url(art/park.png) center 52% / cover no-repeat;
 }
 .hero:after {
   background: linear-gradient(
@@ -1245,4 +1245,318 @@ body:has(dialog[open]),
   * {
     transition: none !important;
   }
+}
+
+/* Play guide and chapter navigation */
+.guide-title {
+  margin: 28px 0 20px;
+}
+.guide-shortcuts,
+.guide-shelf,
+.guide-pages {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.guide-shortcuts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.guide-shortcuts a,
+.chapter,
+.index-lookup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-weight: 670;
+}
+.guide-shortcuts a {
+  color: var(--green);
+  background: #e9efe1;
+  justify-content: center;
+}
+.guide-shortcuts a:hover,
+.chapter:hover,
+.guide-pages a:hover {
+  border-color: #70a28a;
+  background: #f3f9ef;
+}
+.chapter b {
+  font-size: 14px;
+  color: var(--green);
+  background: #edf3e7;
+  padding: 10px;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.chapter:nth-child(n + 7) b {
+  background: #fcf1db;
+  color: #835019;
+}
+.chapter svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.chapter small,
+.guide-pages small {
+  display: block;
+  font-size: 13px;
+  font-weight: 450;
+  margin-top: 4px;
+}
+.guide-pages {
+  margin-bottom: 36px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.guide-pages a {
+  color: var(--green);
+  border: 1px solid var(--line);
+  padding: 15px;
+  font-weight: 650;
+  border-radius: 12px;
+  background: white;
+}
+.guide-pages :last-child {
+  text-align: right;
+}
+.guide-pages small {
+  margin: 0 0 6px;
+}
+.guide-anchor {
+  display: block;
+  scroll-margin-top: 98px;
+}
+.guide-body figure {
+  margin: 20px auto;
+  text-align: center;
+}
+.guide-body img {
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.guide-body p.caption {
+  font-size: 14px;
+  color: var(--muted);
+}
+.guide-body h2 {
+  font-size: 21px;
+}
+.guide-body h2:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+  margin-top: 20px;
+}
+.guide-body .guide-link {
+  margin: 7px 0;
+}
+.guide-body .guide-link a {
+  font-weight: 610;
+  text-decoration: none;
+}
+.guide-body .guide-link a:hover {
+  text-decoration: underline;
+}
+.guide-body .guide-link a::after {
+  content: ' →';
+}
+.guide-body td strong {
+  font-weight: inherit;
+}
+.guide-body td:not(:first-child) {
+  min-width: 110px;
+}
+.guide-body td:first-child {
+  min-width: 125px;
+}
+.guide-body th {
+  min-width: 90px;
+}
+.guide-body .scroll {
+  scrollbar-width: thin;
+}
+.index-lookup {
+  padding: 12px 16px;
+  margin-top: 20px;
+}
+.index-lookup input {
+  min-width: 0;
+  flex: 1;
+  border: none;
+}
+.index-lookup input:focus {
+  outline: none;
+}
+.index-lookup:focus-within {
+  outline: 2px solid #44865d;
+}
+.guide-index .scroll {
+  max-height: 55vh;
+}
+.guide-index td {
+  min-width: 0 !important;
+  width: 32%;
+  padding: 10px;
+}
+@media (max-width: 1200px) {
+  .guide-shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .guide-shelf {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .guide-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .guide-shortcuts a,
+  .chapter {
+    padding: 13px;
+    gap: 8px;
+    font-size: 15px;
+  }
+  .guide-pages a {
+    padding: 12px;
+    font-size: 14px;
+  }
+  .guide-index td {
+    font-size: 13px;
+  }
+  .guide-index th {
+    padding: 8px;
+    min-width: 65px;
+  }
+}
+
+/* The book opens on the contents. Display the same current park as the map chapter. */
+.hero:before {
+  background-position: 50% 52%;
+  background-size: cover;
+  transform: scale(1.18);
+}
+.hero h1 {
+  max-width: 12em;
+  font-size: clamp(29px, 3.15vw, 48px);
+}
+.hero + .guide-shortcuts {
+  margin-top: 18px;
+}
+.eyebrow {
+  letter-spacing: 0.15em;
+}
+#side:has(.reader-nav) .brand {
+  margin-bottom: 20px;
+}
+.reader-nav,
+.chapter-nav {
+  margin-bottom: 16px;
+}
+.reader-nav a,
+.chapter-nav a {
+  padding: 9px 12px;
+  font-size: 14px;
+  margin: 1px 0;
+}
+.chapter-nav span {
+  opacity: 0.76;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.archive a {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+}
+.facility-plates,
+.angles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 10px;
+  margin: 12px 0 24px;
+}
+.angles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 12px;
+}
+.facility-plates a,
+.species-plate a,
+.angles a {
+  display: block;
+  text-align: center;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-decoration: none;
+  overflow: hidden;
+  padding: 6px 6px 10px;
+  color: var(--green);
+  font-weight: 650;
+  font-size: 13px;
+}
+.facility-plates a:hover,
+.species-plate a:hover,
+.angles a:hover {
+  border-color: var(--green);
+}
+.angles a {
+  font-size: 12px;
+  padding: 3px 3px 8px;
+}
+.facility-plates img,
+.species-plate img,
+.angles a img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: contain;
+  margin: 0 auto 5px;
+}
+.angles a img {
+  aspect-ratio: 1;
+}
+.guide-body figure.species-plate {
+  float: right;
+  width: min(32%, 220px);
+  margin: 6px 0 12px 20px;
+}
+.guide-body :is(h2, h3, .scroll, .guide-anchor) {
+  clear: both;
+}
+.guide-body {
+  display: flow-root;
+}
+.guide-body figure:not(.species-plate) img {
+  width: 100%;
+  height: auto;
+}
+@media (max-width: 760px) {
+  .hero:before {
+    background-position: 55% 52%;
+    transform: scale(1.38);
+  }
+  .hero h1 {
+    font-size: clamp(22px, 6.6vw, 32px);
+  }
+  .guide-body figure.species-plate {
+    margin: 4px 0 8px 12px;
+    width: 36%;
+  }
+  .species-plate a {
+    font-size: 11px;
+  }
+  .facility-plates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.guide-body img[src^='art/']:not([src$='/thumb.webp']) {
+  aspect-ratio: auto 2.15;
 }

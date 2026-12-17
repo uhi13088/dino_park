@@ -37,6 +37,7 @@ BASE_OVERRIDES={(r['id'],int(r['level'])):{key:int(r[key]) for key in ('gold','w
 assert all(identifier in NODES and 1<=level<=int(NODES[identifier]['max'])
            for identifier,level in GOLD_OVERRIDES.keys() | BASE_OVERRIDES.keys() | RANK_PARENTS.keys())
 BANDS={int(r['lab']):r for r in building.table('research-bands')}
+PRICE_BANDS={(r['id'],int(r['level'])):int(r['band']) for r in building.table('research-price-bands')}
 ROLES={r['id']:r for r in building.table('research-roles')}
 RANKS={int(r['rank']):r for r in building.table('research-ranks')}
 FAMILIES={r['id']:r for r in building.table('research-families')}
@@ -65,8 +66,10 @@ def round_base_time(raw):
     quantum=max((start,quantum) for start,quantum in ROUNDING if raw>=start)[1]
     return min(POLICY['max_base_seconds'],building.ceil(raw,quantum))
 
-def base_cost(node_id,rank,*,include_overrides=True):
-    node=NODES[node_id];lab=effective_lab(node_id,rank)
+def base_cost(node_id,rank,*,include_overrides=True,apply_curve=True):
+    node=NODES[node_id];required_lab=effective_lab(node_id,rank)
+    # An earlier unlock may retain its price tier. Only the quote uses this band.
+    lab=PRICE_BANDS.get((node_id,rank),required_lab)
     assert 1<=rank<=int(node['max'])
     if node['비용군']!='N':
         row=LEGACY[node['비용군'],rank]
@@ -84,15 +87,15 @@ def base_cost(node_id,rank,*,include_overrides=True):
     if include_overrides:
         data['gold']=GOLD_OVERRIDES.get((node_id,rank),data['gold'])
         data.update(BASE_OVERRIDES.get((node_id,rank),{}))
-    floor=curve.research(data,lab,rank,floor)
-    if rank>1 and lab>=5:
+    if apply_curve:floor=curve.research(data,lab,rank,floor)
+    if apply_curve and rank>1 and lab>=5:
         previous=base_cost(node_id,rank-1,include_overrides=include_overrides)
         for key in ('gold','seconds','wood','stone','metal'):
             minimum=previous[key]+(250 if key=='gold' else 60 if key=='seconds' else 0)
             data[key]=max(minimum,data[key])
         floor=data['seconds']//2
     data['seconds']=max(data['seconds'],floor)
-    return {'id':node_id,'name':node['항목'],'family':node['계열'],'level':rank,'required_lab':lab,'declared_lab':LABS[node_id][rank-1],
+    return {'id':node_id,'name':node['항목'],'family':node['계열'],'level':rank,'required_lab':required_lab,'declared_lab':LABS[node_id][rank-1],
             'role':role,'min_seconds':floor,'after_hero':after_hero(node_id,rank),**data}
 
 def effect(node_id,completed):

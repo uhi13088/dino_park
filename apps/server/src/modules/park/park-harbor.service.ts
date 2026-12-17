@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import type { ParkHarborUpgradeLevel } from '@dino-park/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResourcesService } from '../resources/resources.service';
+import { harborRecord } from './park-harbor.logic';
 import { ParkOperationsService } from './park-operations.service';
 import { assertNormalParkOperation } from './park-recovery.state';
 
@@ -29,9 +30,9 @@ export class ParkHarborService {
       if (targetLevel !== next?.targetLevel)
         throw new BadRequestException('직전 선착장 강화를 먼저 완료해주세요.');
       if (next.unavailableReason) throw new BadRequestException(next.unavailableReason);
-      const { id: parkId } = await tx.park.findUniqueOrThrow({
+      const { id: parkId, harborService } = await tx.park.findUniqueOrThrow({
         where: { userId },
-        select: { id: true },
+        select: { id: true, harborService: true },
       });
 
       const { gold, ...materials } = next.costs;
@@ -41,6 +42,7 @@ export class ParkHarborService {
         where: { id: parkId },
         data: {
           harborService: {
+            ...harborRecord(harborService),
             targetLevel,
             completesAt: settledAt.getTime() + next.durationSeconds * 1000,
           },

@@ -286,12 +286,14 @@ function syncParkOperations(queryClient: QueryClient, operations: ParkOperations
   const park = queryClient.getQueryData<ParkResponse>(queryKeys.parkMe());
   if (park && park.level !== operations.parkLevel) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.parkMe() });
+    void queryClient.invalidateQueries({ queryKey: resourcesQueryKey });
   }
   if (
     previous?.viewingPlatform?.status !== operations.viewingPlatform?.status ||
     previous?.viewingPlatform?.level !== operations.viewingPlatform?.level
   ) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.buildings });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.firstExpedition() });
   }
   if (previous?.harbor && previous.harbor.level !== operations.harbor?.level) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.exhibitPlacementPreviews });
@@ -320,7 +322,18 @@ export function useParkOperations() {
         await api.get<ParkOperationsResponse>('/parks/me/operations', { signal }),
       ),
     enabled: tokenManager.isAuthenticated() && visible,
-    refetchInterval: 5000,
+    refetchInterval: ({ state }) => {
+      const traffic = state.data?.harbor?.traffic;
+      if (
+        state.error ||
+        !state.data?.isOpen ||
+        state.data.goldVault?.admissionPaused ||
+        traffic?.nextTicketAt == null
+      )
+        return 5000;
+      // Both timestamps come from the server. A ticket only counts on the next confirmed read.
+      return Math.max(1000, Math.min(5000, traffic.nextTicketAt - traffic.at));
+    },
     refetchIntervalInBackground: false,
     staleTime: 1000,
   });
@@ -720,12 +733,22 @@ export function useUpgradeBuilding() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (upgrade: string | { id: string; targetLevel: number; reserve?: boolean }) =>
+    mutationFn: (
+      upgrade:
+        | string
+        | {
+            id: string;
+            targetLevel: number;
+            reserve?: boolean;
+            research?: import('@dino-park/shared').TechnologyPrerequisite;
+          },
+    ) =>
       typeof upgrade === 'string'
         ? api.post<BuildingResponse>(`/buildings/${upgrade}/upgrade`)
         : api.post<BuildingResponse>(`/buildings/${upgrade.id}/upgrade`, {
             targetLevel: upgrade.targetLevel,
             ...(upgrade.reserve && { reserve: true }),
+            ...(upgrade.research && { research: upgrade.research }),
           }),
     onMutate: () => cancelResourceReads(queryClient),
     onSuccess: async (building) => {
@@ -876,7 +899,12 @@ export function useFirstExpedition() {
         await api.get<FirstExpeditionStateResponse>('/explorations/first', { signal }),
       ),
     enabled: tokenManager.isAuthenticated() && visible,
-    refetchInterval: (query) => (query.state.data?.stage === 'hatching' ? 1000 : 5000),
+    refetchInterval: ({ state }) => {
+      const stage = state.data?.stage;
+      if (stage === 'hatching') return 1000;
+      // The platform transition above refreshes the locked mission immediately.
+      return stage === 'locked' || stage === 'complete' ? 30_000 : 5000;
+    },
     refetchIntervalInBackground: false,
     staleTime: 1000,
   });

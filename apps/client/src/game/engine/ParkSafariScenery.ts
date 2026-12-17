@@ -8,13 +8,7 @@ import {
   type SafariTile,
   type SafariZoneKind,
 } from '@dino-park/shared';
-import {
-  dinosaurArtwork,
-  dinosaurRasterArtwork,
-  SAFARI_CARNIVORE_FENCE_HEIGHT,
-  safariGatePylonArtwork,
-} from '../parkArtwork';
-import { createDinosaurShadow } from './DinosaurShadow';
+import { SAFARI_CARNIVORE_FENCE_HEIGHT } from '../parkArtwork';
 import { gridToScreen, type IsometricGrid } from './IsometricGrid';
 import {
   safariBarrierGeometry,
@@ -52,7 +46,7 @@ const materials = {
 
 type DrawPoint = ReturnType<typeof gridToScreen>;
 
-function gateAt(from: DrawPoint, to: DrawPoint, texture?: PIXI.Texture) {
+function gateAt(from: DrawPoint, to: DrawPoint) {
   const gate = new PIXI.Container({ eventMode: 'none', label: 'safari-vehicle-gate' });
   const door = new PIXI.Graphics();
   const height = SAFARI_CARNIVORE_FENCE_HEIGHT - 3;
@@ -80,30 +74,17 @@ function gateAt(from: DrawPoint, to: DrawPoint, texture?: PIXI.Texture) {
     .fill(0xdab05d)
     .circle(seam.x, seam.y - 37.5, 1.2)
     .fill(0xffdd8b);
-  for (const [post, mirror] of [
-    [from, false],
-    [to, true],
-  ] as const) {
+  for (const post of [from, to]) {
     door.ellipse(post.x + 3, post.y + 3, 10, 4.2).fill({ color: 0x363f26, alpha: 0.36 });
-    if (!texture) {
-      door
-        .rect(post.x - 6, post.y - 36, 12, 36)
-        .fill(0x69614f)
-        .rect(post.x - 6, post.y - 36, 5, 36)
-        .fill(0xbea987)
-        .rect(post.x - 7, post.y - 37, 14, 4)
-        .fill(0xddc498)
-        .circle(post.x, post.y - 39, 2)
-        .fill(0xebae64);
-      continue;
-    }
-    const pylon = new PIXI.Sprite({ texture, eventMode: 'none' });
-    pylon.anchor.set(0.5, safariGatePylonArtwork.groundAnchorY);
-    pylon.width = safariGatePylonArtwork.width;
-    pylon.height = (pylon.width * texture.height) / texture.width;
-    if (mirror) pylon.scale.x *= -1;
-    pylon.position.set(post.x, post.y);
-    gate.addChild(pylon);
+    door
+      .rect(post.x - 6, post.y - 36, 12, 36)
+      .fill(0x69614f)
+      .rect(post.x - 6, post.y - 36, 5, 36)
+      .fill(0xbea987)
+      .rect(post.x - 7, post.y - 37, 14, 4)
+      .fill(0xddc498)
+      .circle(post.x, post.y - 39, 2)
+      .fill(0xebae64);
   }
   gate.addChildAt(door, 0);
   return gate;
@@ -113,7 +94,6 @@ function fenceSide(
   { dx, dy, start, end }: (typeof sides)[number],
   kind: SafariZoneKind,
   vehicleGate: boolean,
-  pylonTexture?: PIXI.Texture,
 ) {
   const from = gridToScreen(start[0] - dx / 2, start[1] - dy / 2);
   const to = gridToScreen(end[0] - dx / 2, end[1] - dy / 2);
@@ -121,11 +101,7 @@ function fenceSide(
     const spread = 0.29;
     const gapX = (to.x - from.x) * spread;
     const gapY = (to.y - from.y) * spread;
-    return gateAt(
-      { x: from.x - gapX, y: from.y - gapY },
-      { x: to.x + gapX, y: to.y + gapY },
-      pylonTexture,
-    );
+    return gateAt({ x: from.x - gapX, y: from.y - gapY }, { x: to.x + gapX, y: to.y + gapY });
   }
   return fenceRail(from, to, kind, gridToScreen(dx, dy).y > 0);
 }
@@ -336,7 +312,7 @@ export class ParkSafariScenery {
             gate !== undefined &&
             tileKey(tile) === tileKey(gate.inside) &&
             tileKey(neighbor) === tileKey(gate.outside);
-          addProp(fenceSide(side, kind, vehicleGate, this.textures[safariGatePylonArtwork.path]), {
+          addProp(fenceSide(side, kind, vehicleGate), {
             x: (tile.x + neighbor.x) / 2,
             y: (tile.y + neighbor.y) / 2,
           });
@@ -369,15 +345,17 @@ export class ParkSafariScenery {
       for (const { dinosaurId, tile } of getSafariDinosaurPositions(zone, driveableTiles)) {
         const dinosaur = occupants.get(dinosaurId);
         if (!dinosaur) continue;
-        const texture = this.textures[dinosaurArtwork(dinosaur.speciesId)];
-        if (!texture) continue;
-        const sprite = new PIXI.Sprite({ texture, eventMode: 'none' });
-        const width = dinosaurRasterArtwork.get(dinosaur.speciesId)?.width ?? 96;
-        sprite.anchor.set(0.5, 228 / 256);
-        sprite.width = width;
-        sprite.height = (width * texture.height) / texture.width;
-        const creature = new PIXI.Container({ eventMode: 'none' });
-        creature.addChild(createDinosaurShadow(width), sprite);
+        const creature = new PIXI.Text({
+          text: dinosaur.name,
+          style: {
+            fontSize: 11,
+            fontWeight: 'bold',
+            fill: 0xffffff,
+            stroke: { color: 0x354932, width: 3 },
+          },
+          eventMode: 'none',
+        });
+        creature.anchor.set(0.5, 1);
         addProp(creature, tile);
       }
     }

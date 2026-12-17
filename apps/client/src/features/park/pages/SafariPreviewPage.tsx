@@ -4,8 +4,8 @@ import {
   defaultSafariCamera,
   drawSafariFrame,
   loadSafariAssets,
-  SAFARI_SOUND_URLS,
   type SafariAssets,
+  type SafariImageUrls,
 } from '@/game/safari/drawSafariEncounter';
 import {
   getSafariSnapshot,
@@ -16,7 +16,7 @@ import {
 import './SafariPreview.css';
 
 type Playback = 'ready' | 'playing' | 'paused' | 'finished';
-type Cue = keyof typeof SAFARI_SOUND_URLS;
+type Cue = 'warning' | 'impact' | 'intervene';
 
 const stageCaption: Record<SafariSnapshot['stage'], string> = {
   approach: '두 공룡이 물가로 접근 중',
@@ -30,7 +30,13 @@ const stageCaption: Record<SafariSnapshot['stage'], string> = {
   complete: '',
 };
 
-export default function SafariPreviewPage() {
+export default function SafariPreviewPage({
+  images,
+  sounds,
+}: {
+  images: SafariImageUrls;
+  sounds: Record<Cue, string>;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<AudioContext>();
   const audioBuffers = useRef<Partial<Record<Cue, AudioBuffer>>>({});
@@ -49,7 +55,7 @@ export default function SafariPreviewPage() {
 
   useEffect(() => {
     let cancelled = false;
-    loadSafariAssets()
+    loadSafariAssets(images)
       .then((loaded) => {
         if (!cancelled) setAssets(loaded);
       })
@@ -59,7 +65,7 @@ export default function SafariPreviewPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadAttempt]);
+  }, [images, loadAttempt]);
 
   useEffect(
     () => () => {
@@ -78,7 +84,7 @@ export default function SafariPreviewPage() {
       audio = new AudioContext();
       audioRef.current = audio;
       const decoder = audio;
-      for (const [name, url] of Object.entries(SAFARI_SOUND_URLS)) {
+      for (const [name, url] of Object.entries(sounds)) {
         void fetch(url)
           .then((result) => {
             if (!result.ok) throw new Error('Unable to load safari sound');

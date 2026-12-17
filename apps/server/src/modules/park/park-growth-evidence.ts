@@ -2,6 +2,7 @@ import { getBuildingById, SCOUT_REGIONS } from '@dino-park/game-data';
 import { BuildingCategory, type ParkGrowthRouteId } from '@dino-park/shared';
 import type { Building } from '@prisma/client';
 import { personalExhibitVisitPrefix } from '../story/story-scene-gates';
+import { discoverySite } from '../exploration/scout-discovery-id';
 import {
   EXPANDED_HABITAT_OBSERVATION_FLAG,
   growthExpandedExhibitPrefix,
@@ -80,7 +81,8 @@ const openingMissions = new Set([
 
 export function isGrowthSurvey(missionId: string, spotId: string) {
   return (
-    !openingMissions.has(missionId) && !!scoutSpots.get(spotId)?.missionIds.includes(missionId)
+    !!discoverySite(missionId, spotId) ||
+    (!openingMissions.has(missionId) && !!scoutSpots.get(spotId)?.missionIds.includes(missionId))
   );
 }
 

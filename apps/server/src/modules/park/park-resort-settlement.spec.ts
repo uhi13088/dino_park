@@ -1,4 +1,4 @@
-import { PARK_ADMISSION, PARK_RESORT } from '@dino-park/shared';
+import { getOfflineAdmissionRate, PARK_ADMISSION, PARK_RESORT } from '@dino-park/shared';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { AT, building, world } from './park-admission.fixtures';
 import { ParkOperationsService } from './park-operations.service';
@@ -188,7 +188,10 @@ describe('park resort entry and revenue', () => {
     const whole = operationsFixture();
     const split = operationsFixture();
     for (const fixture of [whole, split]) fixture.park.onlineUntil = new Date(AT);
-    const end = AT + 4197_000;
+    const guestIntervalMs = 60_000 / getOfflineAdmissionRate(12, whole.park.level);
+    const thirdBooking = Math.ceil(3 * PARK_RESORT.admissionsPerBooking * guestIntervalMs);
+    const thirdCheckout = AT + thirdBooking + visitMs + stayMs;
+    const end = thirdCheckout - 8 * 60_000;
     await whole.settle(end);
     await split.settle(AT + 1007_000);
     await split.settle(AT + 2039_000);
@@ -203,7 +206,6 @@ describe('park resort entry and revenue', () => {
       resort: { guests: 1, totalStays: 2, totalGold: PARK_RESORT.ticketGold * 2 },
     });
 
-    const thirdCheckout = end + 8 * 60_000;
     await whole.settle(thirdCheckout);
     await split.settle(end + 3 * 60_000);
     await split.settle(thirdCheckout);

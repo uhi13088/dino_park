@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자연종 200종 · 다이노파크 탐험 도감</title>
+<style>__CSS__</style></head>
+<body>
+<header>
+<div class="wrap top">
+<div class="brand"><svg aria-hidden="true" viewBox="0 0 46 46"><circle cx="23" cy="23" r="21" fill="#ffce7c"/><path d="M8 14Q17 16 19 21Q19 11 23 6Q28 12 27 21Q32 15 39 14Q35 22 29 29Q27 38 23 38Q18 38 17 29Z" fill="#54331d"/></svg>
+<h1>자연종 탐험 도감</h1><span>200종</span></div>
+<a href="island-plan.html">섬 전체 보기 ↗</a></div>
+<nav class="wrap" aria-label="탐험 도감">
+<button data-tab="field">발견 확률</button><button data-tab="list">자연종 목록</button><button data-tab="growth">탐험가와 연구</button><button data-tab="fixed">지정 조사</button>
+</nav></header>
+<main class="wrap">
+<section id="field">
+<div id="areas" class="regions" aria-label="공룡 발견 지역"></div>
+<div class="split">
+<section class="sheet atlas">
+<div class="map"><div class="world"><img id="island" src="__ISLAND__" alt=""><img id="bay" src="__BAY__" alt=""></div><div id="pins"></div></div>
+<div id="places"></div>
+</section>
+<section class="sheet odds">
+<div id="name"></div>
+<div class="filters" id="filters"></div>
+<div id="results" aria-live="polite"></div>
+<div id="eligibility"></div>
+<button type="button" class="jump link" id="back">↑ 스팟 선택으로 돌아가기</button>
+</section>
+</div>
+</section>
+<section id="list" hidden>
+<div class="heading"><h2>자연종 목록</h2><p>지정 조사로도 얻는 68종과 자유 조사로 추가된 132종을 모았어요. 하이브리드와 변종은 따로 관리해요.</p></div>
+<div class="sheet panel"><div class="fields"><input type="search" placeholder="이름·영문명·장소 검색" id="query" aria-label="종 또는 스팟 검색"><select id="zone" aria-label="발견 지역"></select><select id="origin" aria-label="기존 또는 신규"><option value="">기존 + 신규</option><option value="new">신규만</option><option value="old">기존만</option></select><select id="grade" aria-label="등급"></select></div>
+<div id="roster"></div></div></section>
+<section id="growth" hidden><div class="heading"><h2>같은 곳에서 더 많은 종을 만나려면</h2><p>탐색력은 파견하는 사람마다 다르고, 연구 성과는 파크의 모든 탐험가가 공유해요.</p></div><div id="growthRows"></div></section>
+<section id="fixed" hidden><div class="heading"><h2>지정 조사 80곳</h2><p>현재 게임에서 목표를 선택해 완료하면 지정한 알이나 재료를 받아요. 목표가 여럿인 곳에서는 한 번에 하나를 선택해요. 이 표의 확률은 자유 조사와 별개예요.</p></div><div class="sheet panel">
+<div class="fields"><select id="fixedArea" aria-label="지정 조사 지역"></select><select id="fixedSpot" aria-label="지정 조사 장소"></select></div><div id="missions"></div></div></section>
+<footer><p>지정 조사는 목표를 선택하고, 자유 조사는 열린 후보 중 알 하나를 받아요.</p>
+<div><a href="ecosystem-odds.csv" download>전체 확률표 ↓</a><a href="ecosystem-species.csv" download>자연종 목록 ↓</a><a href="ecosystem-missions.csv" download>지정 조사표 ↓</a></div></footer>
+</main>
+<script type="application/json" id="dataset">__DATA__</script>
+<script>
+const odds=__ODDS__;
+__CODE__
+</script></body></html>

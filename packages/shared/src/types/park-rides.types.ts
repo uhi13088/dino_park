@@ -107,6 +107,7 @@ export interface IslandParkParcelOffer {
 }
 
 export interface ParkParcelsResponse {
+  branch?: import('./park-branch.types').ParkBranchResponse;
   parkLevel: number;
   unlockLevel: number;
   gold: number;

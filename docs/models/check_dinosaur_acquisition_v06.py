@@ -54,6 +54,10 @@ def preserved_inputs():
         expected = [{'level': rank, 'value': value, 'unit': unit}
                     for rank, value in enumerate(levels, 1)]
         assert values.pop(identifier) == expected, (identifier, 'Visitor research effect changed')
+    # Preserve the numeric regression digest across the offline unit rename.
+    for row in values['ops-offline']:
+        assert row['unit'] == '비접속 유료 입장 계산 전 가산 %p'
+        row['unit'] = '오프라인 운영계수 추가 %p'
     assert len(values) == 67 and digest(values) == PRESERVED_EFFECT_VALUES_SHA, 'Preserved research effects changed'
     recipes = {key: {field: row[field] for field in RECIPE_FIELDS}
                for key, row in model.all_recipe_data().items() if key not in model.followup.VARIANTS}
@@ -67,10 +71,13 @@ def preserved_inputs():
 def check_coverage():
     species, actual, _ = model.catalogue()
     rows = model.acquisition_rows()
-    assert len(rows) == len(species) == len(model.followup.HOUSES) == 83
-    assert len(actual) == 83
+    assert len(rows) == len(model.followup.HOUSES) == 83
+    assert len(actual) == len(species) == 215 and actual.keys() == species.keys()
     ids = [row['species_id'] for row in rows]
-    assert len(set(ids)) == 83 and set(ids) == set(species) == set(model.followup.HOUSES)
+    assert len(set(ids)) == 83 and set(ids) == set(model.followup.HOUSES)
+    survey_only = {sid for sid, d in actual.items() if d['unlockCondition'].get('value') == 'free-survey'}
+    assert len(survey_only) == 132 and set(ids) == set(species) - survey_only
+    assert all(model.origin(species[sid]) == 'natural' for sid in survey_only)
     assert Counter(row['origin'] for row in rows) == {'natural': 68, 'hybrid': 12, 'variant': 3}
     assert not any(row['planned_only'] for row in rows)
     assert set(model.followup.ADDED_SPECIES) <= set(actual)

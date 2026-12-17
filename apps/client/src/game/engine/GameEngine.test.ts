@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { BUILDING_DATA } from '@dino-park/game-data';
+import { BUILDING_DATA, DINOSAUR_RIDE_BUILDING } from '@dino-park/game-data';
 import {
   BuildingCategory,
   BuildingStatus,
@@ -17,17 +17,7 @@ import {
   buildingRasterArtwork,
   entranceGateId,
   getCompletedBuildingArtworkLevel,
-  parasaurolophusArtwork,
 } from '../parkArtwork';
-
-vi.mock('../buildingRasterManifest.json', () => ({
-  buildingIds: [
-    'habitat-hybrid-zone',
-    'operation-vet-hospital',
-    'decoration-flower-bed',
-    'unknown',
-  ],
-}));
 
 vi.mock('pixi.js', () => {
   class Container {
@@ -112,25 +102,6 @@ vi.mock('pixi.js', () => {
     }
   }
 
-  class MeshGeometry {
-    readonly positions: Float32Array;
-
-    constructor({ positions }: { positions: Float32Array }) {
-      this.positions = positions;
-    }
-  }
-
-  class Mesh extends Container {
-    readonly geometry: MeshGeometry;
-    texture: { width: number; height: number };
-
-    constructor({ geometry, texture }: { geometry: MeshGeometry; texture: Mesh['texture'] }) {
-      super();
-      this.geometry = geometry;
-      this.texture = texture;
-    }
-  }
-
   class Text extends Container {
     anchor = { set: vi.fn() };
     width = 52;
@@ -174,8 +145,6 @@ vi.mock('pixi.js', () => {
     Application,
     Container,
     Graphics,
-    Mesh,
-    MeshGeometry,
     Sprite,
     Text,
     Assets: {
@@ -183,12 +152,7 @@ vi.mock('pixi.js', () => {
         Object.fromEntries(
           paths.map((item) => {
             const path = typeof item === 'string' ? item : item.src;
-            return [
-              path,
-              path.includes('entrance-pavilion-bay')
-                ? { width: 512, height: 589, path }
-                : { width: 384, height: 256, path },
-            ];
+            return [path, { width: 384, height: 256, path }];
           }),
         ),
       ),
@@ -282,25 +246,19 @@ describe('GameEngine asynchronous lifecycle', () => {
     expect(engine.getGrid()).toBeNull();
   });
 
-  it.each([
-    ['stegoceratops', '스테고케라톱스', 86],
-    ['triceratops', '트리케라톱스', 78],
-    ['iguanodon', '이구아노돈', 76],
-  ])(
-    'places the %s raster at its foot baseline without stretching it',
-    async (species, name, width) => {
+  it.each(['stegoceratops', 'triceratops', 'iguanodon', 'unknown'])(
+    'keeps %s selectable without borrowing a map sprite or showing an empty shadow',
+    async (species) => {
       const engine = new GameEngine();
       const initialization = engine.initialize(document.createElement('div'));
       applicationClass.instances[0].finishInit();
       await initialization;
 
-      const entity = engine.addDinosaur(species, 9, 9, undefined, name, species);
-      const sprite = entity.children[1] as PIXI.Sprite;
-
-      expect(sprite.texture).toMatchObject({ path: `/assets/dinosaurs/${species}/idle.webp` });
-      expect(sprite.anchor.set).toHaveBeenCalledWith(0.5, 228 / 256);
-      expect(sprite.width).toBe(width);
-      expect(sprite.height).toBeCloseTo((width * 256) / 384);
+      const entity = engine.addDinosaur(species, 9, 9, undefined, species, species);
+      expect(entity.children[0].renderable).toBe(false);
+      expect((entity.children[1] as PIXI.Sprite).texture).toBeUndefined();
+      expect(entity.eventMode).toBe('static');
+      expect(entity.on).toHaveBeenCalledWith('pointertap', expect.any(Function));
       engine.destroy();
     },
   );
@@ -436,7 +394,7 @@ describe('GameEngine asynchronous lifecycle', () => {
     applicationClass.instances[0].finishInit();
     await initialization;
     const grid = engine.getGrid() as unknown as { addEntity: Mock };
-    const habitat = engine.addBuilding('habitat', 8, 8, 'habitat-grassland');
+    const habitat = engine.addBuilding('habitat', 8, 8, 'habitat-grassland', undefined, [], 5);
     const frontFence = grid.addEntity.mock.calls[1][0] as PIXI.Container;
 
     expect(frontFence.eventMode).toBe('none');
@@ -458,14 +416,16 @@ describe('GameEngine asynchronous lifecycle', () => {
   });
 
   it('registers only delivered functional rasters and fetches a new type once on demand', async () => {
-    const functionalBuildings = BUILDING_DATA.filter(
+    const functionalBuildings = [...BUILDING_DATA, DINOSAUR_RIDE_BUILDING].filter(
       ({ category }) => category !== BuildingCategory.DECORATION,
     );
+    expect(buildingRasterArtwork.size).toBe(52);
     for (const id of buildingRasterArtwork.keys()) {
       expect(functionalBuildings.some((building) => building.id === id)).toBe(true);
-      expect(buildingArtwork(id)).toMatch(/^\/assets\/buildings\/.+\.webp$/);
+      expect(buildingArtwork(id)).toContain('/clay-buildings/' + id + '-design.webp');
     }
-    expect(buildingArtwork('research-hatchery')).toContain('/assets/placeholders/');
+    expect(buildingArtwork('research-hatchery')).toContain('research-hatchery-design.webp');
+    expect(buildingArtwork('visitor-dinosaur-ride')).toContain('visitor-dinosaur-ride-design.webp');
     expect(buildingRasterArtwork.has('decoration-flower-bed')).toBe(false);
     expect(buildingRasterArtwork.has('unknown')).toBe(false);
 
@@ -474,7 +434,7 @@ describe('GameEngine asynchronous lifecycle', () => {
     applicationClass.instances[0].finishInit();
     await initialization;
     const typeId = 'operation-vet-hospital';
-    const path = `/assets/buildings/${typeId}.webp`;
+    const path = buildingArtwork(typeId);
     const assetCalls = () =>
       vi
         .mocked(PIXI.Assets.load)
@@ -484,7 +444,7 @@ describe('GameEngine asynchronous lifecycle', () => {
     expect(assetCalls()).toHaveLength(0);
     const hybrid = engine.addBuilding('habitat', 8, 8, 'habitat-hybrid-zone');
     expect(hybrid.children[0]).toMatchObject({
-      texture: { path: '/assets/buildings/habitat-hybrid-zone.webp' },
+      texture: { path: buildingArtwork('habitat-hybrid-zone') },
     });
     expect(hybrid.children[0].width).toBeCloseTo(171.52);
     const first = engine.addBuilding('first', 3, 3, typeId);
@@ -564,23 +524,19 @@ describe('GameEngine asynchronous lifecycle', () => {
     engine.destroy();
   });
 
-  it.each([
-    'habitat-grassland',
-    'habitat-forest',
-    'habitat-carnivore',
-    'habitat-hybrid-zone',
-    'habitat-desert',
-    'habitat-volcanic',
-    'habitat-glacier',
-  ])('selects the reinforced %s artwork from completed Lv.5 onward', (typeId) => {
-    const unfinished = getCompletedBuildingArtworkLevel({
-      level: 5,
-      status: BuildingStatus.UPGRADING,
-    });
-    expect(buildingArtwork(typeId, unfinished)).toBe(buildingArtwork(typeId, 1));
-    const path = `/assets/buildings/${typeId}-lv5.webp`;
-    expect(buildingArtwork(typeId, 5)).toBe(path);
-    expect(buildingArtwork(typeId, 25)).toBe(path);
+  it('leaves decorations selectable without requesting another building’s image', async () => {
+    const engine = new GameEngine();
+    const pending = engine.initialize(document.createElement('div'));
+    applicationClass.instances[0].finishInit();
+    await pending;
+    vi.mocked(PIXI.Assets.load).mockClear();
+    const facility = engine.addBuilding('flowers', 3, 3, 'decoration-flower-bed');
+    expect(facility.eventMode).toBe('static');
+    expect(facility.children[0]).toBeInstanceOf(PIXI.Graphics);
+    engine.setPlacementMode(true, 'flowers');
+    engine.previewBuilding('decoration-flower-bed', { x: 3, y: 3 }, true);
+    expect(PIXI.Assets.load).not.toHaveBeenCalled();
+    engine.destroy();
   });
 
   it('keeps the electric fence during work and shows the reinforced fence when moved after completion', async () => {
@@ -599,8 +555,8 @@ describe('GameEngine asynchronous lifecycle', () => {
       assignedGreatFigureId: null,
       completesAt: new Date(Date.now() + 30_000).toISOString(),
     };
-    const basePath = '/assets/buildings/habitat-carnivore-electric.webp';
-    const reinforcedPath = '/assets/buildings/habitat-carnivore-lv5.webp';
+    const basePath = buildingArtwork(habitat.typeId);
+    expect(getCompletedBuildingArtworkLevel(habitat)).toBe(4);
     engine.syncBuildings([habitat]);
     const grid = engine.getGrid() as unknown as { addEntity: Mock };
     const facility = grid.addEntity.mock.lastCall?.[0] as PIXI.Container;
@@ -613,23 +569,21 @@ describe('GameEngine asynchronous lifecycle', () => {
     expect(name.visible).toBe(false);
     expect(countdown.children[0]).toBeInstanceOf(PIXI.Graphics);
     expect(countdown.children[1]).toMatchObject({ text: expect.stringMatching(/^0:\d{2}$/) });
-    expect(PIXI.Assets.load).not.toHaveBeenCalledWith([reinforcedPath]);
-
+    vi.mocked(PIXI.Assets.load).mockClear();
     engine.syncBuildings([{ ...habitat, status: BuildingStatus.ACTIVE, completesAt: null }]);
-    expect(countdown.destroy).toHaveBeenCalledWith({ children: true });
-    expect(name.visible).toBe(true);
-    expect(art.texture).toMatchObject({ path: basePath });
-    await vi.waitFor(() => expect(art.texture).toMatchObject({ path: reinforcedPath }));
-    expect([facility.x, facility.y]).toEqual(position);
+    const upgraded = grid.addEntity.mock.calls.at(-2)?.[0] as PIXI.Container;
+    expect(facility.destroy).toHaveBeenCalledWith({ children: true });
+    expect(upgraded.children[1].visible).toBe(true);
+    expect(upgraded.children[0]).toBeInstanceOf(PIXI.Graphics);
+    expect([upgraded.x, upgraded.y]).toEqual(position);
 
     engine.setPlacementMode(true, habitat.id);
     engine.previewBuilding(habitat.typeId, { x: 8, y: 8 }, true, undefined, true);
     const preview = grid.addEntity.mock.lastCall?.[0] as PIXI.Container;
-    expect(preview.children[0]).toMatchObject({
-      texture: { path: reinforcedPath },
-      scale: { x: -1 },
-    });
-    expect(preview.children[0].width).toEqual(art.width);
+    expect(preview.children).toHaveLength(2);
+    expect(preview.children[0]).toBeInstanceOf(PIXI.Graphics);
+    expect(preview.children[0].scale.x).toBe(-1);
+    expect(PIXI.Assets.load).not.toHaveBeenCalled();
     engine.destroy();
   });
 
@@ -706,19 +660,15 @@ describe('GameEngine asynchronous lifecycle', () => {
     ]);
     const grid = engine.getGrid() as unknown as { addEntity: Mock };
     const entity = grid.addEntity.mock.calls[0][0];
-    const sprite = entity.children[1];
     const home = gridToScreen(para.positionX, para.positionY);
-    expect(sprite.texture.path).toBe(parasaurolophusArtwork.idle);
     tick({ deltaMS: 1250 });
     const walkingX = entity.x;
     expect(walkingX).toBeGreaterThan(home.x);
-    expect(sprite.texture.path).toBe(parasaurolophusArtwork.walk[1]);
     engine.syncDinosaurs([{ ...para, hunger: 46 }]);
     expect(entity.x).toBe(walkingX);
 
     engine.setPlacementMode(true);
     expect(entity.x).toBe(home.x);
-    expect(sprite.texture.path).toBe(parasaurolophusArtwork.idle);
     tick({ deltaMS: 1250 });
     expect(entity.x).toBe(home.x);
     engine.setPlacementMode(false);
@@ -726,7 +676,6 @@ describe('GameEngine asynchronous lifecycle', () => {
     expect(entity.x).toBeGreaterThan(home.x);
     engine.syncBuildings([]);
     expect(entity.x).toBe(home.x);
-    expect(sprite.texture.path).toBe(parasaurolophusArtwork.idle);
 
     engine.destroy();
   });
@@ -824,11 +773,15 @@ describe('GameEngine asynchronous lifecycle', () => {
     const before = engine.getCameraState().zoom;
     const overlayWheel = new WheelEvent('wheel', { deltaY: 300, bubbles: true, cancelable: true });
     overlay.dispatchEvent(overlayWheel);
+    const tick = app.ticker.add.mock.calls[0][0];
+    tick({ deltaMS: 16 });
     expect(overlayWheel.defaultPrevented).toBe(false);
     expect(engine.getCameraState().zoom).toBe(before);
     const mapWheel = new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true });
     app.canvas.dispatchEvent(mapWheel);
     expect(mapWheel.defaultPrevented).toBe(true);
+    expect(engine.getCameraState().zoom).toBe(before);
+    tick({ deltaMS: 16 });
     expect(engine.getCameraState().zoom).toBeGreaterThan(before);
     engine.destroy();
   });

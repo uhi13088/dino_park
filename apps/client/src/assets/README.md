@@ -1,15 +1,27 @@
-# 에셋 폴더 구조
+# 파크 에셋과 제작 원본
 
-파크 지도에서 쓰는 시설 이미지는 `public/assets/buildings/`에 두고 `src/game/parkArtwork.ts`에 등록한다. 나머지 이미지는 아래 분류를 참고한다.
+새 작업은 [공통 아트 기준](../../../../docs/current/production-and-services.md#1-화면과-아트-방향)과 [초승달 만 최종 시연](../../../../docs/proposals/crescent-bay-entrance/wildwood-3d.html)을 참고한다. 게임의 기본 배율과 확대 화면에서 실루엣, 대비, 바닥 접점과 주변 시설의 겹침을 확인한다.
 
-탐험의 전체 지도와 지역 10곳은 내장 ImageGen에서 만든 원경·지역 삽화를 사용한다. `public/assets/exploration/maps/`의 `overworld.webp`와 지역 ID별 WebP를 읽는다. 지도 원화에는 지명과 스팟 표시를 넣지 않는다. 스팟과 지역 버튼은 게임 데이터 좌표에 표시하며 지도 원화와 독립적으로 조정한다.
+## 클레이 3D와 디자인 시트
 
-새 제작에는 [공통 아트 기준](../../../../docs/current/production-and-services.md#1-화면과-아트-방향)을 적용한다.
-플레이 기능과 함께 확인할 에셋부터 제작해 게임에 적용한다. 파크의 기본 배율과 확대 화면에서 조형, 대비, 접지선, 주변 오브젝트와의 겹침을 확인한다.
+[클레이 제작 원본과 모델](../../../../docs/assets/source/clay-3d/README.md)은 정문, 관람대, 기본 초원, 파라사우롤로푸스와 초승달 만 환경을 편집할 때 사용한다. [파크 3D 모델 로더](../game/engine/ParkModels3D.ts)가 파라의 모델과 동작을 불러온다. 전체 공룡·시설의 네 방향 시트는 [3D 제작 자료](../../../../docs/assets/reference/tripo/README.md)에 보관한다.
 
-파크 HUD는 [확정 가로 화면 시안](../../../../docs/assets/reference/landscape-direction.webp)을 기준으로 한다. 알렉스 초상과 건설자·재화·도감·위인·운영·탐험 아이콘은 시안에 맞춰 ImageGen으로 개별 제작한 [게임용 WebP](../../public/assets/ui/park-hud)를 사용한다. 레벨·경험치·개장 상태·재화·수확량은 화면에서 실제 게임 상태와 합성한다.
+| 용도 | 제작 기준 | 게임에서 읽는 파일 |
+| --- | --- | --- |
+| 공룡 83종의 UI 이미지 | [공룡 캐릭터 시트](../../../../docs/assets/reference/tripo/README.md#공룡-캐릭터-시트) | [미리보기 폴더](../../../../docs/assets/reference/tripo/012-083/preview/)의 `<종 ID>.webp`를 `import.meta.glob`으로 읽는다. |
+| 기본 시설 51개와 마테오 전용 체험관 | [건물 디자인 원본](../../../../docs/assets/reference/tripo/buildings/)의 `<시설 ID>/design.png` | [클레이 건물 이미지](images/clay-buildings/)의 `<시설 ID>-design.webp`를 [시설 이미지 등록 코드](../game/parkArtwork.ts)에서 연결한다. |
+
+흰 배경의 공룡 미리보기는 메뉴와 도감에서만 쓴다. 플레이어가 개발한 하이브리드에 개별 원화가 있으면 해당 개체의 이미지 URL을 우선한다.
+
+건물 이미지를 바꿀 때는 시설 ID를 유지하고 해당 디자인 원본에서 WebP를 다시 내보낸다. 예를 들어 [정문 디자인](../../../../docs/assets/reference/tripo/buildings/operation-entrance-gate/design.png)은 [정문 WebP](images/clay-buildings/operation-entrance-gate-design.webp)에 대응한다. 시설의 실제 점유 범위는 게임 데이터에서 정한다. 이미지가 없는 시설에는 다른 시설의 그림을 대신 쓰지 않는다.
 
 시설은 배치·이동 화면에서 같은 이미지의 좌우 반전으로 두 방향을 표현한다. 새 시설 이미지는 가로 중앙을 기준으로 바닥 위치를 맞추고, 이름이나 표지 글자는 그림과 별도로 표시한다. 회전해도 시설이 차지하는 지도 칸은 그대로다.
+
+## 탐험 지도와 파크 HUD
+
+탐험의 전체 지도와 지역 10곳은 내장 ImageGen에서 만든 원경·지역 삽화를 사용한다. [탐험 지도 폴더](../../public/assets/exploration/maps/)의 `overworld.webp`와 지역 ID별 WebP를 읽는다. 지도 원화에는 지명과 스팟 표시를 넣지 않는다. 스팟과 지역 버튼은 게임 데이터 좌표에 표시하며 지도 원화와 독립적으로 조정한다.
+
+알렉스 초상과 건설자·재화·도감·위인·운영·탐험 아이콘은 [파크 HUD용 WebP](../../public/assets/ui/park-hud)를 사용한다. 레벨·경험치·개장 상태·재화·수확량은 화면에서 실제 게임 상태와 합성한다.
 
 ## 셔틀버스
 
@@ -22,23 +34,12 @@
 
 </details>
 
-## 사파리 물가 대치
-
-시범 관람에서 티렉스와 스테고사우루스는 각각 Blender 5.2.3에서 모델링과 리깅, 동작 렌더를 거쳤다. [티렉스 리그](../../../../docs/assets/reference/safari-encounter/trex.blend)와 [스테고사우루스 리그](../../../../docs/assets/reference/safari-encounter/stegosaurus.blend)를 편집 원본으로 쓴다. [티렉스 제작 스크립트](../../../../docs/assets/reference/safari-encounter/render-trex.py)와 [스테고사우루스 제작 스크립트](../../../../docs/assets/reference/safari-encounter/build_stegosaurus.py)는 장면 조형·리그를 다시 만든다.
-
-[배포 폴더](../../public/assets/safari-encounter)에서 공룡별 2.5D 투명 WebP 아틀라스와 ImageGen으로 생성한 물가 원경·지프·로봇을 읽는다. `warning.mp3`, `impact.mp3`, `intervene.mp3`는 각각 위협, 타격, 중재 타이밍에 재생하는 자체 합성음이다. [동작 구성과 파일 용량 기준](../../../../docs/current/production-and-services.md#사파리-공룡-동작의-제작-분량)에서 프레임 수, 배포 크기와 압축 해제 용량을 확인한다.
-
-## 스테고사우루스 3D 관람
-
-[실시간 모델 제작 스크립트](../../../../docs/assets/reference/safari-encounter/build_stegosaurus_realtime.py)는 시범 관람의 스테고사우루스 Blender 원본에서 몸통과 뼈대의 기준을 가져와 표정이 뚜렷한 얼굴과 금빛 테두리의 골판을 만든다. [편집용 Blender](../../../../docs/assets/reference/safari-encounter/stegosaurus-realtime.blend)와 [게임용 GLB](../../public/assets/safari-encounter/stegosaurus-realtime.glb)에 대기·몸 돌리기·꼬리 반격 동작이 들어 있다. 실시간 화면에서 햇빛·반사광으로 골판과 몸통의 입체를 살리고, [물가 이미지](../../public/assets/safari-encounter/field.webp) 위에 발밑 그림자를 그린다. [실시간 3D 제작 기준](../../../../docs/current/production-and-services.md#스테고사우루스-실시간-3d-시험)
-
 ## 평원·해안·숲
 
-평원부터 숲과 물가까지 좌상단 햇빛과 2:1 카메라를 공유한다. 평소 지도는 잔디결을 보여주고 배치·이동 중에는 64×32 격자를 띄운다. 해안 띠는 섬의 해안선을 따라 이어진다. 숲과 암릉은 섬 지도에 고정하고 나무와 바위의 크기, 방향, 사이 간격을 달리한다. 정문 앞 길과 외곽 울타리는 플레이어의 파크 부지에 맞춘다.
+[초승달 만 3D 지형](../game/engine/ClayTerrain.ts)과 [파크 외곽 표시](../game/engine/ParkExterior.ts)는 같은 파크 부지의 위치를 따른다. 지면, 해안, 식생과 여객선에 쓰는 개별 이미지는 다음과 같다.
 
 | 게임 에셋 | 배포 해상도(px) | 지도 역할 |
 | --- | ---: | --- |
-| [파크 섬 지형](../../public/assets/environment/park-island-terrain.webp) | 1,816×866 | 파크 지도 바닥의 초승달 만, 숲 공터, 중앙 평원, 암릉과 폭포 물목 |
 | [평원](../../public/assets/environment/park-meadow.webp) | 512×512 | 부지와 바깥 평원에 이어지는 저대비 잔디결 |
 | [해수면](../../public/assets/environment/coastal-water.webp) | 768×768 | 해안 아래에 반복되는 낮은 대비의 물결 |
 | [연안](../../public/assets/environment/coastal-shore.webp) | 1024×256 | 모래·얕은 물·잔물결을 잇는 투명 해안 띠 |
@@ -51,11 +52,7 @@
 | [소형 여객선](../../public/assets/environment/crescent-ferry.webp) | 512×229 | 초승달 만 선착장 Lv.1~2의 단층 여객선 |
 | [대형 여객선](../../public/assets/environment/crescent-ferry-large.webp) | 640×281 | 선착장 Lv.3 완공 뒤 운항하는 복층 여객선 |
 
-파크 섬 지형은 승인 시안에서 예시 시설과 길을 비워 둔 기존 지형 이미지를 재사용한다. 지형을 건설 격자에 맞추고, 현재 파크의 시설과 공룡·관람길·울타리를 같은 지도에서 별도로 그린다. 평원과 해안에 쓰는 반복 지면·물과 투명 나무·바위 에셋은 내장 ImageGen에서 제작했다. [승인한 섬 시안](../../../../docs/assets/reference/island-map-direction.png) · [공통 아트 기준](../../../../docs/current/production-and-services.md#1-화면과-아트-방향)
-
 초원 꾸미기는 활엽수와 내륙 암석을 다시 쓰고, 연못은 같은 시점과 조명으로 내장 ImageGen에서 제작한 투명 WebP를 읽는다. 설치 견적과 확정 상태를 같은 지도 에셋으로 표시한다.
-
-파크 뒤 초원의 바위턱·고사리·풀길은 2:1 직교 카메라로 Blender에서 제작했다. [편집 원본](../../../../docs/assets/reference/first-expedition-meadow.blend)에서 [게임용 투명 WebP](../../public/assets/environment/first-expedition-meadow.webp)를 출력한다. 바위 턱이 정문 진입로와 겹치는 방향에서는 길의 가독성을 우선한다.
 
 내장 ImageGen에서 단층선과 복층선을 제작했다. 따뜻한 크림색 선실, 벽돌색 선체와 구릿빛 지붕, 좌상단 햇빛을 사용한다. 선수는 오른쪽 위를 향하고 선미는 왼쪽 아래에 둔다. 직교 2.5D 시점의 배만 투명 WebP로 저장하고 물결과 항로는 게임에서 그린다.
 
@@ -135,219 +132,11 @@
 
 </details>
 
-## 입구·연구소·생산 시설
-
-정문은 넓은 아치와 돌기둥, 사암 벽의 검표창으로 구성한다. Lv.1은 한 통로와 검표창을 쓰고, 강화할 때마다 입장 구획을 하나 늘린다. 지도에서는 입구 양끝, 문턱, 기둥, 측벽과 처마를 타일 좌표로 만들어 같은 2:1 아이소메트릭 투영을 적용한다. 정문을 돌리면 새 경계에 맞춰 건물 깊이 방향을 다시 계산한다.
-
-<details>
-<summary>정문 재질·시설 상세 이미지 제작 프롬프트</summary>
-
-내장 ImageGen에서 에버랜드 입구 사진 두 장과 2:1 아이소메트릭 도면을 참고했다. 게임 지도에서는 개장 이미지에서 지붕과 사암 재질을 가져오고, 두 이미지는 시설 상세에 사용한다.
-
-> Open. Render one repeatable arched bay of the Dino Park entrance. Use the provided 2:1 orthographic layout for the ground contacts and eaves. Use the Everland photos as a structural reference for a tall semicircular passage, a validation window built into the adjacent masonry, a continuous layered cornice and a small turret. Use warm sandstone, an amber-bronze cornice, clay-brown shingles and subdued blue-green accents. Keep the center of the arch and the exterior on true alpha. Omit background, guests, lettering and floor art.
-
-> Closed. Use the open arched bay as the edit target. Preserve the framing, roof, turret, sandstone wall, validation window and piers. Fit two closed amber-oak leaves with dark metal hardware within the original arched opening. Keep the rest unchanged on transparent alpha.
-
-</details>
-
-아래 시설은 따뜻한 조명을 공유한다. 시설 상세에도 표의 이미지를 사용한다. 배치와 충돌 판정에는 시설 데이터의 점유 칸을 사용한다.
-
-| 시설 | 지도 면적 | 실루엣과 이미지 |
-| --- | --- | --- |
-| 정문 | 4×4칸 | 이어진 처마 아래의 아치형 통로와 사암 검표 창구. [개장](../../public/assets/buildings/entrance-pavilion-bay-open.webp) · [휴장](../../public/assets/buildings/entrance-pavilion-bay-closed.webp). 완공 단계에 따라 검표 구획을 1개에서 5개로 늘린다. |
-| DNA 연구소 | 2×2칸 | 둥근 청록 지붕, 유리 표본 용기. [연구소](../../public/assets/buildings/research-dna-lab.webp) |
-| 벌목장 | 2×2칸 | 올리브색 목재 지붕, 둥근 통나무 단면. [벌목장](../../public/assets/buildings/production-lumberyard.webp) |
-| 채석장 | 2×2칸 | 밝은 석재 계단, 구릿빛 윈치. [채석장](../../public/assets/buildings/production-quarry.webp) |
-| 제철소 | 2×2칸 | 사암 받침, 구릿빛 띠를 두른 제련로, 목재 차양과 금속 주괴. 384×342px 투명 WebP. [제철소](../../public/assets/buildings/production-metal-workshop.webp) |
-| 탐험 연료 보급소 | 2×2칸 | 황토색 탱크, 목재 받침대와 수동 펌프. 채석장과 같은 시점의 2.5D 이미지. [탐험 연료 보급소](../../public/assets/buildings/production-fuel-depot.webp) |
-| 육식 서식지 | 3×3칸 | 사암 기둥, 전기철망과 낮은 앞쪽 난간. [육식 서식지](../../public/assets/buildings/habitat-carnivore-electric.webp) |
-| 보안센터 | 2×2칸 | 적갈색 지붕, 황동 방패와 감시창. [보안센터](../../public/assets/buildings/operation-security-center.webp) |
-
-<details>
-<summary>육식 서식지와 보안센터 제작 프롬프트</summary>
-
-두 이미지는 내장 ImageGen으로 제작했다.
-
-**육식 서식지**
-
-> Use case: stylized-concept. Create one original finished 2.5D building sprite for the Dino Park mobile isometric management game: the starter CARNIVORE HABITAT, a 3-by-3-tile open-air enclosure. References show only surface workmanship, fixed ground projection and lighting. Exact orthographic diamond projection for an existing 64-by-32 tile grid: square ground diamond with 2:1 projected width-to-height, long axis horizontal, all ground edges rise 1 for every 2 horizontal, both flanks equal, nearest corner centered. The whole diamond visible. Silhouette: pale warm sandstone pier bases, sturdy weathered brown and muted dark iron safety fence, a substantial rust-orange wooden service gate with bronze hinges on the far edge, and a couple of small natural gray rocks at the far corner. Fence top height is about one-third of an adult dinosaur's height, with BOTH nearest edges much lower, a modest rust-brown/bronze open rail on stone bases, the near corner unobtrusive. Keep the central 75% of the enclosure flat and empty, broad warm olive grass over gentle ochre packed dirt, playable for later dinosaur overlays. Read as a credible early predator enclosure at tiny game map size, warm daylight from upper left, chunky modeled forms, painted subsurface and stone microtexture, true 2.5D stylized believable miniature. Asset alone, genuinely transparent alpha outside its footprint including beneath open rails, centered with space around all edges, no cast shadow extending outside the footprint, no UI, surrounding scene, words, letterforms, watermark, people, dinosaurs, skeletons, trees, tall platforms or roof. The front silhouette of the ground diamond must be clearly visible and clean.
-
-**보안센터**
-
-> Use case: stylized-concept. Create one original finished 2.5D building sprite for the Dino Park mobile isometric management game: the starter SECURITY CENTER, a tiny functional ranger guard station when shown at phone map scale. References are strictly for miniature workmanship, ground projection and lighting. On a compact square 2-by-2-tile ground pad (orthographic centered 2:1 diamond, projected 64x32 game grid, edges rise 1 for every 2 horizontal, front corner centered). Warm sandstone knee wall, deep umber timber joinery, one low square corner observation turret with wraparound smoked honey-colored glass, one simple squat wooden checkpoint booth merging with the turret, and a muted terracotta pitched roof with a small bronze roof finial. Make the lowest silhouette unmistakably a park ranger security station without making the turret tall, spacious or larger than the laboratory. Single miniature footprint, readable door facing the near left-ground axis, optional small blank bronze shield symbol as its sole emblem, steps contained on the base. Stylized believable 3D park miniature, sculpted forms, restrained detail, rich sunlit warm colors, upper-left daylight matching references, clear contrasting materials and generous transparent framing of the entire 2:1 foundation. Asset alone with genuinely transparent alpha outside the silhouette, no extra ground or cast shadow beyond the pad, no text, no characters, no UI, no watermark, no garish color.
-
-</details>
-
-## 시설 기본 외형
-
-시설 49종의 기본 이미지를 지도, 배치 미리보기, 시설 상세에서 쓴다. 기존 이미지 8종과 아래 신규 41종을 같은 타일 크기로 연결한다. 지도의 길·울타리 등 장식 6종은 환경 에셋에 포함된다.
-
-신규 시설 이미지는 내장 ImageGen을 사용했다. 부화장은 DNA 연구소, 생산·교통 시설은 연료 보급소와 채석장, 편의·운영 시설은 보안센터와 벌목장, 서식지는 육식 서식지의 조명과 재질을 참고했다. 가로 2 대 세로 1인 지도 타일에 가깝도록 시설 하단의 두 사선과 앞 모서리를 확인한다. 투명 PNG의 여백을 잘라 1×1은 너비 256px, 2×2와 3×3은 384px, 4×4는 512px WebP로 내보낸다.
-
-<details>
-<summary>시설 41종 제작 프롬프트</summary>
-
-> Use case: stylized-concept. Create one original production-ready asset for Dino Park, a 2.5D mobile isometric park management game. Supplied artwork is for exact camera, upper-left daylight, carved miniature detail and material study only. Use believable stylized 3D forms with strong readable shapes at tiny map scale, natural lively warm colors, warm sandstone and crafted timber or brushed bronze where appropriate. Camera is orthographic fixed 2:1 diamond-map with equal isometric horizontal axes, two equal flanks, ground edges rise exactly 1 for 2 horizontally, ground front tip centered below distant tip. Use one complete square ground diamond of the specified footprint, with a clean thin sandstone or appropriate natural foundation, no perspective foreshortening, no ground or cast shadow outside the tile, no horizontal base edges. Keep vertical forms centered within foundation, the object and entire base surrounded by genuine transparent alpha. No HUD, labels, text, logos, people, animals, or backdrop.
-
-시설별 모델 설명과 실제 내부 점유 크기를 공통 프롬프트에 더한다. 각 시설은 하나의 완전한 스프라이트로 생성한다. 각도 수정본은 앞서 제작한 외형과 2:1 타일을 참조하고 바닥 양쪽 사선의 기울기 0.5, 지붕과 사암 받침의 투명 여백을 요청했다.
-
-| 분류 | 이미지 | 점유 칸 | Model |
-| --- | --- | --- | --- |
-| 서식지 | [초원 서식지](../../public/assets/buildings/habitat-grassland.webp) | 3×3 | starter grassland dinosaur pen, green meadows, light honey timber fence on stone peg bases, tiny oval blue pond and feeding trough along far edges, a low bush far left, center kept wide open. The two near sides use only an especially low sparse split timber rail so the dinosaur silhouette is readable |
-| 서식지 | [초식 하이브리드 서식지](../../public/assets/buildings/habitat-hybrid-zone.webp) | 3×3 | herbivore hybrid dinosaur enclosure with low copper rail on sandstone wall footing, bright mossy grass, one shallow kidney-shaped pool and feeder on far side, simple bronze survey marker at far corner, generous empty center, both near sides only very low single copper rail |
-| 서식지 | [숲 서식지](../../public/assets/buildings/habitat-forest.webp) | 3×3 | forest dinosaur enclosure with wooden perimeter rail, leafy sculpted tree clump ONLY along the back edge, high ferns only in far corner, layered moss and dirt, clear walkable center, both near sides low sparse timber rails |
-| 서식지 | [익룡 돔](../../public/assets/buildings/habitat-pterosaur-dome.webp) | 4×4 | pterosaur aviary with a broad domed bronze lattice shell and CLEAR softly shaded warm gray-blue translucent glazing, sandstone plinth, visible high perches toward back, empty inside, foreground pane is extremely clear and light to leave room for dynamic creatures |
-| 서식지 | [해양관](../../public/assets/buildings/habitat-marine-aquarium.webp) | 4×4 | marine reptile aquarium, stocky rectangular clear glass tank with rich natural blue water and bright underwater view through front glass, thick sandstone piers at corners, small olive service roof at far corner, pale rocks and coral far behind, clear open center water with no animal |
-| 서식지 | [사막 서식지](../../public/assets/buildings/habitat-desert.webp) | 3×3 | desert dinosaur pen in terracotta sand, low ocher sandstone and iron rail enclosure, tiny oasis along a back edge, two upright cactus arms and a stack of eroded stones far back, wide empty walkable center, low open front railing |
-| 서식지 | [화산 서식지](../../public/assets/buildings/habitat-volcanic.webp) | 3×3 | volcanic habitat enclosure on deep charcoal basalt and earth with scattered salt-gray stones, a contained glowing ember-orange magma trench against only far edge with proper solid barriers, dark iron back fence, both front railings low, broad open walkable center, no smoke |
-| 서식지 | [빙하 서식지](../../public/assets/buildings/habitat-glacier.webp) | 3×3 | glacier habitat enclosed by low cool gray stone and timber rails, pale powder blue snow floor, chunky cyan ice slabs far back, one low heated timber shelter in rear corner with warm amber hatch, broad empty level center, low sparse front railings |
-| 연구 | [부화장](../../public/assets/buildings/research-hatchery.webp) | 2×2 | dinosaur egg hatchery, one squashed half-dome greenhouse made of pale honey-green glass panes and cream stone ribs, two large softly lit eggs unmistakably visible through the clear front glass, incubator stands, low stone entrance |
-| 연구 | [화석 연구소](../../public/assets/buildings/research-fossil-lab.webp) | 2×2 | fossil research workshop of sandstone, asymmetrical olive green utility roof, broad amber glass display with unmistakable cream ammonite fossil relief, fossil preparation bench under a compact awning |
-| 연구 | [유전자 센터](../../public/assets/buildings/research-genetics-center.webp) | 3×3 | advanced genetics center, three connected low laboratory wings with slate-lavender metal roof, cream stone foundation, double connected lavender cylindrical sample tubes visible through golden framed windows at back, distinctive broad symmetric roof footprint |
-| 연구 | [진화 연구소](../../public/assets/buildings/research-evolution-lab.webp) | 3×3 | evolution research laboratory, broad rounded facade copper-and-olive scientific halls with stepped roof and three bright tall amber specimen windows side by side, subtle triple bone silhouettes visible in glazing, warmly lit practical design |
-| 연구 | [행동 연구소](../../public/assets/buildings/research-behavior-lab.webp) | 2×2 | dinosaur behavior lab, deliberately low squat moss-gray single-storey building, dominant slanted continuous strip of smoked blue-gray observation windows, one short tracking sensor on roof, central sandstone base and simple timber door |
-| 관람 | [관람 열차](../../public/assets/buildings/visitor-tour-train.webp) | 2×2 | mini park rail station, tiny red-and-brass narrow gauge locomotive and one extremely short coach stopped on built-in short rails with all track contained on pad beside an ochre-roof timber boarding shelter |
-| 관람 | [사파리 지프](../../public/assets/buildings/visitor-safari-jeep.webp) | 1×1 | tiny safari jeep station prop, olive olive-drab open-top sturdy park tour rover with tan canvas sunshade and chunky dark wheels, simple short wood service post at rear of vehicle, one fitted sandstone footprint |
-| 관람 | [수중 터널](../../public/assets/buildings/visitor-underwater-tunnel.webp) | 3×3 | park underwater observation tunnel attraction, show a short arched glass tube crossing a contained turquoise water basin, visible golden piers, one low sandstone stair entrance and copper ribs. Tunnel unmistakable and entirely atop the small foundation |
-| 관람 | [스카이워크](../../public/assets/buildings/visitor-skywalk.webp) | 2×2 | treetop skywalk station, shallow elevated L-shaped walk, staircase and a short glass-sided observation bridge between two warm sandstone supports, small leafy patch behind it contained on foundation, a bright blue-gray rail edge tracing silhouette |
-| 관람 | [포토존](../../public/assets/buildings/visitor-photo-zone.webp) | 1×1 | dinosaur theme park photo spot, small warm timber open picture frame with bronze hoof motif, tiny sculpted stone dinosaur egg prop attached on one side and round inset brass floor marker on the sandstone pad |
-| 편의 | [푸드코트](../../public/assets/buildings/amenity-food-court.webp) | 2×2 | compact outdoor theme park food court, two small timber counter booths with terracotta and cream awnings, two ochre parasols shading small tables, one large central terracotta tile square pad, bright but restrained |
-| 편의 | [기념품샵](../../public/assets/buildings/amenity-gift-shop.webp) | 1×1 | tiny dinosaur gift shop compact front display bay with two readable plush dinosaur silhouettes through window, one muted golden striped awning over door, squat timber and sandstone miniature shop |
-| 편의 | [화장실](../../public/assets/buildings/amenity-restroom.webp) | 1×1 | compact park restroom kiosk with two doors and two simple human pictogram plaques, cream limestone and gray-green low pitched roof, small footprint, functional cleanliness |
-| 편의 | [음수대](../../public/assets/buildings/amenity-drinking-fountain.webp) | 1×1 | single park drinking water tap, sculpted small matte bronze dinosaur-head spout with slight water trickle into deep blue ceramic drinking basin, low sandstone pedestal as part of game tile, practical single-person size, no decorative splash pool |
-| 편의 | [벤치](../../public/assets/buildings/amenity-bench.webp) | 1×1 | one park bench with broad amber wooden slats, stone scroll side supports, one subtle fossil footprint cast on end support, recognizable open back and seat, centered on restrained thin stone pad |
-| 편의 | [디노 카페](../../public/assets/buildings/amenity-dino-cafe.webp) | 2×2 | dinosaur park coffee house, wood and sandstone single cafe, chestnut roof, sage fabric shade across terrace, one outdoor table and cup-and-footprint circular emblem on facade, warm light |
-| 편의 | [아이스크림샵](../../public/assets/buildings/amenity-ice-cream-shop.webp) | 1×1 | tiny ice cream kiosk with terracotta wood trim, muted rose and ivory awning, one prominent model cream-colored ice cream cone fixed to roof, sandstone pad, cohesive miniature park materials |
-| 편의 | [디노 레스토랑](../../public/assets/buildings/amenity-dino-restaurant.webp) | 3×3 | upscale dinosaur park restaurant, dark timber and glowing cream sandstone, broad three-bay build with amber window glow; one simplified pale fossil rib arch visible behind glass, warm copper ridge and covered doorway |
-| 편의 | [구급소](../../public/assets/buildings/amenity-first-aid.webp) | 1×1 | small park first-aid kiosk, warm ivory masonry, terracotta red awning with simple ivory first-aid kit pictogram, clean greenish front door and first aid supplies just inside the clear window |
-| 편의 | [정보센터](../../public/assets/buildings/amenity-info-center.webp) | 2×2 | visitor park information center, upright large wooden map board showing a few abstract park paths on a cream surface, wide front counter with short sandstone steps, muted ochre roof with broad blue-green trim |
-| 편의 | [물품보관소](../../public/assets/buildings/amenity-locker.webp) | 1×1 | compact open front park guest locker shelter, two rows of muted blue painted steel doors with embossed brass key circles, thin slate roof and sandstone base, entire shelter exactly one tile |
-| 편의 | [ATM](../../public/assets/buildings/amenity-atm.webp) | 1×1 | single visitor cash access kiosk, bronze wood-sided ATM machine with one wide muted blue glowing screen, card slot and coin relief under a tiny built-in sage rain hood, no signage, centered on small low sandstone pad |
-| 생산 | [창고](../../public/assets/buildings/production-warehouse.webp) | 2×2 | park materials warehouse, broad timber gable and slate olive roof, open loading bay with a tidy stack of square crates and a bundle of lumber on the pad |
-| 생산 | [사료 공장](../../public/assets/buildings/production-feed-factory.webp) | 2×2 | dinosaur feed mill with an earthy moss-brown workshop, one upright muted brass grain silo, short covered open conveyor and two sacks of dry feed at the loading hatch, distinguish it from a fuel tank |
-| 생산 | [육류 저장소](../../public/assets/buildings/production-meat-storage.webp) | 2×2 | cold meat storage, sandstone footing with simple dusty blue corrugated insulated shed, an oversized rectangular steel cold-room door and bulky refrigeration coil on the roof, tiny pictogram snowflake, one insulated crate |
-| 생산 | [어류 양식장](../../public/assets/buildings/production-fish-farm.webp) | 2×2 | park aquaculture facility with two low round open blue fish nursery vats linked by short copper pipes, one small shaded timber filtration cabinet behind and few tiny reflected ripples, all on a small sandstone square pad |
-| 생산 | [발전소](../../public/assets/buildings/production-power-plant.webp) | 3×3 | compact park electrical generating plant. Low dark bronze turbine hall with squat sandstone walls, one horizontal alternator with fins, short insulated copper conduits and chunky contained transformer, discreet brass lightning symbol, no tall pylons |
-| 생산 | [저수지](../../public/assets/buildings/production-water-reservoir.webp) | 3×3 | park water reservoir, one broad shallow circular exposed fresh-water cistern with pale stone ring and muted blue water, low sandstone-and-timber pump house and bronze pipes on one back corner, no tower |
-| 운영 | [파크 금고](../../public/assets/buildings/operation-vault.webp) | 1×1 | Park gold vault, a squat compact sandstone strong-room, huge round blackened bronze safe door with brass spokes, restrained upper shield of three coins, stone reinforcements |
-| 운영 | [동물병원](../../public/assets/buildings/operation-vet-hospital.webp) | 2×2 | dinosaur veterinary hospital, white sandstone and broad arch large enough for an animal, sage-green clerestory roof and ramps, tiny green abstract paw emblem above entrance, one small awning bay |
-| 운영 | [관리사무소](../../public/assets/buildings/operation-admin-office.webp) | 2×2 | tiny park administration lodge, orderly symmetrical ocher sandstone entrance with double doors, muted olive hipped roof, clipboard symbol etched in tiny bronze plate, dry stone foundation and clean steps |
-| 운영 | [직원 숙소](../../public/assets/buildings/operation-staff-quarters.webp) | 2×2 | park staff quarters, low long cream stone and warm brown timber bunkhouse, understated rust red shingled roof, little covered porch with three sleeping-room windows and a short step, less monumental than office |
-| 운영 | [주차장](../../public/assets/buildings/operation-parking-lot.webp) | 3×3 | compact square 2:1 diamond park parking lot tile with understated charcoal gray pavers and short ivory parking slot lines on both near axes, two little understated sand and olive vehicles and one small entry booth at rear corner |
-
-</details>
-
-## 서식지 울타리 강화
-
-야외 서식지 7종은 지도·시설 상세·목록·이동 미리보기에서 완공된 레벨을 기준으로 같은 외형을 쓴다. 첫 외형 교체는 Lv.5다. 육식 서식지는 기본형부터 전기철망을 쓰며, 강화형에는 보강 기둥과 무거운 잠금장치를 더한다.
-
-| 시설 | 기본형 | 첫 강화형 | 울타리 변화 |
-| --- | --- | --- | --- |
-| 초원 서식지 | [기본 외형](../../public/assets/buildings/habitat-grassland.webp) | [Lv.5](../../public/assets/buildings/habitat-grassland-lv5.webp) | 밤색 목재 이중 가로대와 석재 기둥 |
-| 숲 서식지 | [기본 외형](../../public/assets/buildings/habitat-forest.webp) | [Lv.5](../../public/assets/buildings/habitat-forest-lv5.webp) | 목재 격자와 편평한 사암 기둥 |
-| 육식 서식지 | [기본 외형](../../public/assets/buildings/habitat-carnivore-electric.webp) | [Lv.5](../../public/assets/buildings/habitat-carnivore-lv5.webp) | 두꺼운 전기철망, 보강 기둥과 양문 잠금장치 |
-| 초식 하이브리드 서식지 | [기본 외형](../../public/assets/buildings/habitat-hybrid-zone.webp) | [Lv.5](../../public/assets/buildings/habitat-hybrid-zone-lv5.webp) | 구릿빛 격자와 금속 띠를 두른 사암 기둥 |
-| 사막 서식지 | [기본 외형](../../public/assets/buildings/habitat-desert.webp) | [Lv.5](../../public/assets/buildings/habitat-desert-lv5.webp) | 밝은 사암 기둥과 통풍형 철망 |
-| 화산 서식지 | [기본 외형](../../public/assets/buildings/habitat-volcanic.webp) | [Lv.5](../../public/assets/buildings/habitat-volcanic-lv5.webp) | 현무암 기둥과 구릿빛 보강재 |
-| 빙하 서식지 | [기본 외형](../../public/assets/buildings/habitat-glacier.webp) | [Lv.5](../../public/assets/buildings/habitat-glacier-lv5.webp) | 눈 덮인 기둥과 낮은 목재 울타리 |
-
-내장 ImageGen에서 기존 서식지의 재질·배치를 유지하고 울타리만 바꾸는 방식으로 생성했다. 참고 격자의 64×32 타일과 3×3 사각 바닥, 2:1 투영을 맞춘다. 앞 두 변의 난간을 낮게 두고 주변을 투명하게 비운다. Lv.1 육식 철망에는 절연 표식과 옅은 청색 띠, Lv.5에는 두꺼운 철제 격자와 보강 기둥을 적용한다. 여백을 잘라 너비 384px의 알파 WebP로 내보낸다.
-
-## 추가 제작 목록
-
-| 범위 | 연결 상태와 추가 제작 대상 |
-| --- | --- |
-| 길과 장식 | 길·울타리·공룡 동상·분수대·화단·가로등 6종의 전용 배치 이미지가 필요하다. 지도 관람길과 외곽 울타리는 엔진이 따로 그린다. |
-| 가변 전시장 | 블록형 초원·해양관에 쓸 직선·안쪽 모서리·바깥 모서리·출입문과 바닥 연결부가 필요하다. 익룡 돔 5단계와 해양관 확대 외형은 시안에서 비교했다. |
-| 7개 야외 서식지 | Lv.10·15·20·25의 추가 강화 외형이 필요하다. |
-| 다른 시설 | 관람대 Lv.10·15·20·25와 아래 36개 강화 가능 시설의 전용 강화 외형이 필요하다. 익룡 돔·해양관의 기본 이미지도 현재 레벨과 관계없이 한 장씩 연결돼 있다. |
-| 공룡 | 기본 도감 83종 가운데 4종의 전용 2.5D 대기 이미지가 연결돼 있다. 나머지 79종의 대기 이미지와 파라 외 공룡의 전용 걷기 프레임이 필요하다. |
-
-<details>
-<summary>강화 외형이 필요한 일반 시설 36종</summary>
-
-부화장, DNA 연구소, 화석 연구소, 유전자 센터, 진화 연구소, 행동 연구소, 관람 열차, 사파리 지프, 수중 터널, 스카이워크, 포토존, 푸드코트, 기념품샵, 화장실, 음수대, 벤치, 디노 카페, 아이스크림샵, 디노 레스토랑, 구급소, 정보센터, 물품보관소, ATM, 사료 공장, 육류 저장소, 어류 양식장, 발전소, 저수지, 창고, 파크 금고, 관리사무소, 보안센터, 동물병원, 직원 숙소, 입구 게이트, 주차장.
-
-</details>
-
-## 관람대 2.5D 이미지
-
-같은 시설의 기본형과 첫 변화 단계부터 함께 만든다. 2:1 아이소메트릭 시점과 왼쪽 위 조명을 맞추고, 배치 크기와 바닥 기준점은 파크 타일에서 확인한다. 투명 원본을 확인한 뒤 런타임용 WebP로 내보낸다. 아래 두 파일은 모두 가로 384px로 저장했다.
-
-| 게임에서 보이는 단계 | 이미지 |
-| --- | --- |
-| Lv.1~4 열린 목재 데크 | [viewing-platform.webp](../../public/assets/buildings/viewing-platform.webp) |
-| Lv.5 청록색 지붕과 안내 표지 | [viewing-platform-lv5.webp](../../public/assets/buildings/viewing-platform-lv5.webp) |
-
-관람대의 두 이미지는 내장 ImageGen으로 제작했다. 다음 시설 제작 시 시점과 조명을 맞출 수 있도록 최종 수정 프롬프트를 남긴다.
-
-<details>
-<summary>지붕 있는 관람대와 열린 데크 프롬프트</summary>
-
-**Lv.5**
-
-> Use the supplied asset as the exact reference for the roofed viewing deck. Re-export it as a complete compact 2.5D game sprite. The most important change is to zoom out considerably and include fully transparent margins of at least fifteen percent of the canvas on every side, so the whole roof ridge, the entire wooden deck and the very front bottom corner are safely inside the canvas. The original roof peak is clipped; restore a small complete peak in the same teal painted metal. Keep the same orthographic 26.6 degree diamond-map perspective, wooden architecture, roof design, binoculars, blank sign, open railings, lighting and tightly square plot proportions. The object should occupy the center 65 to 70 percent of the canvas only. No ground plane, no terrain, no additional graphic or text and no drop shadow. The edges of the sprite and the inside of open railings must be truly alpha transparent.
-
-**Lv.1~4**
-
-> Create the earlier, simple upgrade stage of this exact dinosaur park viewing platform for the same 2.5D game. Preserve the same orthographic two-to-one isometric map camera, warm timber shape and ground-level raised square wooden deck, same stair placement in its near corner, same basic viewing rail, same binoculars and blank wood wayfinding sign. Remove the entire forest-teal canopy (roof and tall pillars) for this base model: the deck is completely open to the sky, with waist-high timber railings only. Railings do not close off the stairs. Keep the small plot warm, crisp and easily identifiable at 64 pixels wide. Wider 4:3 or square canvas and at least 15 percent of real transparent safety margin on every edge; the complete object including front corner is visible. Transparent holes through the railing. No ground plane, no terrain, no greenery, no additional objects, no characters, no letters or labels, no extra lighting background.
-
-</details>
-
-## 초반 공룡 2.5D 이미지
-
-[승인된 스테고사우루스 조형 시안](../../../../docs/assets/reference/stegosaurus-character-direction.webp)의 둥근 몸체, 표정이 또렷한 얼굴, 큼직한 무늬와 따뜻한 좌상단 빛을 따른다. 아래 공룡의 대기 이미지는 파크 지도와 도감에서 함께 사용한다. 대기 이미지와 파라 걷기는 384×256 투명 WebP이며, 발밑 기준선은 아래에서 28픽셀 위다. 지도에서는 이동 방향에 맞춰 그림을 좌우 반전하고 발밑 그림자를 따로 그린다.
-
-### 파라사우롤로푸스 대기와 걷기
-
-굵고 길게 휘어진 주황색 볏과 올리브색 몸통의 무늬를 대기 자세와 걷기 한 주기에 함께 쓴다. [대기 원본](images/dinosaurs/herbivore/parasaurolophus/idle-source.png)과 [걷기 시트 원본](images/dinosaurs/herbivore/parasaurolophus/walk-sheet-source.png)에서 [게임 대기 이미지](../../public/assets/dinosaurs/parasaurolophus/idle.webp) 및 `walk-01.webp`부터 `walk-06.webp`까지 내보냈다. 지도 기준 그림 폭은 66픽셀이다.
-
-### 스테고케라톱스
-
-굵은 뿔과 붉은 프릴, 주황색 등판을 한 화면에서 구별할 수 있도록 잡았다. [대기 원본](images/dinosaurs/hybrid/stegoceratops/idle-source.png)과 [게임 이미지](../../public/assets/dinosaurs/stegoceratops/idle.webp)를 연결한다. 지도 기준 그림 폭은 86픽셀이다.
-
-### 트리케라톱스
-
-넓고 둥근 프릴과 세 뿔이 기본 배율에서 먼저 보인다. [대기 원본](images/dinosaurs/herbivore/triceratops/idle-source.png)과 [게임 이미지](../../public/assets/dinosaurs/triceratops/idle.webp)를 연결한다. 지도 기준 그림 폭은 78픽셀이다.
-
-### 이구아노돈
-
-앞발의 짧은 엄지 가시와 완만히 올라간 목, 옆구리의 적갈색 줄무늬로 구별한다. [대기 원본](images/dinosaurs/herbivore/iguanodon/idle-source.png)과 [게임 이미지](../../public/assets/dinosaurs/iguanodon/idle.webp)를 연결한다. 지도 기준 그림 폭은 76픽셀이다.
-
-### 에드몬토사우루스
-
-볏 없는 낮은 머리, 넓고 납작한 황갈색 오리부리, 묵직한 올리브색 몸통과 밝은 황록색 배가 특징이다. 이구아노돈과 같은 시점에서 네 발을 딛는 낮은 자세로 보인다. 승인된 스테고사우루스 조형과 인게임 이구아노돈을 참고해 ImageGen으로 제작했다. 지도 기준 그림 폭은 90픽셀이다. [대기 원본 PNG](images/dinosaurs/herbivore/edmontosaurus/idle-source.png) · [게임 WebP](../../public/assets/dinosaurs/edmontosaurus/idle.webp)
-
-### 사파리의 스테고사우루스와 티라노사우루스
-
-스테고사우루스는 승인 시안의 올리브색 띠와 주황색 골판을 살렸다. 티라노사우루스는 따뜻한 적갈색, 넓은 머리와 굵은 뒷다리로 구별한다. 같은 시안을 참고해 ImageGen으로 대기 자세를 만든 뒤 384×256 투명 WebP로 정리했다. 발밑 기준선과 조명 방향은 초반 공룡과 맞췄다.
-
-| 공룡 | 제작 원본 | 게임 이미지 | 파크 지도 폭 |
-| --- | --- | --- | --- |
-| 스테고사우루스 | [원본 PNG](images/dinosaurs/herbivore/stegosaurus/idle-source.png) | [대기 WebP](../../public/assets/dinosaurs/stegosaurus/idle.webp) | 96픽셀 |
-| 티라노사우루스 | [원본 PNG](images/dinosaurs/carnivore/tyrannosaurus-rex/idle-source.png) | [대기 WebP](../../public/assets/dinosaurs/tyrannosaurus-rex/idle.webp) | 112픽셀 |
-
-### 육식 우리의 차량 출입문
-
-기존 보안센터의 석재와 따뜻한 조명을 기준으로, 콘크리트 기초와 강철 힌지, 황색 경광등을 갖춘 기둥 한 개를 ImageGen으로 제작했다. 좌우 반전해 양쪽에 세운다. 철문과 철망은 지도에서 우리 모양과 접근 방향에 맞춰 조립하고, 공룡의 그림자는 지면에 따로 그린다. [기둥 원본 PNG](images/buildings/habitats/safari-security-pylon/pylon-source.png) · [256×384 투명 게임 이미지](../../public/assets/buildings/safari-security-pylon.webp)
-
-## 이미지 (`images/`)
+## 추가 이미지의 권장 폴더
 
 ```
 images/
-├── dinosaurs/          # 공룡 스프라이트
-│   ├── herbivore/      # 초식 공룡 (trex.png, stego.png...)
-│   ├── carnivore/      # 육식 공룡
-│   ├── pterosaur/      # 익룡
-│   ├── marine/         # 해양 공룡
-│   └── hybrid/         # 하이브리드
-│
-├── buildings/          # 건물 이미지
-│   ├── facilities/     # 시설 (entrance.png, shop.png...)
-│   ├── decorations/    # 장식물
-│   ├── habitats/       # 서식지
-│   └── special/        # 특수 건물
-│
+├── clay-buildings/     # 시설 디자인 WebP
 ├── characters/         # 캐릭터
 │   ├── great-figures/  # 위인 (darwin.png, curie.png...)
 │   └── npcs/           # NPC
@@ -383,19 +172,15 @@ sounds/
     └── events/         # 이벤트 효과음
 ```
 
-## 파일명 규칙
+## 추가 이미지의 파일명
 
-- **공룡**: `{species_id}.png` (예: `trex.png`, `stegosaurus.png`)
-- **건물**: `{building_id}.webp`, 외형이 달라지는 단계는 `{building_id}-lv{level}.webp`
-- **위인**: `{figure_id}.png` (예: `darwin.png`, `curie.png`)
-- **아이콘**: `{name}.png` (예: `gold.png`, `diamond.png`)
+- 위인 초상화는 `<figure_id>.png`로 저장한다.
+- UI 아이콘은 `<name>.png`로 저장한다.
 
 ## 권장 사양
 
 | 타입            | 크기              | 포맷       |
 | --------------- | ----------------- | ---------- |
-| 공룡 스프라이트 | 128x128 ~ 256x256 | PNG (투명) |
-| 건물            | 타일 크기에 맞춰 내보내기 | WebP (투명) |
 | 위인 초상화     | 128x128           | PNG (투명) |
 | UI 아이콘       | 32x32 ~ 64x64     | PNG (투명) |
 | 타일            | 64x64             | PNG        |

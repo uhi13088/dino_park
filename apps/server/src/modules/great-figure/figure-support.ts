@@ -285,6 +285,18 @@ export function support(team: Team, key: Benefit, s: SupportSubject = {}) {
   };
 }
 export type Support = ReturnType<typeof support>;
+/** Only an active DNA specialist can guide an embryo. Collection and pair effects remain time bonuses. */
+export function assignedGeneticistLevel(team: Team, labIds: ReadonlySet<string>) {
+  return team.reduce(
+    (best, member) =>
+      profiles[member.figureId]?.assigned === 'dna' &&
+      member.assignedBuildingId &&
+      labIds.has(member.assignedBuildingId)
+        ? Math.max(best, member.level)
+        : best,
+    0,
+  );
+}
 export function shortened(seconds: number, benefit: Support, minimum = 1) {
   return seconds > 0
     ? Math.max(

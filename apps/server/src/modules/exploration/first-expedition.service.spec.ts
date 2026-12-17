@@ -1,4 +1,4 @@
-import { FIRST_EXPEDITION } from '@dino-park/game-data';
+import { FIRST_EXPEDITION, FREE_SURVEY_SPOTS, getDinosaurById } from '@dino-park/game-data';
 import { FirstExpeditionService } from './first-expedition.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ParkOperationsService } from '../park/park-operations.service';
@@ -149,6 +149,44 @@ function completedMission(f: ReturnType<typeof fixture>) {
 }
 
 describe('first expedition and nursery', () => {
+  it('incubates the 200 distinct survey eggs on their own timers and registers each species', async () => {
+    const f = fixture();
+    const eggs = new Map(
+      FREE_SURVEY_SPOTS.flatMap((spot) =>
+        spot.candidates.map((c) => [c.speciesId, c.mission.reward] as const),
+      ),
+    );
+    expect(eggs.size).toBe(200);
+    for (const [speciesId, reward] of eggs) {
+      const species = getDinosaurById(speciesId)!;
+      expect(reward).toMatchObject({
+        type: 'egg',
+        speciesId,
+        hatchSeconds: species.hatchTime / 1000,
+      });
+      const egg = await f.tx.hatchingQueue.create({
+        data: {
+          userId: 'owner',
+          speciesId,
+          eggType: species.rarity,
+          sourceDriveId: 'survey-' + speciesId,
+          readyToStart: true,
+          completesAt: new Date(),
+        },
+      });
+      f.tx.driveRun.findUnique.mockResolvedValueOnce({ reward });
+      await f.service.startHatching('owner', egg.id);
+      expect(egg.completesAt.getTime() - egg.startedAt.getTime()).toBe(species.hatchTime);
+      egg.completesAt = new Date(0);
+      const state = await f.service.claimHatching('owner', egg.id);
+      expect(state).toMatchObject({ hatchedDinosaur: { speciesId } });
+    }
+    expect(f.state.park.dinosaurs).toHaveLength(200);
+    expect(f.state.park.dinosaurCollections.map((entry) => entry.speciesId)).toEqual([
+      ...eggs.keys(),
+    ]);
+  });
+
   it('shares the hatching slot but preserves the designated parent timer and once-only XP', async () => {
     const f = fixture();
     const now = new Date();
@@ -290,6 +328,7 @@ describe('first expedition and nursery', () => {
       claimedDinosaurId: null,
     });
     await f.service.claimHatching('owner', 'legacy');
+    expect(f.state.park.dinosaurs[0].speciesId).toBe('maiasaura');
     const id = f.state.eggs[0].claimedDinosaurId;
     await f.service.claimHatching('owner', 'legacy');
     expect(f.state.park.dinosaurs).toHaveLength(1);

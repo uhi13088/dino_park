@@ -1,12 +1,14 @@
 /** Admission economy from docs/current/balance.md. */
 const OFFLINE_BASE_UPKEEP_SHARE = 0.5;
-// Two half-hour visits previously allowed sixteen offscreen hours in a day.
-// Spread the same day’s arrivals and base upkeep over all twenty-three hours.
+// Existing level-based adjustment for 23 offscreen hours instead of 16.
 const OFFLINE_STEADY_OPERATION_SCALE = 16 / 23;
+// Apply to paid arrivals only, after research and the operating park's rate cap.
+const OFFLINE_PAID_ARRIVAL_DIVISOR = 3;
 
+const PARK_TICKET_PRICE = 3;
 export const PARK_ADMISSION = {
-  ticketPrice: 3,
-  offlineTicketPrice: 1,
+  ticketPrice: PARK_TICKET_PRICE,
+  offlineTicketPrice: PARK_TICKET_PRICE,
   offlineBaseVisitorsPerMinute: 8,
   offlineArrivalRampStartLevel: 8,
   offlineArrivalShares: [0.8, 0.55, 0.35],
@@ -43,12 +45,12 @@ export function getOfflineAdmissionRate(
     visitorsPerMinute,
     Math.max(PARK_ADMISSION.offlineBaseVisitorsPerMinute, visitorsPerMinute * share),
   );
-  return recovery
-    ? rate
-    : Math.min(
-        visitorsPerMinute,
-        rate * offlineOperationScale(parkLevel) + (visitorsPerMinute * researchPoints) / 100,
-      );
+  if (recovery) return rate;
+  const available = Math.min(
+    visitorsPerMinute,
+    rate * offlineOperationScale(parkLevel) + (visitorsPerMinute * researchPoints) / 100,
+  );
+  return available / OFFLINE_PAID_ARRIVAL_DIVISOR;
 }
 
 export function getOfflineMaintenanceRate(parkLevel: number): number {
@@ -56,6 +58,11 @@ export function getOfflineMaintenanceRate(parkLevel: number): number {
 }
 
 export const PARK_HARBOR = {
+  /** Sailing, disembarkation and the walk to the gate on opening. */
+  openingTravelSeconds: 15,
+  /** First passenger steps off the ferry before the walk to the gate. */
+  landingMs: 7150,
+  returnWalkMs: 15000,
   roundTripSeconds: 180,
   levels: {
     1: { shipSize: 'small', shipCount: 1, seatsPerShip: 108 },

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   EXPERIMENTAL_HYBRID_ACCESS,
+  canPairExperimentalHybridParents,
+  experimentalHybridEnvironment,
   experimentalHybridStatOutcomes,
   getDinosaurById,
   getExperimentalHybridDesign,
@@ -20,6 +22,8 @@ import {
   Rarity,
   RESEARCH_MATERIAL_LABELS,
   type DinosaurCompetitiveStats,
+  type DinosaurWelfareEnvironment,
+  type HybridGuidance,
   type ExperimentalHybridDocument,
   type ExperimentalHybridIdentity,
   type ExperimentalHybridJobState,
@@ -38,6 +42,8 @@ import {
   type ExperimentalHybridAction,
 } from '@/api/queries/experimentalHybrid';
 import { hybridArtworkUrl } from '@/game/parkArtwork';
+import { HybridHabitats } from '@/features/dinosaur/components/HybridHabitats';
+import { HybridAppearance } from '@/features/dinosaur/components/HybridAppearance';
 import { useAuthStore, useGameStore, useUIStore } from '@/stores';
 import { createRequestId } from '@/utils/requestId';
 import { formatFacilityCountdown } from '@/utils/facilityCountdown';
@@ -60,11 +66,20 @@ const statLabels = Object.entries(DINOSAUR_COMPETITIVE_STAT_LABELS) as [
 ][];
 type Action = (action: ExperimentalHybridAction, onSuccess?: () => void) => void;
 
+const parentGroups = { land: '육상 공룡', flight: '익룡', water: '해양 공룡' } as const;
+const environmentNames = { land: '육상', flight: '비행', water: '해양' };
+
+function parentSpecies(parents: ExperimentalHybridParent[], id: string) {
+  const parent = parents.find((item) => item.id === id);
+  return parent && getDinosaurById(parent.speciesId);
+}
+
 function parentLabel(parent: ExperimentalHybridParent, instance: number) {
   const needsCare = parent.happiness < 30 || parent.hunger > 80;
   const name = parent.nickname ? `${parent.nickname} (${parent.nameKo})` : parent.nameKo;
   return [
     name,
+    parent.level ? `Lv.${parent.level}` : '',
     CODEX_RARITY_LABELS[parent.rarity],
     instance > 0 ? `개체 ${instance}` : '',
     needsCare ? '돌봄 필요' : '',
@@ -86,10 +101,20 @@ function ParentSelect({
   other: string;
   onChange: (id: string) => void;
 }) {
-  const otherSpecies = parents.find(({ id }) => id === other)?.speciesId;
+  const otherSpecies = parentSpecies(parents, other);
   const counts = new Map<string, number>();
   const shown = new Map<string, number>();
-  for (const { speciesId } of parents) {
+  const groups: Record<keyof typeof parentGroups, ExperimentalHybridParent[]> = {
+    land: [],
+    flight: [],
+    water: [],
+  };
+  for (const parent of parents) {
+    const { speciesId } = parent;
+    const species = getDinosaurById(speciesId);
+    const environment = species && experimentalHybridEnvironment(species);
+    if (!environment) continue;
+    groups[environment].push(parent);
     counts.set(speciesId, (counts.get(speciesId) ?? 0) + 1);
   }
   return (
@@ -97,30 +122,109 @@ function ParentSelect({
       {label}
       <select value={selected} onChange={({ target }) => onChange(target.value)}>
         <option value="">원종 선택</option>
-        {parents.map((parent) => {
-          const count = (shown.get(parent.speciesId) ?? 0) + 1;
-          shown.set(parent.speciesId, count);
-          return (
-            <option key={parent.id} value={parent.id} disabled={parent.speciesId === otherSpecies}>
-              {parentLabel(parent, (counts.get(parent.speciesId) ?? 0) > 1 ? count : 0)}
-            </option>
-          );
-        })}
+        {(Object.keys(groups) as (keyof typeof parentGroups)[]).map(
+          (environment) =>
+            groups[environment].length > 0 && (
+              <optgroup key={environment} label={parentGroups[environment]}>
+                {groups[environment].map((parent) => {
+                  const species = getDinosaurById(parent.speciesId)!;
+                  const count = (shown.get(parent.speciesId) ?? 0) + 1;
+                  shown.set(parent.speciesId, count);
+                  return (
+                    <option
+                      key={parent.id}
+                      value={parent.id}
+                      disabled={
+                        otherSpecies && !canPairExperimentalHybridParents(species, otherSpecies)
+                      }
+                    >
+                      {parentLabel(parent, (counts.get(parent.speciesId) ?? 0) > 1 ? count : 0)}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            ),
+        )}
       </select>
     </label>
   );
 }
 
 function LineageInfo({ lineage }: { lineage: ExperimentalHybridIdentity }) {
+  const parents = lineage.parentSpeciesIds
+    .map((id) => getDinosaurById(id)?.nameKo ?? id)
+    .join(' × ');
   return (
     <div>
       <h3>{lineage.species.nameKo}</h3>
       <p className="hybrid-lab__muted">
-        {lineage.parentSpeciesIds.map((id) => getDinosaurById(id)?.nameKo ?? id).join(' × ')}
-        {' · '}
+        {!lineage.species.nameKo.includes(parents) && `${parents} · `}
         {CODEX_RARITY_LABELS[lineage.species.rarity]} · {focuses[lineage.focus]}
       </p>
+      <HybridHabitats lineage={lineage} />
     </div>
+  );
+}
+
+function GuidanceField({
+  environments,
+  value,
+  onChange,
+  quote,
+}: {
+  environments: DinosaurWelfareEnvironment[];
+  value?: HybridGuidance;
+  onChange: (next?: HybridGuidance) => void;
+  quote?: ExperimentalHybridQuote;
+}) {
+  const options = environments.flatMap((environment) =>
+    [MaterialQuality.MIDDLE, MaterialQuality.HIGH].map((quality) => ({ environment, quality })),
+  );
+  const odds = quote?.guidance;
+  const alternative = environments.find((environment) => environment !== odds?.environment);
+  return (
+    <>
+      <label className="hybrid-lab__field">
+        환경 적응 유도 (선택)
+        <select
+          value={value ? `${value.environment}-${value.quality}` : ''}
+          onChange={({ target }) =>
+            onChange(options.find((item) => `${item.environment}-${item.quality}` === target.value))
+          }
+        >
+          <option value="">자유 · 유도 없음 (50:50)</option>
+          {options.map(({ environment, quality }) => (
+            <option key={`${environment}-${quality}`} value={`${environment}-${quality}`}>
+              {environmentNames[environment]} 유도 · {MATERIAL_QUALITY_LABELS[quality]} 변이세포 1개
+            </option>
+          ))}
+        </select>
+      </label>
+      {value && (
+        <div aria-live="polite" className="hybrid-lab__muted">
+          {odds && alternative && (
+            <>
+              <p>
+                <strong>
+                  합성 성공 시 {environmentNames[odds.environment]} 우세 {odds.chance}% ·{' '}
+                  {environmentNames[alternative]} 우세 {100 - odds.chance}%
+                </strong>
+              </p>
+              <p>
+                기본 50% + 변이세포 {odds.materialBonus}%p + 연구소 {odds.labBonus}%p + 유전자 분석{' '}
+                {odds.researchBonus}%p
+                {!!odds.parentBonus && ` + 부모 ${odds.parentBonus}%p`}
+                {!!odds.figureBonus && ` + 위인 ${odds.figureBonus}%p`} · 최대 80%
+              </p>
+            </>
+          )}
+          <p>
+            합성 성공률은 그대로예요. 실패하면 유도용 변이세포도 소모돼요. 안정제를 쓰면 변이세포를
+            돌려받아요.
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -285,7 +389,8 @@ function Quote({
       )}
       {!quote && !loading && !error && (
         <p className="hybrid-lab__muted">
-          원종 두 마리를 고르면 필요한 재료와 예상 결과를 확인할 수 있어요.
+          육상 공룡·익룡·해양 공룡 중 서로 다른 두 종을 고르세요. 다른 환경에 사는 원종끼리도 합성할
+          수 있어요.
         </p>
       )}
       {quote && !error && (
@@ -302,6 +407,10 @@ function Quote({
                 {quote.registered ? '조합 재현' : '새 조합 실험'} · {number.format(quote.gold)}골드
                 · {formatDuration(quote.durationSeconds * 1000)}
               </p>
+              <p className="hybrid-lab__stats">
+                합성 성공률 {Math.round(quote.successChance * 100)}% · {quote.attempt}번째 시도 ·{' '}
+                {quote.guaranteedAttempt}번째 확정
+              </p>
               {quote.alreadyDeveloped !== undefined && (
                 <p className="hybrid-lab__muted">
                   {quote.alreadyDeveloped
@@ -311,7 +420,12 @@ function Quote({
               )}
             </>
           )}
-          {quote.habitats && <HabitatAdvice options={quote.habitats} quote={quote} />}
+          {quote.habitats && (
+            <HabitatAdvice
+              options={quote.habitats}
+              pendingAffinity={(quote.design?.species.habitat.length ?? 0) > 1}
+            />
+          )}
           {quote.ingredients.length > 0 && (
             <dl className="hybrid-lab__ingredients">
               {quote.ingredients.map((item) => (
@@ -333,12 +447,6 @@ function Quote({
                 </div>
               ))}
             </dl>
-          )}
-          {quote.design && (
-            <p className="hybrid-lab__stats">
-              {quote.attempt}번째 시도 · 성공률 {Math.round(quote.successChance * 100)}% ·{' '}
-              {quote.guaranteedAttempt}번째 확정
-            </p>
           )}
           {stats && (
             <details>
@@ -433,6 +541,8 @@ function ExperimentJob({
         {artwork && <img src={hybridArtworkUrl(artwork.idleUrl)} alt="" />}
         <div>
           <h2>{species.nameKo} 탄생</h2>
+          <HybridAppearance speciesId={species.id} name={species.nameKo} {...artwork} />
+          <HybridHabitats lineage={job.design} />
           <p className="hybrid-lab__muted" role="status">
             연구 노트와 도감에 기록했어요.
           </p>
@@ -494,6 +604,7 @@ function ExperimentJob({
               ? `돌려받은 재료 · ${job.refunds.map(({ quality, material, amount }) => `${MATERIAL_QUALITY_LABELS[quality]} ${RESEARCH_MATERIAL_LABELS[material]} ${amount}개`).join(' · ')}`
               : '원종과 보유 재료를 확인한 뒤 다시 시도할 수 있어요.'}
           </p>
+          <p className="hybrid-lab__muted">합성에 쓴 두 부모는 그대로 남아요.</p>
           <button
             type="button"
             className="hybrid-lab__secondary"
@@ -522,6 +633,7 @@ function ExperimentJob({
             <time dateTime={job.readyAt}>· {formatFacilityCountdown(remaining)} 남음</time>
           )}
         </p>
+        <p className="hybrid-lab__muted">결과를 받기 전까지 두 부모는 방생할 수 없어요.</p>
       </div>
       {job.status === 'ready' && (
         <button className="hybrid-lab__action" type="button" disabled={busy} onClick={onClaim}>
@@ -628,6 +740,11 @@ function Notebook({
             )}
             <div>
               <LineageInfo lineage={document.lineage} />
+              <HybridAppearance
+                speciesId={document.lineage.species.id}
+                name={document.lineage.species.nameKo}
+                {...document.lineage.artwork}
+              />
               <p className="hybrid-lab__muted">
                 {sourceLabels[document.source]}
                 {document.author ? ` · 기록 ${document.author}` : ''}
@@ -813,7 +930,8 @@ export default function ExperimentalHybridPage() {
   const investmentKey = useLocation().state?.investmentKey;
   const [draft] = useState<ExperimentalHybridSelection | undefined>(() => {
     if (typeof investmentKey === 'string') {
-      const [kind, one, two, rawFocus, tier] = investmentKey.split(':');
+      const [kind, one, two, rawFocus, tier, environment, rawQuality] = investmentKey.split(':');
+      const quality = Number(rawQuality);
       const focus = REPEAT_SYNTHESIS_FOCI.find((v) => v === rawFocus);
       if (
         kind === 'hybrid' &&
@@ -822,7 +940,16 @@ export default function ExperimentalHybridPage() {
         focus &&
         (tier === Rarity.EPIC || tier === Rarity.LEGENDARY)
       )
-        return { parentIds: [one, two], focus, tier };
+        return {
+          parentIds: [one, two],
+          focus,
+          tier,
+          guidance:
+            (environment === 'land' || environment === 'flight' || environment === 'water') &&
+            (quality === MaterialQuality.MIDDLE || quality === MaterialQuality.HIGH)
+              ? { environment, quality }
+              : undefined,
+        };
       return;
     }
     try {
@@ -837,10 +964,11 @@ export default function ExperimentalHybridPage() {
   const [focus, setFocus] = useState<RepeatSynthesisFocus>(draft?.focus ?? 'balanced');
   const [tier, setTier] = useState<ExperimentalHybridTier>(draft?.tier ?? Rarity.EPIC);
   const [stabilizer, setStabilizer] = useState(false);
+  const [guidance, setGuidance] = useState<HybridGuidance | undefined>(draft?.guidance);
   useEffect(() => {
     if (parentIds.every(Boolean))
-      sessionStorage.setItem(draftKey, JSON.stringify({ parentIds, tier, focus }));
-  }, [parentIds, tier, focus, draftKey]);
+      sessionStorage.setItem(draftKey, JSON.stringify({ parentIds, tier, focus, guidance }));
+  }, [parentIds, tier, focus, guidance, draftKey]);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
   const pending = useRef<{ signature: string; id: string }>();
   const startPlacement = useGameStore((state) => state.startPlacement);
@@ -850,9 +978,29 @@ export default function ExperimentalHybridPage() {
   const hasParents = !!state && new Set(state.parents.map(({ speciesId }) => speciesId)).size >= 2;
   const active =
     job?.status === 'incubating' || job?.status === 'generating' || job?.status === 'ready';
+  const [firstParent, secondParent] = parentIds.map((id) =>
+    parentSpecies(state?.parents ?? [], id),
+  );
+  const environments = [firstParent, secondParent].flatMap((parent) => {
+    const environment = parent && experimentalHybridEnvironment(parent);
+    return environment ? [environment] : [];
+  });
+  const mixed = new Set(environments).size === 2;
+  const selectedGuidance =
+    mixed && guidance && environments.includes(guidance.environment) ? guidance : undefined;
   const selection: ExperimentalHybridSelection | null =
-    state?.unlocked && tab === 'experiment' && parentIds.every(Boolean)
-      ? { parentIds, focus, tier, stabilizer }
+    state?.unlocked &&
+    tab === 'experiment' &&
+    firstParent &&
+    secondParent &&
+    canPairExperimentalHybridParents(firstParent, secondParent)
+      ? {
+          parentIds,
+          focus,
+          tier,
+          stabilizer,
+          ...(selectedGuidance && { guidance: selectedGuidance }),
+        }
       : null;
   const quote = useExperimentalHybridQuote(selection);
   useEffect(() => {
@@ -864,7 +1012,13 @@ export default function ExperimentalHybridPage() {
       JSON.stringify({
         title: '최근 합성 · ' + result.design.species.nameKo,
         gold: result.gold,
-        key: ['hybrid', ...target.parentIds, target.focus, target.tier].join(':'),
+        key: [
+          'hybrid',
+          ...target.parentIds,
+          target.focus,
+          target.tier,
+          ...(target.guidance ? [target.guidance.environment, target.guidance.quality] : []),
+        ].join(':'),
       }),
     );
   }, [quote.data, draftKey]);
@@ -874,6 +1028,7 @@ export default function ExperimentalHybridPage() {
     setParentIds(s.parentIds);
     setFocus(s.focus);
     setStabilizer(!!s.stabilizer);
+    setGuidance(s.guidance);
     setPreparing(true);
   }
   function prepareNext() {
@@ -918,6 +1073,7 @@ export default function ExperimentalHybridPage() {
         '',
     );
     setFocus(lineage.focus);
+    setGuidance(undefined);
     setTier(lineage.species.rarity === Rarity.LEGENDARY ? Rarity.LEGENDARY : Rarity.EPIC);
     setParentIds([parents[0] ?? '', parents[1] ?? '']);
     if (parents.some((id) => !id))
@@ -1034,20 +1190,28 @@ export default function ExperimentalHybridPage() {
                 <section>
                   <h2>{active ? '다음 실험의 원종과 성향' : '원종과 성향 선택'}</h2>
                   <fieldset disabled={action.isPending || !hasParents}>
-                    <ParentSelect
-                      label="첫 번째 원종"
-                      parents={state.parents}
-                      selected={parentIds[0]}
-                      other={parentIds[1]}
-                      onChange={(id) => setParentIds([id, parentIds[1]])}
-                    />
-                    <ParentSelect
-                      label="두 번째 원종"
-                      parents={state.parents}
-                      selected={parentIds[1]}
-                      other={parentIds[0]}
-                      onChange={(id) => setParentIds([parentIds[0], id])}
-                    />
+                    <div className="hybrid-lab__choices hybrid-lab__parents">
+                      <ParentSelect
+                        label="첫 번째 원종"
+                        parents={state.parents}
+                        selected={parentIds[0]}
+                        other={parentIds[1]}
+                        onChange={(id) => {
+                          setParentIds([id, parentIds[1]]);
+                          setGuidance(undefined);
+                        }}
+                      />
+                      <ParentSelect
+                        label="두 번째 원종"
+                        parents={state.parents}
+                        selected={parentIds[1]}
+                        other={parentIds[0]}
+                        onChange={(id) => {
+                          setParentIds([parentIds[0], id]);
+                          setGuidance(undefined);
+                        }}
+                      />
+                    </div>
                     <div className="hybrid-lab__choices">
                       <label className="hybrid-lab__field">
                         성향
@@ -1073,6 +1237,14 @@ export default function ExperimentalHybridPage() {
                         </select>
                       </label>
                     </div>
+                    {mixed && (
+                      <GuidanceField
+                        environments={environments}
+                        value={selectedGuidance}
+                        onChange={setGuidance}
+                        quote={quote.data}
+                      />
+                    )}
                     <label className="hybrid-lab__check">
                       <input
                         type="checkbox"
@@ -1082,6 +1254,11 @@ export default function ExperimentalHybridPage() {
                       안정제 1개 사용
                     </label>
                   </fieldset>
+                  {hasParents && (
+                    <p className="hybrid-lab__muted">
+                      합성에 실패해도 두 부모는 남아요. 결과를 받은 뒤에 방생할 수 있어요.
+                    </p>
+                  )}
                   {!hasParents && (
                     <Link className="hybrid-lab__secondary" to="/exploration">
                       원종을 찾으러 탐험으로

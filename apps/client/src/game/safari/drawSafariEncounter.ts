@@ -8,34 +8,19 @@ import {
   type SafariSnapshot,
 } from './safariEncounter';
 
-const assetBase = '/assets/safari-encounter';
-
-const textures = {
-  habitat: 'waterhole.webp',
-  trex: 'trex.webp',
-  stego: 'stegosaurus.webp',
-  jeep: 'jeep.webp',
-  robot: 'robot.webp',
-} as const;
-
-export type SafariAssets = Record<keyof typeof textures, HTMLImageElement>;
+export type SafariImageUrls = Record<'trex' | 'stego' | 'habitat' | 'robot' | 'jeep', string>;
+export type SafariAssets = Record<keyof SafariImageUrls, HTMLImageElement>;
 export type SafariCamera = Point & { zoom: number };
 
 export function defaultSafariCamera(): SafariCamera {
   return { x: SAFARI_SCENE.width / 2, y: 336, zoom: 1 };
 }
 
-export const SAFARI_SOUND_URLS = {
-  warning: `${assetBase}/warning.mp3`,
-  impact: `${assetBase}/impact.mp3`,
-  intervene: `${assetBase}/intervene.mp3`,
-} as const;
-
-export async function loadSafariAssets(): Promise<SafariAssets> {
+export async function loadSafariAssets(images: SafariImageUrls): Promise<SafariAssets> {
   const pairs = await Promise.all(
-    Object.entries(textures).map(async ([name, path]) => {
+    Object.entries(images).map(async ([name, path]) => {
       const image = new Image();
-      image.src = `${assetBase}/${path}`;
+      image.src = path;
       await image.decode();
       if (name === 'trex' || name === 'stego') {
         const { columns, rows, frameWidth, frameHeight } = SAFARI_SCENE;

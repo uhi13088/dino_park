@@ -26,12 +26,9 @@ import {
   SECONDARY_FENCE_HEIGHT,
 } from '@game/engine/SafariBarrierVisual';
 import {
-  dinosaurRasterArtwork,
   getBuildingArtworkSpan,
   getBuildingGroundAnchor,
   getBuildingRasterArtwork,
-  getCompletedBuildingArtworkLevel,
-  safariGatePylonArtwork,
   SAFARI_CARNIVORE_FENCE_HEIGHT,
 } from '@game/parkArtwork';
 import {
@@ -54,12 +51,7 @@ export const safariMapArt = {
   sea: '/assets/environment/coastal-water.webp',
   shrub: '/assets/environment/forest-understory.webp',
   jeep: '/assets/safari-encounter/jeep.webp',
-  gatePylon: safariGatePylonArtwork.path,
 };
-
-export function safariDinosaurArt(speciesId: string): string | undefined {
-  return dinosaurRasterArtwork.get(speciesId)?.path;
-}
 
 const edges = [
   { across: { x: 0, y: -1 }, from: [-0.5, -0.5], to: [0.5, -0.5] },
@@ -129,46 +121,6 @@ function sprite(
   if (flip) ctx.scale(-1, 1);
   ctx.drawImage(image, -width / 2, -height * anchor, width, height);
   ctx.restore();
-}
-
-const shadowMasks = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
-
-function dinosaurShadow(
-  ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement | undefined,
-  point: ScreenPoint,
-  width: number,
-  flipped: boolean,
-) {
-  if (image) {
-    let mask = shadowMasks.get(image);
-    if (!mask) {
-      const surface = document.createElement('canvas');
-      surface.width = image.naturalWidth;
-      surface.height = image.naturalHeight;
-      const ink = surface.getContext('2d');
-      if (ink) {
-        ink.drawImage(image, 0, 0);
-        ink.globalCompositeOperation = 'source-in';
-        ink.fillStyle = '#252f1d';
-        ink.fillRect(0, 0, surface.width, surface.height);
-        mask = surface;
-        shadowMasks.set(image, surface);
-      }
-    }
-    if (mask) {
-      const height = (width * mask.height) / mask.width;
-      ctx.save();
-      ctx.translate(point.x + 1, point.y + 2);
-      ctx.transform(flipped ? -0.86 : 0.86, 0.04, -0.48, -0.27, 0, 0);
-      ctx.globalAlpha = 0.32;
-      ctx.filter = 'blur(1.5px)';
-      ctx.drawImage(mask, -width / 2, -height * 0.89, width, height);
-      ctx.restore();
-    }
-  }
-  ellipse(ctx, { x: point.x + 5, y: point.y + 2 }, width * 0.25, width * 0.064, '#27321c45');
-  ellipse(ctx, { x: point.x + 3, y: point.y + 0.5 }, width * 0.16, width * 0.033, '#202c1c75');
 }
 
 function herbivoreFence(
@@ -309,28 +261,6 @@ function drawGateDoors(
     line(ctx, foot, end, '#24332b', 2.4, 1);
     line(ctx, end, raised(end, height), '#304138', 3.15);
   }
-}
-
-function drawGatePylon(
-  ctx: CanvasRenderingContext2D,
-  images: Images,
-  foot: ScreenPoint,
-  mirror: boolean,
-) {
-  if (!images.has(safariMapArt.gatePylon)) {
-    steelColumn(ctx, foot, SAFARI_CARNIVORE_FENCE_HEIGHT + 13, 7);
-    return;
-  }
-  ellipse(ctx, { x: foot.x + 6, y: foot.y + 2 }, 14, 5.2, '#2c382b75');
-  sprite(
-    ctx,
-    images,
-    safariMapArt.gatePylon,
-    foot,
-    safariGatePylonArtwork.width,
-    safariGatePylonArtwork.groundAnchorY,
-    mirror,
-  );
 }
 
 function drawGateBeam(ctx: CanvasRenderingContext2D, a: ScreenPoint, b: ScreenPoint) {
@@ -589,10 +519,10 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
             depth: Math.max(posts[0].y, posts[1].y) + 5,
             draw: () => drawGateBeam(ctx, posts[0], posts[1]),
           });
-          for (const [index, foot] of posts.entries()) {
+          for (const foot of posts) {
             layers.push({
               depth: foot.y + 11,
-              draw: () => drawGatePylon(ctx, images, foot, index === 1),
+              draw: () => steelColumn(ctx, foot, SAFARI_CARNIVORE_FENCE_HEIGHT + 13, 7),
             });
           }
         } else {
@@ -625,7 +555,7 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
       tourView?.zoneKind === kind
         ? tourView.sightings
         : getSafariDinosaurPositions(draft.zones[kind], heavy ? route : undefined);
-    for (const [index, { dinosaurId, tile }] of animals.entries()) {
+    for (const { dinosaurId, tile } of animals) {
       const dinosaur = safari.dinosaurs.find((dino) => dino.id === dinosaurId);
       if (!dinosaur) continue;
       const p = gridToScreen(tile.x, tile.y);
@@ -640,16 +570,9 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
           ? -13
           : 0;
       const at = { x: p.x + offset, y: p.y + 6 };
-      const art = safariDinosaurArt(dinosaur.speciesId);
-      const flipped = index % 2 === 1;
       layers.push({
         depth: at.y + 0.1,
-        draw: () => {
-          const width = dinosaur.speciesId === 'tyrannosaurus-rex' ? 113 : 91;
-          dinosaurShadow(ctx, art ? images.get(art) : undefined, at, width, flipped);
-          sprite(ctx, images, art, at, width, 0.89, flipped);
-          if (!art) marker(ctx, dinosaur.name.slice(0, 1), at, '#52634c', 1.2);
-        },
+        draw: () => marker(ctx, dinosaur.name.slice(0, 1), at, '#52634c', 1.2),
       });
     }
   }
@@ -741,10 +664,7 @@ export function drawSafariPark(ctx: CanvasRenderingContext2D, scene: Scene) {
       });
       continue;
     }
-    const art = getBuildingRasterArtwork(
-      building.typeId,
-      getCompletedBuildingArtworkLevel(building),
-    );
+    const art = getBuildingRasterArtwork(building.typeId);
     const image = art && images.get(art.path);
     if (!art || !image) continue;
     const width = ISO_CONFIG.TILE_WIDTH * getBuildingArtworkSpan(size);

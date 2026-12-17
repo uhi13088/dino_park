@@ -200,7 +200,7 @@ export default function ParkHarborPanel({
         )}
         {resort?.unlocked && resortType && (
           <section className="park-harbor__resort" aria-labelledby="park-harbor-resort-title">
-            <img src={buildingArtwork(resortType.id, 1)} alt="" />
+            <img src={buildingArtwork(resortType.id)} alt="" />
             <div>
               <h3 id="park-harbor-resort-title">소형 리조트</h3>
               <ParkResortStatus resort={resort} />

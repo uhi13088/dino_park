@@ -1,7 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { DinosaurCodexEntry, DinosaurCodexResponse } from '@dino-park/shared';
+import {
+  DinosaurOrigin,
+  type DinosaurCodexEntry,
+  type DinosaurCodexResponse,
+} from '@dino-park/shared';
 import {
   DINOSAUR_DATA,
+  experimentalHybridHabitatRequirements,
+  getBuildingById,
   getCodexAcquisition,
   getCodexHabitatName,
   getCodexImageUrl,
@@ -50,6 +56,13 @@ export class DinosaurCodexService {
           skipDuplicates: true,
         });
       }
+      // Read pending eggs first. Claiming a hatch registers its species in the
+      // same transaction that removes it from the pending queue.
+      const eggs = await tx.hatchingQueue.findMany({
+        where: { userId, completed: false, speciesId: { not: null } },
+        select: { speciesId: true },
+      });
+      const pending = new Set(eggs.map(({ speciesId }) => speciesId));
       const registrations = await tx.dinosaurCollection.findMany({ where: { parkId: park.id } });
       const registered = new Map(
         registrations.map((entry) => [entry.speciesId, entry.firstCollectedAt]),
@@ -73,6 +86,7 @@ export class DinosaurCodexService {
           acquisition: getCodexAcquisition(species),
           recipe: recipe ? { ...recipe, ...SYNTHESIS_RULES[species.rarity] } : null,
           collection: {
+            discovered: registered.has(species.id) || pending.has(species.id),
             collected: registered.has(species.id),
             ownedCount: owned.get(species.id) ?? 0,
             firstCollectedAt: registered.get(species.id)?.toISOString() ?? null,
@@ -103,11 +117,18 @@ export class DinosaurCodexService {
             origin: getDinosaurOrigin(species),
             size: species.size,
             description: species.description,
-            habitatNames: [...new Set(species.habitat.map(getCodexHabitatName))],
+            habitatNames: experimentalHybridHabitatRequirements(species).map(
+              ({ typeId, minimumLevel }) => {
+                const name = getBuildingById(typeId)?.nameKo ?? getCodexHabitatName(typeId);
+                return minimumLevel > 1 ? `${name} Lv.${minimumLevel} 이상` : name;
+              },
+            ),
             popularity: species.stats.popularity,
             maintenanceCost: species.stats.maintenanceCost,
             hatchTimeMs: 0,
             imageUrl: artwork?.idleUrl ?? null,
+            sheetUrl: artwork?.sheetUrl,
+            modelUrl: artwork?.modelUrl,
             acquisition: {
               title: '실험 합성',
               description: 'DNA 연구소의 연구 노트에서 조합법을 열어 재현할 수 있어요.',
@@ -126,6 +147,7 @@ export class DinosaurCodexService {
                 }
               : null,
             collection: {
+              discovered: true,
               collected: true,
               ownedCount: owned.get(species.id) ?? 0,
               firstCollectedAt: registered.get(species.id)?.toISOString() ?? null,
@@ -134,10 +156,13 @@ export class DinosaurCodexService {
         }
       }
       const listed = new Set(entries.map((entry) => entry.speciesId));
+      const natural = entries.filter((entry) => entry.origin === DinosaurOrigin.NATURAL);
       return {
         entries,
         summary: {
           totalSpecies: DINOSAUR_DATA.length,
+          discoveredNaturalSpecies: natural.filter((entry) => entry.collection.discovered).length,
+          collectedNaturalSpecies: natural.filter((entry) => entry.collection.collected).length,
           collectedSpecies: entries.filter(
             (entry) => !entry.experimental && entry.collection.collected,
           ).length,

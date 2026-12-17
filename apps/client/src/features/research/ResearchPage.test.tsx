@@ -7,6 +7,7 @@ import ResearchPage from './ResearchPage';
 const mocks = vi.hoisted(() => ({ state: vi.fn(), start: vi.fn(), upgrade: vi.fn() }));
 vi.mock('@/api/queries/research', () => ({
   useResearch: mocks.state,
+  useReleaseResearchFunds: () => ({}),
   useStartTechnologyResearch: () => ({ mutateAsync: mocks.start }),
 }));
 vi.mock('@/api', () => ({
@@ -158,5 +159,32 @@ describe('scout-gate research', () => {
     fireEvent.click(screen.getByRole('button', { name: '금고 한도 늘리기' }));
     expect(screen.getByRole('heading', { name: '파크 금고' })).toBeVisible();
     expect(screen.getByText('필요 Lv.3')).toBeVisible();
+  });
+});
+
+it('reserves only the chosen study together with the upgrade and shows total costs', () => {
+  const state = structuredClone(initial);
+  const next = state.facilities[0].next!;
+  next.researchOptions = [
+    {
+      technologyId: 'exp-field-mapping',
+      level: 1,
+      name: '현장 지도화',
+      costs,
+      durationSeconds: 60,
+      startsAt: state.serverNow,
+      completesAt: state.serverNow,
+    },
+  ];
+  open(state, '/research?facility=research-dna-lab');
+  const picker = screen.getByRole('combobox', { name: /완공 후 연구/ });
+  expect(picker).toHaveValue('');
+  fireEvent.change(picker, { target: { value: 'exp-field-mapping' } });
+  expect(screen.getByText(/800골드 · 목재 10개 · 석재 10개/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /강화 · 연구 예약/ }));
+  expect(mocks.upgrade).toHaveBeenCalledWith({
+    id: 'lab',
+    targetLevel: 2,
+    research: { technologyId: 'exp-field-mapping', level: 1 },
   });
 });

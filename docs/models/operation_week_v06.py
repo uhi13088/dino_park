@@ -48,8 +48,8 @@ SESSION_WINDOWS = ((0, 60), (240, 330), (720, 740))
 RETURN_WINDOWS = ((0, 20), (720, 740))
 ASSUMPTIONS = [
     '첫날 개장 준비부터 시작해 0~60분, 240~330분, 720~740분에 접속한다. 2~7일은 0~20분과 720~740분에 접속한다.',
-    '개장 중에는 금고가 찰 때까지 손님을 받는다. 접속 중에는 한 명당 3골드, 비접속 중에는 한 명당 1골드를 받는다. 파크 Lv.8부터 비접속 입장과 유지비의 속도가 달라진다. 돌봄과 진행 중인 작업의 시간은 비접속 때도 흐른다.',
-    '입장과 유지비를 15초 단위로 상태를 갱신하고, 구간 안에서는 사건 발생 순서대로 정산한다. 유료 입장 하나마다 금고 여유를 확인한다.',
+    '개장 중에는 금고가 찰 때까지 손님을 받는다. 접속 여부와 관계없이 유료 입장 한 명당 3골드를 받는다. 비접속 시 유료 입장 속도는 접속 중의 최대 ⅓이다. 파크 Lv.8부터 비접속 입장 속도와 유지비에 레벨별 보정이 적용된다. 돌봄과 진행 중인 작업의 시간은 비접속 때도 흐른다.',
+    '이 표는 정문 대기열에 손님이 계속 있다는 가정으로 15초마다 입장과 유지비를 계산한다. 유료 입장 하나마다 금고 여유를 확인한다.',
     '기본 자재·사료 재고는 0이다. 시작 전시·호환 서식지·안전시설·방문객 길은 적법하게 배치됐다고 가정한다. 초원에는 파라와 이구아노돈을 전시하고 두 부모는 보유만 한다. 첫 영웅은 하이브리드 서식지에 전시한다.',
     '원종과 합성 결과의 수령 시 건강 상태는 행복100·배고픔0 가정이다. 현행 급식 회복과 상태 악화 수치를 사용한다. 접속 중 허기50 이상 또는 출발과 합성에 조건이 필요한 때 급식한다.',
     '기본 탐험가 1명을 사용한다. 파견 시간은 게임에 설정된 목표별 시간을 적용하며, 비접속 중에 귀환하면 다음 접속에서 보고서를 받는다.',
@@ -327,8 +327,12 @@ class Week:
         if not online and self.level >= 8:
             share = (0.8, 0.55, 0.35)[min(self.level-8, 2)]
             factor = float(P['offline_midgame_factor'])
-            visitors = min(visitors, max(8, visitors * share)) * factor
+            base = min(visitors, max(8, visitors * share)) * factor
+            boost = float(effect.value("ops-offline", self.tech["ops-offline"])) / 100
+            visitors = min(visitors, base + visitors * boost)
             upkeep_factor *= factor
+        if not online:
+            visitors /= float(P['offline_paid_divisor'])
         if self.gold >= self.gold_capacity:
             self.day['cap_minutes'] += STEP / 60
             return

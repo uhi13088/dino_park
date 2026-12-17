@@ -3,19 +3,37 @@ import { getParkEntranceLaneOffset } from '@dino-park/game-data';
 import {
   getIslandHarborPoints,
   PARK_HARBOR,
+  type ParkGateTraffic,
+  type ParkGateVisit,
   type ParkIslandLayout,
   type ParkOperationsResponse,
 } from '@dino-park/shared';
 import { projectIslandArt } from './IslandWorld';
 import { interpolateHarborPoint } from './ParkHarborRoute';
+import { tileWidth, tileDepth } from './ClaySpace';
 
 type Point = { x: number; y: number };
 type Harbor = NonNullable<ParkOperationsResponse['harbor']>;
 type EntranceLanes = { index: number; lanes: number; spanAxis: Point };
-export type HarborGuestRoute = { arrival: Point[]; departure: Point[]; gate?: EntranceLanes };
+export type HarborGuestRoute = {
+  arrival: Point[];
+  departure: Point[];
+  gate?: EntranceLanes;
+  destination?: { id: string; visitors: number; shop?: boolean };
+};
 type TimedLeg = { from: Point; to: Point; endSeconds: number };
 type TimedPath = { legs: TimedLeg[]; seconds: number; start: Point };
 type EntranceQueue = { stopAt: number; waitSeconds: number; gateAt: number; offset: Point };
+type Passage = {
+  progress: number;
+  dx: number;
+  dy: number;
+  stage: 'landed' | 'gate' | 'inside' | 'exhibit' | 'returning';
+  side?: number;
+  seat?: number;
+  scale?: number;
+};
+type FirstVisit = { elapsed: number; arrivesAt: number; representatives: number };
 type Voyage = {
   elapsed: number;
   inbound: TimedPath | null;
@@ -34,7 +52,7 @@ type Ferry = {
   guests: PIXI.Graphics[];
   // Shared visual state. Progress runs from the boarding plank (0) to the
   // gate (1) so curved 3D paths can use the same schedule as the map.
-  passage: { progress: number; dx: number; dy: number }[];
+  passage: Passage[];
   sailing: number;
   size: Harbor['shipSize'];
   passengerLimit: number;
@@ -66,6 +84,7 @@ function getBerths(layout: ParkIslandLayout) {
 }
 
 const SAIL_SECONDS = 7;
+const LANDING_DELAY = PARK_HARBOR.landingMs / 1000 - SAIL_SECONDS;
 const GUEST_SPACING_SECONDS = 0.7;
 const VIEWING_SECONDS = 8;
 const ARRIVAL_SPEED = 99;
@@ -128,7 +147,12 @@ function sampleWalk(path: TimedPath, seconds: number): Point {
   return path.legs.at(-1)?.to ?? path.start;
 }
 
-function entranceQueues(gate: EntranceLanes, gateAt: number, passengers: number): EntranceQueue[] {
+function entranceQueues(
+  gate: EntranceLanes,
+  gateAt: number,
+  passengers: number,
+  ticketInterval?: number,
+): EntranceQueue[] {
   const frontAt = Math.max(0, gateAt - QUEUE_FRONT_DISTANCE / ARRIVAL_SPEED);
   const firstRelease = frontAt + (passengers - 1) * GUEST_SPACING_SECONDS + QUEUE_OPEN_SECONDS;
   const lanes = Math.min(passengers, gate.lanes);
@@ -143,7 +167,10 @@ function entranceQueues(gate: EntranceLanes, gateAt: number, passengers: number)
     const offset = getParkEntranceLaneOffset(gate.lanes, lane);
     return {
       stopAt,
-      waitSeconds: releaseAt - index * GUEST_SPACING_SECONDS - stopAt,
+      waitSeconds:
+        ticketInterval === undefined
+          ? releaseAt - index * GUEST_SPACING_SECONDS - stopAt
+          : (index + 1) * ticketInterval - index * GUEST_SPACING_SECONDS,
       gateAt,
       offset: { x: gate.spanAxis.x * offset, y: gate.spanAxis.y * offset },
     };
@@ -232,6 +259,20 @@ export class ParkHarbor {
   private roundTripSeconds: number = PARK_HARBOR.roundTripSeconds;
   private admissionsPerMinute = Infinity;
   private layout: ParkIslandLayout = 'legacy';
+  private opening?: FirstVisit;
+  private manifest?: GateManifest;
+
+  get hasManifest() {
+    return !!this.manifest;
+  }
+
+  isViewing(id: string) {
+    return this.manifest?.viewing.has(id) ?? false;
+  }
+
+  get firstVisit(): Readonly<FirstVisit> | undefined {
+    return this.opening;
+  }
 
   get crossings(): readonly Readonly<Ferry>[] {
     return this.ferries;
@@ -254,8 +295,10 @@ export class ParkHarbor {
     this.roundTripSeconds = harbor?.roundTripSeconds ?? PARK_HARBOR.roundTripSeconds;
     this.admissionsPerMinute = admissionsPerMinute;
     this.layout = layout;
-    const shipKey = harbor ? `${layout}:${harbor.shipSize}:${harbor.shipCount}` : '';
-    if (this.shipKey !== shipKey) {
+    const live = harbor?.traffic;
+    const shipKey = harbor ? `${layout}:${harbor.shipSize}:${harbor.shipCount}:${!!live}` : '';
+    const fleetChanged = this.shipKey !== shipKey;
+    if (fleetChanged) {
       this.shipKey = shipKey;
       for (const ferry of this.ferries) {
         ferry.hull.destroy({ children: true });
@@ -265,12 +308,22 @@ export class ParkHarbor {
       this.ferries = harbor
         ? getBerths(layout)
             .slice(0, harbor.shipCount)
-            .map((berth, index) => this.createFerry(berth, index, harbor.shipSize))
+            .map((berth, index) => this.createFerry(berth, index, harbor.shipSize, !!live))
         : [];
+      this.manifest = live
+        ? new GateManifest(this.traffic, this.ferries, this.reducedMotion)
+        : undefined;
+    }
+    if (this.manifest && live) {
+      this.opening = undefined;
+      this.manifest.sync(live, routes, layout);
+      this.update(0);
+      return;
     }
 
     const routeKey = JSON.stringify(routes);
-    if (routeKey !== this.routeKey) {
+    const routeChanged = routeKey !== this.routeKey;
+    if (routeChanged) {
       this.routeKey = routeKey;
       this.routes = routes;
       for (const ferry of this.ferries) ferry.voyage = null;
@@ -293,11 +346,41 @@ export class ParkHarbor {
     }
     this.acceptsArrivals = acceptsArrivals;
     this.hasDepartures = hasDepartures;
+    // Rebuild from the opening epoch on a fresh load, not from each heartbeat.
+    // A delayed response must never send an already walking guest back to sea.
+    const elapsed = harbor?.openingElapsedSeconds;
+    if (!acceptsArrivals || !routes[0]?.gate || this.reducedMotion || !this.ferries.length) {
+      if (this.opening && !hasDepartures && this.ferries[0]) this.ferries[0].voyage = null;
+      this.opening = undefined;
+    } else if (elapsed !== undefined || this.opening) {
+      const target = Math.max(this.opening?.elapsed ?? 0, elapsed ?? 0);
+      if (!this.opening || fleetChanged || routeChanged) {
+        this.opening = { elapsed: 0, arrivesAt: Infinity, representatives: 0 };
+        for (const [index, ferry] of this.ferries.entries()) {
+          ferry.voyage = null;
+          ferry.cooldown = (index * this.roundTripSeconds) / 2;
+        }
+        this.update(0);
+      }
+      this.update((target - this.opening.elapsed) * 1000);
+      return;
+    }
     this.update(0);
   }
 
   update(deltaMs: number): void {
+    if (this.manifest) {
+      this.manifest.update(deltaMs);
+      for (const [index, ferry] of this.ferries.entries()) {
+        this.placeHull(ferry, this.manifest.sailing(index, this.roundTripSeconds));
+      }
+      return;
+    }
     const delta = this.reducedMotion ? 0 : deltaMs / 1000;
+    if (this.opening) {
+      this.opening.elapsed += delta;
+      if (this.opening.elapsed >= this.roundTripSeconds) this.opening = undefined;
+    }
     for (const [index, ferry] of this.ferries.entries()) {
       const route = this.routes[index % this.routes.length];
       if (
@@ -319,10 +402,22 @@ export class ParkHarbor {
         }
       }
       this.placeFerry(ferry);
+      if (this.opening && index === 0) {
+        this.opening.representatives = ferry.voyage
+          ? ferry.guests.filter(
+              (guest, i) => guest.visible && ferry.passage[i].stage !== 'returning',
+            ).length
+          : 0;
+      }
     }
   }
 
-  private createFerry(berth: Ferry['berth'], index: number, size: Harbor['shipSize']): Ferry {
+  private createFerry(
+    berth: Ferry['berth'],
+    index: number,
+    size: Harbor['shipSize'],
+    live: boolean,
+  ): Ferry {
     const hull = new PIXI.Container({
       eventMode: 'none',
       label: `crescent-bay-ferry-${index + 1}`,
@@ -358,7 +453,7 @@ export class ParkHarbor {
     }
     this.traffic.addChild(hull);
     const passengerLimit = size === 'large' ? 5 : 3;
-    const guests = Array.from({ length: passengerLimit }, (_, guestIndex) => {
+    const guests = Array.from({ length: live ? 0 : passengerLimit }, (_, guestIndex) => {
       const guest = createParkVisitor(guestIndex + index, 'ferry-passenger');
       guest.scale.set(1.55);
       this.traffic.addChild(guest);
@@ -393,8 +488,9 @@ export class ParkHarbor {
     const returnPier = [...pier].reverse();
     const outbound = timeWalk([...route.departure, ...returnPier], 92);
     const viewingSeconds = inbound ? VIEWING_SECONDS : 0;
-    const passengerBudget = Math.floor(
-      (this.admissionsPerMinute * this.roundTripSeconds) / (60 * this.ferries.length),
+    const passengerBudget = Math.max(
+      this.opening && this.admissionsPerMinute > 0 ? 1 : 0,
+      Math.floor((this.admissionsPerMinute * this.roundTripSeconds) / (60 * this.ferries.length)),
     );
     const passengers = inbound
       ? Math.min(passengerBudget, Math.max(ferry.passengerLimit, route.gate?.lanes ?? 1))
@@ -406,11 +502,37 @@ export class ParkHarbor {
       ferry.guests.push(guest);
     }
     const gate = route.gate;
-    const gateAt =
+    let gateAt =
       gate && inbound
         ? timeWalk(inboundPoints.slice(0, pier.length + gate.index + 1), ARRIVAL_SPEED).seconds
         : 0;
-    const queues = gateAt && gate ? entranceQueues(gate, gateAt, passengers) : [];
+    const opening =
+      this.opening && ferry === this.ferries[0] && inbound && gateAt ? this.opening : undefined;
+    if (opening && inbound) {
+      // The two island projections have different pier distances. Fit only the
+      // approach to the server clock, retaining normal walking speed inside.
+      const walkSeconds = PARK_HARBOR.openingTravelSeconds - SAIL_SECONDS - LANDING_DELAY;
+      const change = walkSeconds - gateAt;
+      for (const leg of inbound.legs) {
+        leg.endSeconds += change * Math.min(1, leg.endSeconds / gateAt);
+      }
+      inbound.seconds += change;
+      gateAt = walkSeconds;
+    }
+    // These are representative passengers. Keep a visibly moving queue even
+    // when a fractional admission rate spans multiple sailings.
+    const ticketInterval = Math.max(
+      GUEST_SPACING_SECONDS,
+      Math.min(5, 60 / Math.max(1, this.admissionsPerMinute)),
+    );
+    const queues =
+      gateAt && gate
+        ? entranceQueues(gate, gateAt, passengers, opening ? ticketInterval : undefined)
+        : [];
+    if (opening && inbound) {
+      opening.arrivesAt =
+        SAIL_SECONDS + LANDING_DELAY + inbound.seconds + (queues[0]?.waitSeconds ?? 0);
+    }
     const lastGuestDelay = Math.max(
       0,
       ...Array.from(
@@ -440,8 +562,8 @@ export class ParkHarbor {
     };
   }
 
-  private placeFerry(ferry: Ferry): void {
-    const { voyage, berth, hull, wake, ramp, sprite, guests } = ferry;
+  private placeHull(ferry: Ferry, voyage: Pick<Voyage, 'elapsed' | 'sailsAt'> | null): void {
+    const { berth, hull, wake, ramp, sprite } = ferry;
     hull.visible = !!voyage || !ferry.hasSailed;
     const returning = Boolean(voyage && voyage.elapsed >= voyage.sailsAt);
     const sailing = Boolean(voyage && (returning || voyage.elapsed < SAIL_SECONDS));
@@ -477,9 +599,14 @@ export class ParkHarbor {
         .lineTo(163 * side, 9)
         .stroke({ color: 0xc3f1e7, width: 3, alpha: 0.63, cap: 'round' });
     }
+  }
 
+  private placeFerry(ferry: Ferry): void {
+    const { voyage, guests } = ferry;
+    this.placeHull(ferry, voyage);
     for (const [index, guest] of guests.entries()) {
-      const walkAt = (voyage?.elapsed ?? 0) - SAIL_SECONDS - 0.15 - index * GUEST_SPACING_SECONDS;
+      const walkAt =
+        (voyage?.elapsed ?? 0) - SAIL_SECONDS - LANDING_DELAY - index * GUEST_SPACING_SECONDS;
       const queue = voyage?.queues[index];
       const waitSeconds = queue?.waitSeconds ?? 0;
       const departureAt =
@@ -518,7 +645,12 @@ export class ParkHarbor {
         point.x + naturalOffset + (queue?.offset.x ?? 0) * laneBlend,
         point.y + (queue?.offset.y ?? 0) * laneBlend,
       );
-      const passage = (ferry.passage[index] ??= { progress: -1, dx: 0, dy: 0 });
+      const passage: Passage = (ferry.passage[index] ??= {
+        progress: -1,
+        dx: 0,
+        dy: 0,
+        stage: 'landed',
+      });
       const timeLeft = departureAt + voyage.outbound.seconds - walkAt;
       passage.progress =
         walkingIn && queue && inboundAt <= queue.gateAt
@@ -528,7 +660,297 @@ export class ParkHarbor {
             : -1;
       passage.dx = guest.x - point.x;
       passage.dy = guest.y - point.y;
+      if (watching) passage.stage = 'exhibit';
+      else if (walkingIn && queue && inboundAt < queue.gateAt) {
+        passage.stage = waiting || walkAt >= queue.stopAt ? 'gate' : 'landed';
+      } else if (!walkingIn && passage.progress >= 0) passage.stage = 'returning';
+      else passage.stage = 'inside';
       guest.scale.y = 1.55 * (watching || waiting ? 1 : 1 + Math.sin(walkAt * 15) * 0.06);
     }
+  }
+}
+
+// A manifest is authoritative for admission. A local clock may advance the
+// ferry and the queue between snapshots, but it can never issue a ticket.
+type Stop = {
+  id: string;
+  capacity: number;
+  shop: boolean;
+  arrival: TimedPath;
+  departure: TimedPath;
+  slots: Set<number>;
+};
+type Rider = {
+  guest: PIXI.Graphics;
+  passage: Passage;
+  ship: number;
+  landAt: number;
+  rank: number;
+  previousRank: number;
+  movedAt: number;
+  ticket?: ParkGateVisit;
+  releaseAt: number;
+  stop?: Stop;
+  slot: number;
+};
+
+const APPROACH_MS = PARK_HARBOR.openingTravelSeconds * 1000 - PARK_HARBOR.landingMs;
+const clamp = (n: number) => Math.min(1, Math.max(0, n));
+
+function rankAt(rider: Rider, at: number) {
+  const fraction = clamp(
+    (at - rider.movedAt) / (270 * Math.max(1, Math.abs(rider.rank - rider.previousRank))),
+  );
+  return rider.previousRank + (rider.rank - rider.previousRank) * fraction;
+}
+
+// Keep a clear exit lane. The head of each queue meets its own window;
+// the remainder winds left and right, following the actual approach.
+function queueSlot(rank: number, lanes: number, spacing: number) {
+  if (rank < lanes)
+    return {
+      depth: 0,
+      side: (rank - (lanes - 1) / 2) * Math.min(0.55, 1.05 / Math.max(1, lanes - 1)),
+    };
+  const place = rank - lanes;
+  const row = 1 + Math.floor(place / 6);
+  return { depth: row * spacing, side: (row % 2 ? 1 : -1) * ((place % 6) - 2.5) * 0.218 };
+}
+
+/** Move laterally in the ground plane, not along a fixed screen axis. */
+function onRoad(rider: Rider, path: TimedPath, fraction: number, side: number) {
+  const point = sampleWalk(path, fraction * path.seconds);
+  const direction = fraction >= 0.998 ? -1 : 1;
+  const ahead = sampleWalk(path, (fraction + direction * 0.002) * path.seconds);
+  const x = (ahead.x - point.x) / tileWidth;
+  const y = (ahead.y - point.y) / tileDepth;
+  const distance = Math.hypot(x, y) || 1;
+  const width = (direction * side) / distance;
+  rider.guest.position.set(point.x + y * width * tileWidth, point.y - x * width * tileDepth);
+  rider.passage.side = side;
+}
+
+class GateManifest {
+  readonly viewing = new Set<string>();
+  private riders = new Map<string, Rider>();
+  private approaches: TimedPath[] = [];
+  private ships: number[] = [];
+  private lanes = 1;
+  private at = 0;
+  private packetAt = -Infinity;
+  private spacing = 0.34;
+
+  constructor(
+    private readonly layer: PIXI.Container,
+    private readonly ferries: Ferry[],
+    private readonly still: boolean,
+  ) {}
+
+  sync(snapshot: ParkGateTraffic, routes: readonly HarborGuestRoute[], layout: ParkIslandLayout) {
+    if (snapshot.at < this.packetAt) return;
+    const fresh = this.packetAt === -Infinity;
+    this.at = Math.max(snapshot.at, this.at);
+    this.packetAt = snapshot.at;
+    const first = routes[0];
+    if (first?.gate) {
+      const outside = first.arrival.slice(0, first.gate.index + 1);
+      this.lanes = first.gate.lanes;
+      this.approaches = this.ferries.map(({ berth }) =>
+        timeWalk(
+          [boardingPoint(berth), berth.landing, getIslandHarborPoints(layout).head, ...outside],
+          1,
+        ),
+      );
+    }
+    const stops = routes.flatMap(({ arrival, departure, destination, gate }) => {
+      if (!gate || arrival.length <= gate.index + 1) return [];
+      const id = destination?.id ?? 'road';
+      return [
+        {
+          id,
+          capacity: destination?.visitors ?? 0,
+          shop: !!destination?.shop,
+          arrival: timeWalk(arrival.slice(gate.index), 84),
+          departure: timeWalk(departure.slice(0, departure.length - gate.index), 80),
+          slots: new Set<number>(),
+        },
+      ];
+    });
+    for (const ferry of this.ferries) {
+      ferry.guests.length = ferry.passage.length = 0;
+    }
+    const next = new Map<string, Rider>();
+    const obtain = (departAt: number, seat: number, ship: number) => {
+      const key = departAt + ':' + seat;
+      const known = next.get(key);
+      if (known) return known;
+      const rider: Rider = this.riders.get(key) ?? {
+        guest: this.layer.addChild(createParkVisitor(seat, 'ferry-passenger')),
+        passage: { progress: 0, dx: 0, dy: 0, stage: 'landed', seat },
+        ship: this.ferries[ship] ? ship : 0,
+        rank: -1,
+        previousRank: -1,
+        movedAt: this.at,
+        landAt: departAt + PARK_HARBOR.landingMs,
+        releaseAt: 0,
+        slot: -1,
+      };
+      next.set(key, rider);
+      const ferry = this.ferries[rider.ship];
+      ferry.guests.push(rider.guest);
+      ferry.passage.push(rider.passage);
+      return rider;
+    };
+    const voyages = [...snapshot.voyages].sort((a, b) => a.departAt - b.departAt);
+    const paid = new Set(snapshot.visits.map((v) => v.departAt + ':' + v.seat));
+    let rank = 0;
+    for (const { ship, departAt, count, processed, intervalMs } of voyages) {
+      this.ships[ship] = departAt;
+      for (let seat = processed; seat < count; seat++) {
+        if (paid.has(departAt + ':' + seat)) continue;
+        const rider = obtain(departAt, seat, ship);
+        rider.landAt = departAt + PARK_HARBOR.landingMs + seat * intervalMs;
+        if (rider.rank !== rank) {
+          rider.previousRank = rider.rank < 0 ? rank : rankAt(rider, this.at);
+          rider.rank = rank;
+          rider.movedAt = this.at;
+        }
+        rank++;
+      }
+    }
+    this.spacing = Math.min(0.34, 65 / Math.max(1, rank));
+    let released = 0;
+    for (const ticket of [...snapshot.visits].sort((a, b) => a.enteredAt - b.enteredAt)) {
+      const { departAt, seat } = ticket;
+      const ship = voyages.find((v) => v.departAt === departAt)?.ship ?? 0;
+      const rider = obtain(departAt, seat, ship);
+      if (!rider.ticket) {
+        // On a reconnect, resume at the server's actual point in the visit.
+        // On a live confirmation, walk from the very same place in line.
+        const entering = !fresh && !this.still && departAt !== 0 && ticket.leavesAt > this.at;
+        if (entering) {
+          const current = Math.max(0, rankAt(rider, this.at));
+          rider.rank = rider.previousRank = current;
+          rider.movedAt = this.at;
+          rider.releaseAt = this.at + 420 + 240 * released++ + current * 90;
+        } else rider.releaseAt = ticket.enteredAt;
+      }
+      rider.ticket = ticket;
+      const old = rider.stop;
+      let stop = stops.find((s) => s.id === old?.id);
+      if (!stop && !old) {
+        // Attribute each person to a single destination. A shop customer
+        // uses their existing ticket instead of adding a second character.
+        stop = stops.find((s) => s.shop && s.slots.size < s.capacity);
+        if (!stop) {
+          for (const candidate of stops) {
+            if (candidate.shop) continue;
+            if (
+              !stop ||
+              candidate.capacity - candidate.slots.size > stop.capacity - stop.slots.size
+            )
+              stop = candidate;
+          }
+        }
+      }
+      if (stop) {
+        if (rider.slot < 0 || stop.slots.has(rider.slot)) {
+          rider.slot = 0;
+          while (stop.slots.has(rider.slot)) rider.slot++;
+        }
+        stop.slots.add(rider.slot);
+        rider.stop = stop;
+      }
+    }
+    for (const [key, rider] of this.riders) if (!next.has(key)) rider.guest.destroy();
+    this.riders = next;
+  }
+
+  sailing(index: number, roundTrip: number) {
+    const start = this.ships[index];
+    if (start === undefined) return null;
+    this.ferries[index].hasSailed = true;
+    const elapsed = (this.at - start) / 1000;
+    return elapsed < 0 || elapsed >= roundTrip
+      ? null
+      : { elapsed, sailsAt: roundTrip - SAIL_SECONDS };
+  }
+
+  update(deltaMs: number) {
+    if (!this.still) this.at += deltaMs;
+    this.viewing.clear();
+    for (const rider of this.riders.values()) {
+      const { guest, passage, ticket, ship, stop } = rider;
+      const pier = this.approaches[ship];
+      const outside = !ticket || this.at < rider.releaseAt;
+      const returning = ticket && this.at >= ticket.leavesAt;
+      guest.visible = outside
+        ? !!pier && this.at >= rider.landAt
+        : returning
+          ? !!pier && this.at < ticket.leavesAt + PARK_HARBOR.returnWalkMs
+          : !!stop;
+      if (!guest.visible) continue;
+      if (outside) this.approach(rider, pier);
+      else if (returning) {
+        passage.stage = 'returning';
+        passage.progress = 1 - (this.at - ticket.leavesAt) / PARK_HARBOR.returnWalkMs;
+        onRoad(rider, pier, passage.progress, 0.65);
+      } else if (stop && ticket) {
+        this.visit(rider, stop, ticket);
+      }
+      passage.scale =
+        passage.stage === 'gate'
+          ? Math.min(0.78, this.spacing * 2.4)
+          : passage.stage === 'exhibit'
+            ? 0.74
+            : 0.9;
+      guest.scale.set(1.55 * passage.scale);
+    }
+  }
+
+  private approach(rider: Rider, pier: TimedPath) {
+    const progress = clamp((this.at - rider.landAt) / APPROACH_MS);
+    const place = Math.max(0, rankAt(rider, this.at));
+    const rank = Math.floor(place);
+    const a = queueSlot(rank, this.lanes, this.spacing);
+    const b = queueSlot(rank + 1, this.lanes, this.spacing);
+    const depth = a.depth + (b.depth - a.depth) * (place - rank);
+    const side = a.side + (b.side - a.side) * (place - rank);
+    const release = rider.ticket
+      ? clamp((this.at - rider.movedAt) / (rider.releaseAt - rider.movedAt))
+      : 0;
+    rider.passage.stage = progress < 1 ? 'landed' : 'gate';
+    rider.passage.progress = progress * (1 - ((0.8 + depth) / 15) * (1 - release));
+    const offset = ((rider.passage.seat! % 3) - 1) * 0.32;
+    const blend = clamp((progress - 0.72) / 0.28);
+    onRoad(rider, pier, rider.passage.progress, (offset + (side - offset) * blend) * (1 - release));
+  }
+
+  private visit(rider: Rider, stop: Stop, ticket: ParkGateVisit) {
+    const { passage, slot, releaseAt } = rider;
+    const duration = Math.max(1, ticket.leavesAt - releaseAt);
+    const inbound = Math.min(duration * 0.35, stop.arrival.seconds * 1000);
+    const outbound = Math.min(duration * 0.35, stop.departure.seconds * 1000);
+    const elapsed = this.at - releaseAt;
+    const remaining = ticket.leavesAt - this.at;
+    const col = slot % 3;
+    const row = Math.floor(slot / 3);
+    const offset = (col - 1) * 0.25;
+    passage.progress = -1;
+    if (remaining <= outbound) {
+      passage.stage = 'inside';
+      onRoad(rider, stop.departure, 1 - remaining / outbound, offset);
+      return;
+    }
+    // Fill the viewing frontage from the destination back along the road.
+    // Before leaving, walk to the start of the exit path without cutting corners.
+    const stagger = Math.min(0.77, (row * 0.19) / Math.max(0.01, stop.arrival.seconds));
+    const position = Math.min(
+      inbound ? elapsed / inbound : 1,
+      1 - stagger * clamp((remaining - outbound) / Math.max(1000, row * 190)),
+    );
+    passage.stage = elapsed < inbound ? 'inside' : 'exhibit';
+    if (passage.stage === 'exhibit') this.viewing.add(stop.id);
+    onRoad(rider, stop.arrival, position, offset * clamp(elapsed / 600));
   }
 }

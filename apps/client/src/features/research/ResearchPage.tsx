@@ -1,4 +1,4 @@
-import { rankEffectText } from '@dino-park/game-data';
+import { getScoutMission, rankEffectText } from '@dino-park/game-data';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -10,12 +10,17 @@ import {
 } from '@dino-park/game-data';
 import type {
   ResearchCosts,
+  TechnologyPrerequisite,
   ResearchFacilityState,
   ResearchStateResponse,
   ResearchTechnologyState,
 } from '@dino-park/shared';
 import { useCompleteBuilding, useUpgradeBuilding } from '@/api';
-import { useResearch, useStartTechnologyResearch } from '@/api/queries/research';
+import {
+  useResearch,
+  useStartTechnologyResearch,
+  useReleaseResearchFunds,
+} from '@/api/queries/research';
 import { Button } from '@/components/ui';
 import { useAuthStore, useGameStore, useUIStore } from '@/stores';
 import {
@@ -111,7 +116,17 @@ function CostLine({ costs }: { costs: ResearchCosts }) {
   );
 }
 
-function ResearchQueue({ queue, now }: { queue: ResearchStateResponse['queue']; now: number }) {
+function ResearchQueue({
+  queue,
+  now,
+  busy,
+  release,
+}: {
+  busy: boolean;
+  release: (id?: string) => void;
+  queue: ResearchStateResponse['queue'];
+  now: number;
+}) {
   return (
     <section className="research-page__queue" aria-label="연구원 현황">
       <strong>
@@ -125,6 +140,34 @@ function ResearchQueue({ queue, now }: { queue: ResearchStateResponse['queue']; 
           </span>
         );
       })}
+      {queue.reservation && (
+        <span>
+          예약 · {queue.reservation.name} Lv.{queue.reservation.level} ·{' '}
+          {duration(timeUntil(queue.reservation.startsAt, now))} 뒤 시작{' '}
+          <button
+            className="research-page__route"
+            type="button"
+            disabled={busy}
+            onClick={() => release(queue.reservation!.id)}
+          >
+            예약 취소 · 연구비 반환
+          </button>
+        </span>
+      )}
+      {queue.refund && (
+        <div>
+          보관 한도 초과 · 반환 대기
+          <CostLine costs={queue.refund} />
+          <button
+            className="research-page__route"
+            type="button"
+            disabled={busy}
+            onClick={() => release()}
+          >
+            남은 자원 받기
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -307,12 +350,27 @@ function FacilityDetail({
   requestedRank: number;
   busy: boolean;
   onBuild: (typeId: string) => void;
-  onUpgrade: (id: string, targetLevel: number) => void;
+  onUpgrade: (id: string, targetLevel: number, research?: TechnologyPrerequisite) => void;
   onComplete: (id: string) => void;
   onSelectTech: (id: string, level: number) => void;
   onSelectFacility: (id: string, level?: number) => void;
 }) {
   const { next, building, completedLevel } = facility;
+  const [params] = useSearchParams();
+  const [choice, setChoice] = useState('');
+  const priority =
+    params.get('goalTech') ?? getScoutMission(params.get('mission') ?? '')?.gate?.research?.id;
+  const options = [...(next?.researchOptions ?? [])].sort(
+    (a, b) => Number(b.technologyId === priority) - Number(a.technologyId === priority),
+  );
+  const selected = options.find((o) => o.technologyId === choice);
+  const total = next &&
+    selected && {
+      gold: next.costs.gold + selected.costs.gold,
+      wood: next.costs.wood + selected.costs.wood,
+      stone: next.costs.stone + selected.costs.stone,
+      metal: next.costs.metal + selected.costs.metal,
+    };
   const neededFacility = next && capacityFacility(next.costs, state);
   const prerequisite = next?.prerequisite;
   const underConstruction =
@@ -356,6 +414,50 @@ function FacilityDetail({
               <p className="research-page__reason">{next.unavailableReason}</p>
             )}
           </div>
+          {building && options.length > 0 && (
+            <div className="research-page__booking">
+              <label htmlFor="reservation">완공 후 연구 · 선택 사항</label>
+              <p>
+                새로 열리는 연구 {options.length}건 ·{' '}
+                {options
+                  .slice(0, 2)
+                  .map((o) => o.name)
+                  .join(' · ')}
+              </p>
+              <select
+                id="reservation"
+                value={choice}
+                disabled={busy}
+                onChange={(e) => setChoice(e.currentTarget.value)}
+              >
+                <option value="">강화만 진행</option>
+                {options.map((o) => (
+                  <option key={o.technologyId} value={o.technologyId}>
+                    {o.technologyId === priority ? '목표 · ' : ''}
+                    {o.name} Lv.{o.level}
+                    {o.unavailableReason ? ' (조건 확인)' : ''}
+                  </option>
+                ))}
+              </select>
+              {selected && total && (
+                <>
+                  <p>{rankEffectText(selected.technologyId, selected.level)}</p>
+                  <p>연구 {duration(selected.durationSeconds)}</p>
+                  <CostLine costs={selected.costs} />
+                  <strong>공사와 연구 합계</strong>
+                  <CostLine costs={total} />
+                  {selected.unavailableReason ? (
+                    <p className="research-page__reason">{selected.unavailableReason}</p>
+                  ) : (
+                    <p>
+                      {duration(timeUntil(selected.completesAt, now))} 후 완료 예정 · 연구비는 미리
+                      보관하며 시작 전 취소할 수 있어요.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           <div className="research-page__actions">
             {prerequisite && prerequisite.completedLevel < prerequisite.level && (
               <button
@@ -396,12 +498,25 @@ function FacilityDetail({
               </Link>
             )}
             <Button
-              disabled={busy || !!next.unavailableReason}
+              disabled={
+                busy ||
+                !!next.unavailableReason ||
+                !!selected?.unavailableReason ||
+                (!!choice && !selected)
+              }
               onClick={() =>
-                building ? onUpgrade(building.id, next.level) : onBuild(facility.typeId)
+                building
+                  ? onUpgrade(
+                      building.id,
+                      next.level,
+                      selected && { technologyId: selected.technologyId, level: selected.level },
+                    )
+                  : onBuild(facility.typeId)
               }
             >
-              {building ? `Lv.${next.level} 강화` : '파크에 건설 배치'}
+              {building
+                ? `Lv.${next.level} 강화` + (selected ? ' · 연구 예약' : '')
+                : '파크에 건설 배치'}
             </Button>
           </div>
         </>
@@ -420,6 +535,7 @@ export default function ResearchPage() {
   const { closeModal, closeSidePanel, openSidePanel } = useUIStore();
   const query = useResearch();
   const start = useStartTechnologyResearch();
+  const release = useReleaseResearchFunds();
   const upgrade = useUpgradeBuilding();
   const complete = useCompleteBuilding();
   const [clock, setClock] = useState(Date.now);
@@ -435,7 +551,15 @@ export default function ResearchPage() {
 
   if (!authenticated) return <Navigate to="/" replace />;
   const returnParams = new URLSearchParams();
-  for (const key of ['mission', 'spot', 'stage', 'from', 'returnChapter', 'returnTo']) {
+  for (const key of [
+    'mission',
+    'spot',
+    'candidate',
+    'stage',
+    'from',
+    'returnChapter',
+    'returnTo',
+  ]) {
     const value = params.get(key);
     if (value) returnParams.set(key, value);
   }
@@ -473,9 +597,11 @@ export default function ResearchPage() {
   const now = state
     ? Date.parse(state.serverNow) + Math.max(0, clock - query.dataUpdatedAt)
     : clock;
-  const busy = start.isPending || upgrade.isPending || complete.isPending;
+  const busy = release.isPending || start.isPending || upgrade.isPending || complete.isPending;
   const pick = (key: 'technology' | 'facility' | 'family', id: string, rank?: number) => {
     const next = new URLSearchParams(returnParams);
+    if (key === 'facility' && id === RESEARCH_LAB_ID && (researchId || params.get('goalTech')))
+      next.set('goalTech', researchId ?? params.get('goalTech')!);
     next.set(key, id);
     if (rank) next.set('level', String(rank));
     setError(undefined);
@@ -537,7 +663,12 @@ export default function ResearchPage() {
               시설
             </button>
           </nav>
-          <ResearchQueue queue={state.queue} now={now} />
+          <ResearchQueue
+            queue={state.queue}
+            now={now}
+            busy={busy}
+            release={(id) => void act(() => release.mutateAsync(id))}
+          />
           <div className="research-page__body">
             {facilityId ? (
               <>
@@ -556,6 +687,9 @@ export default function ResearchPage() {
                 </div>
                 {facility && (
                   <FacilityDetail
+                    key={
+                      facility.typeId + facility.completedLevel + (facility.building?.status ?? '')
+                    }
                     facility={facility}
                     state={state}
                     now={now}
@@ -567,8 +701,10 @@ export default function ResearchPage() {
                       startPlacement({ type: 'building', typeId });
                       navigate('/park');
                     }}
-                    onUpgrade={(id, targetLevel) =>
-                      void act(() => upgrade.mutateAsync({ id, targetLevel }))
+                    onUpgrade={(id, targetLevel, research) =>
+                      void act(() =>
+                        upgrade.mutateAsync({ id, targetLevel, ...(research && { research }) }),
+                      )
                     }
                     onComplete={(id) => void act(() => complete.mutateAsync(id))}
                     onSelectTech={(id, level) => pick('technology', id, level)}

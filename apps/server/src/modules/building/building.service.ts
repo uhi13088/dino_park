@@ -1,3 +1,10 @@
+import {
+  reserveResearch,
+  reservedLab,
+  expediteReservedResearch,
+} from '../research/research-reservation';
+import { readResearch } from '../research/read-research';
+import type { TechnologyPrerequisite } from '@dino-park/shared';
 import { changeSupport, scheduleSupport } from '../great-figure/support-work';
 import { profileAt, shortened, support } from '../great-figure/figure-support';
 import {
@@ -44,6 +51,7 @@ import {
 } from '../great-figure/great-figure-qualification';
 import {
   activeAt,
+  admissionAtTile,
   admissionResearch,
   giantPastureIssue,
   admissionSnapshot,
@@ -51,6 +59,7 @@ import {
   contains,
   exhibitSafetyIssue,
   parkExhibitRiskPoints,
+  parkSecurity,
   type AdmissionWorld,
   type Tile,
 } from '../park/park-admission.logic';
@@ -69,6 +78,10 @@ import {
   PARK_LEVEL_SEVEN_GROWTH,
   SECURITY_CENTER_LEVEL_TWO_UPGRADE,
   SECURITY_CENTER_TYPE_ID,
+  AVIARY_ID,
+  MARINE_AQUARIUM_TYPE_ID,
+  exhibitFacilityPlan,
+  exhibitFacilityRequirement,
   calculateMiraBuildingGold,
   getBuildingById,
   getEarlyProductionRecipe,
@@ -96,14 +109,6 @@ import {
   saveMiraConstruction,
   scheduleMiraConstruction,
 } from './mira-construction-queue';
-
-function getSecurityCenterUpgrade(typeId: string, targetLevel: number) {
-  if (
-    typeId === SECURITY_CENTER_TYPE_ID &&
-    targetLevel === SECURITY_CENTER_LEVEL_TWO_UPGRADE.targetLevel
-  )
-    return SECURITY_CENTER_LEVEL_TWO_UPGRADE;
-}
 
 const securityCenterUpgradeReceiptId = (buildingId: string) =>
   `building-upgrade:security-center:2:${buildingId}`;
@@ -177,7 +182,9 @@ export class BuildingService {
   ) {}
 
   private assertExhibitionRoute(park: AdmissionWorld, buildingId: string, now: number) {
-    if (!hasExhibitionRoute(admissionSnapshot(park, now), buildingId))
+    const building = park.buildings.find((b) => b.id === buildingId)!;
+    const tile = { x: building.positionX, y: building.positionY };
+    if (!hasExhibitionRoute(admissionAtTile(park, now, tile), buildingId))
       throw new BadRequestException(
         '입구에서 관람대와 서식지까지 길이 이어지는 곳을 선택해주세요.',
       );
@@ -209,7 +216,7 @@ export class BuildingService {
       },
     });
     const at = Date.now();
-    const before = admissionSnapshot(park, at);
+    const before = admissionAtTile(park, at, tile);
     if (park.level < type.unlockCondition.parkLevel)
       return describeExhibitPlacement(
         before,
@@ -245,7 +252,7 @@ export class BuildingService {
       updatedAt: new Date(at),
     };
     const buildings = [...park.buildings, building];
-    const empty = admissionSnapshot({ ...park, buildings }, at);
+    const empty = admissionAtTile({ ...park, buildings }, at, tile);
     if (requiresExhibitionRoute(typeId) && !hasExhibitionRoute(empty, building.id))
       return describeExhibitPlacement(
         before,
@@ -274,7 +281,7 @@ export class BuildingService {
       dinosaur && habitatMatchesSpecies(resolveDinosaurSpecies(dinosaur), building);
     if (!compatible)
       return describeExhibitPlacement(before, null, '이 서식지에 맞는 보유 공룡을 선택해주세요.');
-    if (dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID && !park.isOpen)
+    if (dinosaur.speciesId === FIRST_HYBRID_SPECIES_ID && !park.isOpen && !empty.isBranch)
       return describeExhibitPlacement(before, null, '파크를 개장한 뒤 이 공룡을 전시할 수 있어요.');
     const safetyIssue = exhibitSafetyIssue({ ...park, buildings }, dinosaur, tile, at);
     if (safetyIssue) return describeExhibitPlacement(before, null, safetyIssue);
@@ -285,7 +292,7 @@ export class BuildingService {
     const dinosaurs = park.dinosaurs.map((other) =>
       other.id === dinosaurId ? projectedExhibitDinosaur(other, park, tile, at) : other,
     );
-    const after = admissionSnapshot({ ...park, buildings, dinosaurs }, at);
+    const after = admissionAtTile({ ...park, buildings, dinosaurs }, at, tile);
     return {
       ...describeExhibitPlacement(before, after),
       exhibit: projectExhibitCrowd(before, after, building.id, at),
@@ -466,15 +473,20 @@ export class BuildingService {
         updatedAt: settledAt,
       };
       const preview = { ...park, buildings: [...park.buildings, proposed] };
+      const tile = { x: positionX, y: positionY };
       if (typeId === PARK_ADMISSION.platformTypeId) {
-        const after = admissionSnapshot(preview, now);
-        if (!after.canOpen || !after.connectedPlatformIds.includes(proposed.id))
+        const after = admissionAtTile(preview, now, tile);
+        // A remote park may start with a platform, then build its first high-security habitat.
+        if (
+          (!after.canOpen && !after.isBranch) ||
+          !after.connectedPlatformIds.includes(proposed.id)
+        )
           throw new BadRequestException('입구와 서식지에 방문객 길이 이어지는 곳에 지어주세요.');
       }
       if (getEarlyProductionRecipe(typeId) || facility || materials || research) {
-        const before = admissionSnapshot(park, now);
+        const before = admissionAtTile(park, now, tile);
         if (requiresExhibitionRoute(typeId)) this.assertExhibitionRoute(preview, proposed.id, now);
-        if (before.canOpen && !admissionSnapshot(preview, now).canOpen)
+        if (before.canOpen && !admissionAtTile(preview, now, tile).canOpen)
           throw new BadRequestException('방문객 길을 막지 않는 위치에 시설을 놓아주세요.');
       }
       const localStock =
@@ -531,7 +543,7 @@ export class BuildingService {
         const currency = await tx.currency.findUniqueOrThrow({ where: { userId } });
         await tx.transaction.create({
           data: {
-            ...(facility
+            ...(facility || typeId === AVIARY_ID
               ? { id: researchFacilityReceiptId(building.id, 1) }
               : cost !== baseGold
                 ? { id: miraBuildingReceiptId(building.id, 1) }
@@ -595,7 +607,7 @@ export class BuildingService {
       );
       const building = await tx.building.findUnique({
         where: { id: buildingId },
-        include: { park: { select: BUILDING_PARK_DETAILS } },
+        include: { park: { select: { ...BUILDING_PARK_DETAILS, researchReservation: true } } },
       });
       if (!building) throw new NotFoundException('건물을 찾을 수 없습니다.');
       if (building.park.userId !== userId)
@@ -612,8 +624,9 @@ export class BuildingService {
         throw new BadRequestException('예약한 공사가 시작되면 즉시 완료할 수 있어요.');
       if (
         building.status === BuildingStatus.UPGRADING &&
-        (getResearchFacilityUpgrade(building.typeId, building.level)?.minimumDurationSeconds ?? 0) >
-          0
+        (getResearchFacilityUpgrade(building.typeId, building.level)?.minimumDurationSeconds ??
+          exhibitFacilityPlan(building.typeId, building.level)?.minimumDurationSeconds ??
+          0) > 0
       )
         throw new BadRequestException('이 강화는 공사 시간이 지나면 완공돼요.');
       if (
@@ -636,6 +649,7 @@ export class BuildingService {
         building.status === BuildingStatus.CONSTRUCTING
       )
         await initializePassiveProduction(tx, building.id, settledAt);
+      await expediteReservedResearch(tx, building.park, userId, buildingId, settledAt);
       await releaseMiraConstruction(tx, building.park, building, settledAt);
       await recordParkActions(tx, building.park, [
         {
@@ -653,7 +667,15 @@ export class BuildingService {
   /**
    * 건물 업그레이드
    */
-  async upgrade(buildingId: string, userId: string, targetLevel?: number, reserve?: boolean) {
+  async upgrade(
+    buildingId: string,
+    userId: string,
+    targetLevel?: number,
+    reserve?: boolean,
+    research?: TechnologyPrerequisite,
+  ) {
+    if (research && !targetLevel)
+      throw new BadRequestException('예약할 연구소의 강화 단계를 확인해주세요.');
     return this.prisma.$transaction(async (tx) => {
       const { settledAt, recoveryOpening } = await this.operations.settleInTransaction(
         tx,
@@ -685,19 +707,30 @@ export class BuildingService {
         throw new BadRequestException('현재 준비된 최대 레벨입니다.');
       const isPlatform = building.typeId === PARK_ADMISSION.platformTypeId;
       const platformUpgrade = isPlatform ? getViewingPlatformUpgrade(nextLevel) : undefined;
-      const securityUpgrade = getSecurityCenterUpgrade(building.typeId, nextLevel);
+      const exhibitPlan = exhibitFacilityPlan(building.typeId, nextLevel);
+      const securityUpgrade = building.typeId === SECURITY_CENTER_TYPE_ID && nextLevel === 2;
       const entranceUpgrade =
         building.typeId === PARK_ADMISSION.entranceTypeId
           ? getParkEntranceUpgrade(nextLevel)
           : undefined;
       if (entranceUpgrade && building.park.level < entranceUpgrade.parkLevel)
         throw new BadRequestException(`파크 Lv.${entranceUpgrade.parkLevel}부터 강화할 수 있어요.`);
-      const configuredUpgrade = platformUpgrade ?? securityUpgrade ?? entranceUpgrade;
+      const configuredUpgrade = platformUpgrade ?? exhibitPlan ?? entranceUpgrade;
       const facility = getResearchFacilityUpgrade(building.typeId, nextLevel);
       const claimedFirstHero =
-        platformUpgrade?.materials.metal || facility?.afterFirstHero
+        platformUpgrade?.materials.metal || facility?.afterFirstHero || exhibitPlan?.afterFirstHero
           ? await hasClaimedFirstHero(tx, building.parkId)
           : undefined;
+      if (exhibitPlan) {
+        if (exhibitPlan.afterFirstHero && !claimedFirstHero)
+          throw new BadRequestException('첫 스테고케라톱스를 수령하세요.');
+        const required = exhibitFacilityRequirement(nextLevel);
+        const levels = researchAt(building.park.technologyResearch, settledAt.getTime());
+        if ((levels.get('ops-engineering') ?? 0) < required)
+          throw new BadRequestException('시설 고도화 Lv.' + required + ' 연구를 먼저 완료하세요.');
+      }
+      const minimumSeconds =
+        facility?.minimumDurationSeconds ?? exhibitPlan?.minimumDurationSeconds;
       if (platformUpgrade) {
         const block = getViewingPlatformProgressBlock(
           building.park.level,
@@ -741,7 +774,7 @@ export class BuildingService {
         calculateMiraBuildingGold(building.typeId, building.park.leaderId, baseGold),
         facility?.durationSeconds ?? configuredUpgrade?.seconds ?? genericUpgrade.seconds,
         facility ? researchFacilityMaterials(facility) : configuredUpgrade?.materials,
-        facility?.minimumDurationSeconds,
+        minimumSeconds,
       );
       const localStock = materials
         ? await this.resources.consumeMaterials(tx, building.park.id, materials)
@@ -763,7 +796,7 @@ export class BuildingService {
         (await tx.userGreatFigure?.findMany?.({ where: { userId } })) ?? [],
         'build',
       );
-      const upgradeTime = shortened(baseUpgradeTime, builder, facility?.minimumDurationSeconds);
+      const upgradeTime = shortened(baseUpgradeTime, builder, minimumSeconds);
       const completesAt = new Date(startsAt.getTime() + upgradeTime * 1000);
       if (upgradeTime < baseUpgradeTime)
         await scheduleSupport(
@@ -780,7 +813,7 @@ export class BuildingService {
       const currency = await tx.currency.findUniqueOrThrow({ where: { userId } });
       await tx.transaction.create({
         data: {
-          ...(facility
+          ...(facility || (exhibitPlan && !securityUpgrade)
             ? { id: researchFacilityReceiptId(buildingId, nextLevel) }
             : securityUpgrade
               ? { id: securityCenterUpgradeReceiptId(buildingId) }
@@ -795,6 +828,10 @@ export class BuildingService {
           balanceAfter: currency.gold,
         },
       });
+      if (research) {
+        const world = await readResearch(tx, userId, settledAt);
+        await reserveResearch(tx, this.resources, world, updated, completesAt, research);
+      }
       const queue = await saveMiraConstruction(
         tx,
         building.parkId,
@@ -864,7 +901,10 @@ export class BuildingService {
         return this.enrichBuildingData(updated, park);
       }
       if (
-        (building.typeId === FIRST_HYBRID_HABITAT_ID || buildingExtraTiles(building).length > 0) &&
+        (building.typeId === FIRST_HYBRID_HABITAT_ID ||
+          building.typeId === AVIARY_ID ||
+          building.typeId === MARINE_AQUARIUM_TYPE_ID ||
+          buildingExtraTiles(building).length > 0) &&
         park.dinosaurs.some(
           (dinosaur) =>
             dinosaur.isInPark &&
@@ -917,11 +957,17 @@ export class BuildingService {
       );
       const building = await tx.building.findUnique({
         where: { id: buildingId },
-        include: { park: { select: { ...BUILDING_PARK_DETAILS, resortService: true } } },
+        include: {
+          park: {
+            select: { ...BUILDING_PARK_DETAILS, resortService: true, researchReservation: true },
+          },
+        },
       });
       if (!building) throw new NotFoundException('건물을 찾을 수 없습니다.');
       if (building.park.userId !== userId)
         throw new ForbiddenException('이 건물에 접근할 권한이 없습니다.');
+      if (reservedLab(building.park.researchReservation) === buildingId)
+        throw new BadRequestException('연구 예약을 먼저 해제해주세요.');
       if ([PARK_ADMISSION.entranceTypeId, 'habitat-grassland'].includes(building.typeId))
         throw new BadRequestException(
           '기본 입구와 초원은 철거할 수 없어요. 무료 이동을 이용해주세요.',
@@ -939,13 +985,11 @@ export class BuildingService {
           where: { id: building.parkId },
           select: { buildings: true, dinosaurs: true, safariLayout: true },
         });
-        const hasAnotherCenter = park.buildings.some(
-          (other) =>
-            other.id !== buildingId &&
-            other.typeId === SECURITY_CENTER_TYPE_ID &&
-            activeAt(other, at),
+        const remaining = parkSecurity(
+          park.buildings.filter((other) => other.id !== buildingId),
+          at,
         );
-        if (!hasAnotherCenter && parkExhibitRiskPoints(park, at) > 0)
+        if (parkExhibitRiskPoints(park, at) > (remaining?.riskCapacity ?? 0))
           throw new BadRequestException('위험 공룡을 먼저 배치 대기로 옮겨주세요.');
       }
       if (
@@ -953,7 +997,12 @@ export class BuildingService {
         (await tx.productionJob.findUnique({ where: { activeSlot: building.id } }))
       )
         throw new BadRequestException('생산품을 먼저 수령한 뒤 시설을 철거해주세요.');
-      if (building.typeId === FIRST_HYBRID_HABITAT_ID || buildingExtraTiles(building).length > 0) {
+      if (
+        building.typeId === FIRST_HYBRID_HABITAT_ID ||
+        building.typeId === AVIARY_ID ||
+        building.typeId === MARINE_AQUARIUM_TYPE_ID ||
+        buildingExtraTiles(building).length > 0
+      ) {
         const dinosaurs = await tx.dinosaur.findMany({
           where: { parkId: building.parkId, isInPark: true },
         });
@@ -979,19 +1028,23 @@ export class BuildingService {
               select: { amount: true },
             })
           : null;
-      const facilityReceipts = getResearchFacilityUpgrade(building.typeId, 1)
-        ? await tx.transaction.findMany({
-            where: {
-              userId,
-              id: {
-                in: Array.from({ length: building.level }, (_, index) =>
-                  researchFacilityReceiptId(buildingId, index + 1),
-                ),
+      const facilityReceipts =
+        getResearchFacilityUpgrade(building.typeId, 1) ||
+        building.typeId === AVIARY_ID ||
+        building.typeId === MARINE_AQUARIUM_TYPE_ID ||
+        (building.typeId === SECURITY_CENTER_TYPE_ID && building.level >= 3)
+          ? await tx.transaction.findMany({
+              where: {
+                userId,
+                id: {
+                  in: Array.from({ length: building.level }, (_, index) =>
+                    researchFacilityReceiptId(buildingId, index + 1),
+                  ),
+                },
               },
-            },
-            select: { id: true, amount: true },
-          })
-        : [];
+              select: { id: true, amount: true },
+            })
+          : [];
       const facilityPaid = new Map(facilityReceipts.map(({ id, amount }) => [id, -amount]));
       const miraReceipts =
         building.park.leaderId === 'mira' && isMiraBuildingEligible(building.typeId)
@@ -1138,7 +1191,7 @@ export class BuildingService {
         ? building.typeId === PARK_ADMISSION.platformTypeId
           ? (getViewingPlatformUpgrade(nextLevel)?.gold ?? null)
           : (getResearchFacilityUpgrade(building.typeId, nextLevel)?.costs.gold ??
-            getSecurityCenterUpgrade(building.typeId, nextLevel)?.gold ??
+            exhibitFacilityPlan(building.typeId, nextLevel)?.gold ??
             getGenericBuildingUpgradeQuote(building.typeId, nextLevel).gold)
         : null;
 

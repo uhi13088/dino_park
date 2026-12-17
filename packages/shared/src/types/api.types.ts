@@ -613,6 +613,7 @@ export interface ParkShuttleResponse {
 
 /** Server-owned paid admission state; visitors drawn on the map are illustrative. */
 export interface ParkOperationsResponse {
+  security?: { used: number; capacity: number };
   starterFeedDinosaurId?: string;
   earlyParcel?: import('./park-rides.types').ParkParcelBounds | null;
   islandLayout?: Park['islandLayout'];

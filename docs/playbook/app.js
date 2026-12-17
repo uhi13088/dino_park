@@ -1,6 +1,19 @@
 'use strict';
-const { docs, tasks, dinosaurs, buildings, tech, figures, areas, artbook, version, date } =
-  window.BOOK;
+const {
+  docs,
+  tasks,
+  dinosaurs,
+  buildings,
+  tech,
+  figures,
+  leaders,
+  rides,
+  figureRules,
+  areas,
+  artbook,
+  version,
+  date,
+} = window.BOOK;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const h = (s) =>
@@ -17,6 +30,8 @@ const textOf = (html) =>
     .trim();
 const norm = (s) => String(s).toLowerCase().replace(/\s+/g, '');
 const paths = {
+  guide: 'M4 5q0-2 2-2h14v18H6q-2 0-2-2V5m0 14q0-2 2-2h14M9 3v9l3-2 3 2V3',
+  leaders: 'M3 6l5 5 4-8 4 8 5-5-2 11H5L3 6m3 15h12',
   home: 'M3 10 12 3l9 7v10H15v-7H9v7H3z',
   book: 'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
   task: 'M7 4H4v18h16V4h-3M8 2h8v5H8z M8 14l3 3 5-6',
@@ -41,7 +56,9 @@ const paths = {
 const icon = (id, w = 19) =>
   `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="${paths[id]}"/></svg>`;
 const nav = {
-  home: '플레이북 홈',
+  home: '플레이 가이드',
+  guide: '플레이 가이드',
+  leaders: '리더',
   book: '기획 문서',
   task: '구현 현황',
   dino: '공룡 도감',
@@ -53,9 +70,9 @@ const nav = {
   saved: '북마크',
 };
 const groups = {
-  둘러보기: ['home', 'book', 'task'],
-  '게임 데이터': ['dino', 'building', 'tech', 'areas', 'figures'],
-  자료실: ['art', 'saved'],
+  둘러보기: ['guide', 'saved'],
+  '게임 데이터': ['dino', 'building', 'tech', 'areas', 'leaders', 'figures'],
+  '제작 자료': ['book', 'art', 'task'],
 };
 const category = {
   herbivore: '초식',
@@ -65,7 +82,15 @@ const category = {
   marine: '해양',
 };
 const family = { ops: '운영', care: '사육', exp: '탐험', gene: '유전' };
-const catalog = { dino: dinosaurs, building: buildings, tech, areas, figures, art: artbook };
+const catalog = {
+  dino: dinosaurs,
+  building: buildings,
+  tech,
+  areas,
+  leaders,
+  figures,
+  art: artbook,
+};
 const docsList = Object.values(docs);
 const current = docsList.filter((d) => d.file.startsWith('docs/current/'));
 const pending = tasks.filter((t) => !t.done);
@@ -117,45 +142,36 @@ function facts(values) {
     '</dl>'
   );
 }
-const archives = `<div class="archive">${img('art/book.webp')}<div><strong>통합 가이드북</strong><small><a href="guidebook.pdf" target="_blank" rel="noopener">PDF 보기</a> · <a href="guidebook.docx" download>Word 받기</a></small></div></div>`;
+const archives = `<div class="archive">${img('art/book.webp')}<div><strong>플레이 가이드</strong><small>${link('guide/quick', '빠른 찾기')} · ${link('guide/index', '이름 색인')}</small></div></div>`;
 let saved = [];
 try {
   saved = JSON.parse(localStorage.getItem('dinopark.bookmarks')) || [];
 } catch {}
 let route, active, item, section, heading;
+function reading() {
+  return active === 'guide' || active === 'saved';
+}
 function navigation() {
-  $('#side').innerHTML =
-    link('home', `${img('art/book.webp')}<span>다이노파크<small>PLAYBOOK</small></span>`, 'brand') +
-    Object.entries(groups)
-      .map(
-        ([key, ids]) =>
-          `<div class="navgroup"><small>${key}</small>${ids.map((id) => link(id, icon(id) + nav[id] + (id === 'saved' && saved.length ? `<b>${saved.length}</b>` : ''), id === active ? 'active' : '')).join('')}</div>`,
-      )
-      .join('') +
-    archives;
+  $('#side').innerHTML = reading()
+    ? guideNavigation(route)
+    : link(
+        'home',
+        `${img('art/book.webp')}<span>다이노파크<small>PLAYBOOK</small></span>`,
+        'brand',
+      ) +
+      Object.entries(groups)
+        .map(
+          ([key, ids]) =>
+            `<div class="navgroup"><small>${key}</small>${ids.map((id) => link(id, icon(id) + nav[id] + (id === 'saved' && saved.length ? `<b>${saved.length}</b>` : ''), id === active ? 'active' : '')).join('')}</div>`,
+        )
+        .join('') +
+      archives;
+  $('#query').placeholder = reading()
+    ? '본문과 이름 색인 검색'
+    : '공룡, 연구, 위인, 제작 자료 검색';
   $('#top').innerHTML =
     `<button class="mobile" data-do="menu" aria-label="메뉴">${icon('menu', 22)}</button><div class="crumb">${link('home', '다이노파크')}${icon('right', 14)}${link(active, nav[active])}</div><button class="open-search" data-do="find" aria-label="통합 검색">${icon('search')}<span>플레이북 검색</span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button><button data-do="save" aria-label="북마크" title="북마크" aria-pressed="${saved.some((s) => s.route === route)}">${icon('saved', 21)}</button><button data-do="copy" aria-label="링크 복사" title="링크 복사">${icon('link', 21)}</button>`;
 }
-function home() {
-  const quick = [
-    ['dino', dinosaurs.length + '종', 'art/tyrannosaurus-rex/thumb.webp'],
-    ['building', sheets.length + '개 시트', 'art/operation-entrance-gate/thumb.webp'],
-    ['tech', tech.length + '개 기술', 'art/research-dna-lab/thumb.webp'],
-    ['areas', areas.length + '개 지역', 'art/explore.webp'],
-  ];
-  const focus = [
-    ['game-design', '게임 개요와 핵심 루프', 'book'],
-    ['story-progression', '첫 합성까지의 스토리', 'figures'],
-    ['park-progression', '파크 성장과 경험치', 'building'],
-    ['dna-and-collection', 'DNA 합성과 수집', 'tech'],
-  ];
-  return `<section class="hero"><div class="eyebrow"><i></i> 제작팀 가이드 <span>v${h(version)}</span></div><h1>다이노파크 플레이북</h1><p>게임 기획부터 밸런스, 에셋과 구현 현황까지</p>${link('doc/game-design', '게임 기획 읽기 ' + icon('arrow', 17), 'cta')}${link('art/park', '파크 전경 시안 ' + icon('open', 13), 'credit')}</section>
- <div class="bar"><h2>게임 데이터</h2>${jump('art', '에셋 보관함')}</div><div class="quick">${quick.map(([key, count, pic]) => link(key, `<b>${nav[key]}</b><span>${count}</span>${img(pic)}`, 'quickitem ' + key)).join('')}</div>
- <div class="twocol"><section><div class="bar"><h2>주요 기획</h2>${jump('book', '전체 문서')}</div><div class="panel">${focus.map(([id, name, key]) => row('doc/' + id, name, '', key)).join('')}</div></section>
- <section><div class="bar"><h2>구현 현황</h2>${jump('task', '작업 기록')}</div><div class="panel"><div class="status">${tag('완료 ' + (tasks.length - pending.length))}${tag('미완료 ' + pending.length, 'warm')}<small>TASK.md 기준</small></div>${[tasks[0], ...pending.slice(0, 2)].map((t) => row('task/' + t.id, t.title, '', t.done ? 'check' : 'clock')).join('')}</div></section></div>
- <footer>자료 생성 ${h(date)} · 기획 v${h(version)} · 제작팀 내부용</footer>`;
-}
-
 const searchable = [
   ...Object.entries(catalog).flatMap(([key, list]) =>
     list.map((o) => ({
@@ -174,6 +190,16 @@ const searchable = [
         o.recipe,
         o.space,
         o.effect,
+        o.benefit,
+        o.first,
+        o.english_name,
+        o.rarity,
+        o.unit,
+        o.earn,
+        o.pairs?.map((pair) => pair.name),
+        o.assignment_effect?.scope,
+        o.targets?.map((target) => target.title),
+        o.ride && '탑승 체험관',
         o.spots,
         o.role,
         o.recruitment?.appearance_condition,
@@ -185,6 +211,7 @@ const searchable = [
         .join(' '),
     })),
   ),
+  ...guideSearch(),
   ...docsList
     .filter((d) => d.id !== 'tasks')
     .flatMap((d) =>
@@ -194,7 +221,7 @@ const searchable = [
         label: docState(d) + ' · ' + nameOf(d),
         key: 'file',
         body: textOf(s.html),
-        legacy: d.group === '초기 자료',
+        legacy: d.group === '초기 자료' || d.group === '검토안',
       })),
     ),
   ...tasks.map((t) => ({
@@ -202,6 +229,7 @@ const searchable = [
     title: t.title,
     label: t.done ? '완료 기록' : '미완료 기록',
     body: textOf(t.details),
+    legacy: true,
     key: t.done ? 'check' : 'clock',
   })),
 ];
@@ -225,7 +253,7 @@ function overview() {
     );
   if (active === 'book')
     return (
-      intro(`현행 기획 ${current.length}개와 검토안, 초기 자료를 출처별로 구분했습니다.`) +
+      intro(`현행 기획 ${current.length}개와 제작 원본 안내, 작업 기록을 모았습니다.`) +
       filters(
         docsList.map((d) => d.group),
         '문서 제목 또는 본문 찾기',
@@ -241,13 +269,16 @@ function overview() {
     );
   const desc = {
     dino:
-      '획득표 순서로 정리한 ' +
+      '네 방향 제작 시트가 있는 ' +
       dinosaurs.length +
-      '종의 캐릭터 시트와 사육 기준. 신규 시트는 3D 제작 전 검토본입니다.',
-    building: `기본 시트 ${sheets.length - 1}장과 특별 시트 1장, 장식 및 기획 전용 시설을 포함합니다. 강화 기획과 코드 등록값은 따로 표시합니다.`,
-    tech: `${tech.length}개 기술의 선행 조건, 단계별 비용과 효과를 게임 데이터 기준으로 표시합니다.`,
-    areas: '공룡 발견과 재료 채집 지역마다 8개 스팟의 보상과 파견 조건을 확인할 수 있습니다.',
-    figures: `위인 ${figures.length}명의 영입 조건과 레벨별 보유·배정 효과를 모았습니다.`,
+      '종의 획득 경로와 사육 기준을 확인하세요. 탑승 가능한 종은 체험권 가격도 볼 수 있어요.',
+    building:
+      '시설별 역할과 강화 비용을 확인하세요. 시작 레벨과 목표 레벨을 고르면 필요한 자재와 골드가 표시돼요.',
+    tech: `DNA 연구소에서 연구 보기를 열면 ${tech.length}개 기술의 ${tech.flatMap((t) => t.ranks).length}단계를 확인할 수 있어요. 기술을 골라 선행 연구와 완료 효과를 살펴보세요.`,
+    areas: '지역마다 8개 스팟이 있어요. 조건을 갖추면 어느 곳이든 바로 파견할 수 있어요.',
+    leaders:
+      '파크 왼쪽 위 초상화를 눌러 첫 투자를 도울 리더를 고르세요. 한 번 선택하면 그 파크에 계속 남아요. 어느 리더로 시작해도 같은 위인을 영입할 수 있어요.',
+    figures: `파크 왼쪽 아래 위인에서 전체 위인을 열면 ${figures.length}명의 자격과 분야별 GP 잔액을 확인할 수 있어요. 인물을 골라 영입 조건과 점수 모으는 법을 살펴보세요.`,
     art: '캐릭터와 시설의 네 방향 시트, 환경 원화, 연구 도식과 3D 검토본을 모았습니다.',
   };
   const sources = {
@@ -255,15 +286,24 @@ function overview() {
     building: ['buildings', 'balance'],
     tech: ['research-trees', 'research-cost-tables'],
     areas: ['exploration-spots'],
+    leaders: ['production-direction'],
     figures: ['great-figures'],
-    art: ['design', 'island'],
+    art: ['clay-3d', 'design'],
   };
   let extra = '';
   if (active === 'art')
-    extra = `<div class="shortcuts">${link('dino', '공룡 시트 ' + dinosaurs.length, 'btn')}${link('building', '건물 시트 ' + sheets.length, 'btn')}<a class="btn" href="shoreline.html" target="_blank" rel="noopener">선착장 3D ${icon('open', 16)}</a><a class="btn" href="wildwood.html" target="_blank" rel="noopener">숲과 해변 3D ${icon('open', 16)}</a></div>`;
+    extra = `<div class="shortcuts">${link('dino', '공룡 시트 ' + dinosaurs.length, 'btn')}${link('building', '건물 시트 ' + sheets.length, 'btn')}${link('doc/clay-3d', '클레이 3D 적용 범위', 'btn')}<a class="btn" href="wildwood.html" target="_blank" rel="noopener">초승달 만 3D 시연 ${icon('open', 16)}</a><a class="btn" href="island-plan.html" target="_blank" rel="noopener">섬 전체 배치 시안 ${icon('open', 16)}</a></div>`;
+  if (active === 'dino')
+    extra = `<div class="shortcuts"><a class="btn" href="ecosystem.html#list" target="_blank" rel="noopener">자연종 200종 전체 목록 · 발견 장소와 해금 조건 ${icon('open', 16)}</a></div>`;
   if (active === 'tech') extra = jump('art/tree-overview', '연구 트리 도식 보기');
+  if (active === 'figures')
+    extra =
+      '<details><summary>분야별 GP 모으는 법</summary>' +
+      table(['분야', '지급 조건'], figureRules.careers) +
+      `<p>${h(figureRules.workRule)}</p>` +
+      '<p>열린 영입 자격은 계속 유지돼요. 이전에 모은 공용 GP는 경영·탐험·사육·의료·보안·유산에 한 번 배분할 수 있어요.</p></details>';
   if (active === 'areas')
-    extra = `<a href="art/overworld.webp" target="_blank" rel="noopener">${img('art/overworld.webp', '탐험 지도 크게 보기', 'world')}</a>`;
+    extra = `<div class="shortcuts"><a class="btn" href="ecosystem.html" target="_blank" rel="noopener">자연종 200종 탐험 도감 · 발견 확률 ${icon('open', 16)}</a></div><a href="art/overworld.webp" target="_blank" rel="noopener">${img('art/overworld.webp', '탐험 지도 크게 보기', 'world')}</a>`;
   return (
     intro(desc[active]) +
     source(...sources[active]) +
@@ -319,14 +359,18 @@ function filterPage() {
           const visual = o.preview ? img(o.preview) : icon(active, 42);
           let detail = o.route?.[1] || o.rarity || (o.ranks ? o.ranks.length + '단계' : '');
           if (active === 'building')
-            detail = [o.upgrade ? '강화표' : null, o.img ? '시트' : o.size ? '등록' : '기획']
+            detail = [o.upgrade ? '강화표' : null, o.img ? '시트' : o.size ? '장식' : '특수 서식지']
               .filter(Boolean)
               .join(' · ');
           if (active === 'areas') detail = o.spots.length + '곳';
+          if (active === 'leaders') detail = '첫 투자';
+          if (active === 'figures')
+            detail = o.rarity + ' · ' + o.unit + ' ' + num(o.recruitment.gp_cost);
           if (active === 'art') detail = '원본 보기';
+          const summary = o.first || o.possession_effect?.label || o.effect?.[0];
           return link(
             active + '/' + o.id,
-            `${['tech', 'figures'].includes(active) ? '' : `<div class="visual">${visual}${o.no ? `<small>${o.no}</small>` : ''}</div>`}<div class="cardtitle"><small>${h(groupOf(o))} · ${h(detail)}</small><strong>${h(titleOf(o))}</strong>${o.ranks || o.levels ? `<p>${h(o.possession_effect?.label || o.effect[0])}</p>` : ''}</div>`,
+            `${['tech', 'figures', 'leaders'].includes(active) ? '' : `<div class="visual">${visual}${o.no ? `<small>${o.no}</small>` : ''}</div>`}<div class="cardtitle"><small>${h(groupOf(o))} · ${h(detail)}</small><strong>${h(titleOf(o))}</strong>${summary ? `<p>${h(summary)}</p>` : ''}</div>`,
             'card',
           );
         })
@@ -351,9 +395,30 @@ function documentPage(d) {
  <article>${d.sections.map((s, n) => `<section id="s${n}">${n ? `<h${Math.max(2, s.depth)}>${link('doc/' + d.id + '/' + n, h(s.title))}</h${Math.max(2, s.depth)}>` : ''}${s.html}</section>`).join('')}</article></div>
  <nav class="toc"><strong>이 문서에서</strong>${toc}</nav></div>`;
 }
+function angles(o) {
+  if (!o.directions || !o.img.endsWith('/design.png')) return '';
+  return (
+    '<div class="angles">' +
+    o.directions
+      .map((url, i) => {
+        const label = ['정면', '왼쪽', '후면', '오른쪽'][i];
+        return (
+          '<a href="' +
+          h(url) +
+          '" target="_blank" rel="noopener">' +
+          img(url, titleOf(o) + ' ' + label) +
+          '<span>' +
+          label +
+          '</span></a>'
+        );
+      })
+      .join('') +
+    '</div>'
+  );
+}
 function gallery(o) {
   if (!o.img) return '';
-  return `<div class="gallery"><a id="large" href="${o.img}" target="_blank" rel="noopener">${img(o.img, titleOf(o))}</a>${o.directions ? `<div class="chips">${[o.img, ...o.directions].map((f, i) => `<button data-view="${f}" aria-pressed="${i === 0}">${['시트', '정면', '왼쪽', '후면', '오른쪽'][i]}</button>`).join('')}</div>` : ''}<div class="shortcuts">${o.studio ? '<a class="btn" href="para-studio.html" target="_blank" rel="noopener">3D 동작 보기 ↗</a>' : ''}<a class="btn" id="download" href="${o.img}" download="${o.id}-sheet.${o.img.split('.').pop()}">${icon('download', 16)}원본 받기</a>${o.prompt ? dl(o.prompt, '프롬프트') : ''}</div></div>`;
+  return `<div class="gallery"><a id="large" href="${o.img}" target="_blank" rel="noopener">${img(o.img, titleOf(o))}</a>${angles(o)}${o.directions ? `<div class="chips">${[o.img, ...o.directions].map((f, i) => `<button data-view="${f}" aria-pressed="${i === 0}">${[o.img.endsWith('/design.png') ? '기본형' : '시트', '정면', '왼쪽', '후면', '오른쪽'][i]}</button>`).join('')}</div>` : ''}<div class="shortcuts">${o.studio ? '<a class="btn" href="para-studio.html" target="_blank" rel="noopener">3D 동작 보기 ↗</a>' : ''}<a class="btn" id="download" href="${o.img}" download="${o.id}-sheet.${o.img.split('.').pop()}">${icon('download', 16)}원본 받기</a>${o.prompt ? dl(o.prompt, '프롬프트') : ''}</div></div>`;
 }
 function detail(o) {
   heading = titleOf(o);
@@ -364,7 +429,7 @@ function detail(o) {
     const [, grade, get, condition, cost, time, again] = o.route;
     const [, size, min, peer, sensitivity, mix] = o.space;
     body =
-      `<h3>획득 기획</h3>` +
+      '<h3>획득 방법</h3>' +
       facts({
         '분류와 등급': grade,
         '최초 획득': get,
@@ -379,26 +444,22 @@ function detail(o) {
       facts({
         크기: size,
         '최소 / 적정': min,
-        '필요한 동료': peer,
+        '같은 종 동료 수 (본인 제외)': peer,
         민감도: sensitivity,
         '합사 방식': mix,
       }) +
-      '<h3>게임 데이터 · dinosaurs</h3>' +
-      facts({
-        '종 ID': o.id,
-        '기본 수익': o.stats.baseRevenue,
-        인기도: o.stats.popularity,
-        유지비: o.stats.maintenanceCost,
-        패시브: o.passive && o.passive.name + ' · ' + o.passive.description,
-      });
+      (o.ride
+        ? '<h3>탑승 체험</h3>' +
+          facts({
+            체험권: num(o.ride) + '골드',
+            '탑승 조건': `행복 ${rides.minHappiness} 이상 · 허기 ${rides.maxHunger} 이하`,
+          }) +
+          jump('leaders/mateo', '마테오의 체험관 운영하기')
+        : '');
     const spots = areas.flatMap((a) =>
-      a.spots
-        .filter(
-          (s) =>
-            s[2].includes(o.nameKo) &&
-            !dinosaurs.some((d) => d.nameKo.startsWith(o.nameKo + ' ') && s[2].includes(d.nameKo)),
-        )
-        .map((s) => jump('areas/' + a.id, a.name + ' · ' + s[0])),
+      Array.from(new Set(a.targets.filter((t) => t.species === o.id).map((t) => t.spot))).map(
+        (spot) => jump('areas/' + a.id, a.name + ' · ' + spot),
+      ),
     );
     const parents = o.recipe
       ? dinosaurs
@@ -413,28 +474,36 @@ function detail(o) {
           .map((d) => jump('dino/' + d.id, d.nameKo))
       : [];
     if (spots.length)
-      more +=
-        '<h3>보상에 이름이 나온 탐험 스팟</h3><div class="related">' + spots.join('') + '</div>';
+      more += '<h3>알을 찾을 수 있는 스팟</h3><div class="related">' + spots.join('') + '</div>';
     if (parents.length)
       more += '<h3>합성에 쓰이는 공룡</h3><div class="related">' + parents.join('') + '</div>';
     ids = ['dinosaur-acquisition-tables', 'habitat-welfare', 'dna-and-collection'];
   } else if (active === 'building') {
-    body = o.size
-      ? '<h3>코드 등록값 · buildings</h3>' +
-        facts({
-          '시설 ID': o.id,
-          '기획상 역할': o.mode,
-          이름: o.nameKo,
-          크기: o.size.width + ' × ' + o.size.height + '칸',
-          '최대 레벨': o.maxLevel,
-          '개방 파크 Lv.': o.unlockCondition?.parkLevel,
-          '건설 골드': num(o.unlockCondition?.cost?.gold),
-        }) +
-        '<p>코드에 등록된 값입니다. 실제 건설 및 강화 가능 여부는 구현 기록을 확인하세요.</p>'
-      : '<p>강화 기획에만 있는 서식지입니다.</p>';
     const u = o.upgrade;
+    const firstGold = u?.levels[0][1] ?? o.unlockCondition?.cost?.gold;
+    body = o.size
+      ? '<h3>시설 정보</h3>' +
+        facts({
+          용도: o.mode,
+          크기: o.size.width + ' × ' + o.size.height + '칸',
+          '개방 파크 Lv.': o.unlockCondition?.parkLevel,
+          '첫 시설':
+            o.id === rides.buildingTypeId
+              ? `마테오 전용 · ${num(rides.firstConstructionGold)}골드, 이후 ${num(rides.constructionGold)}골드`
+              : firstGold === 0
+                ? '무료'
+                : firstGold != null
+                  ? num(firstGold) + '골드'
+                  : null,
+        })
+      : '<p>특수 서식지 강화표에서 비용과 효과를 확인하세요.</p>';
+    if (o.id === rides.buildingTypeId) body += jump('leaders/mateo', '탑승 가능한 공룡과 체험권');
+    if (u?.code === 'lab') body += jump('tech', '연구할 기술 고르기');
+    if (u?.code === 'gate')
+      body +=
+        '<p>정문은 Lv.5까지 강화할 수 있어요. 창구를 늘리면 정문에서 한 번에 받을 수 있는 손님이 늘어나요. Lv.6부터는 후속 설계입니다.</p>';
     more = u
-      ? `<h3>강화 설계 · Lv.1~25</h3><p>${u.special ? '특수 서식지 후속 기획' : '기본 강화 기획'} · 단계별 기본 비용입니다. 초기 무료 지급, 할인과 시간 보정은 제외합니다.</p>
+      ? `<h3>강화 비용 계산</h3><p>가이드북의 25단계 기본표로 계산합니다. 후속 설계 단계도 포함하며 리더 할인과 시간 단축은 반영하지 않아요.</p>
  <div class="calc">${['시작', '목표'].map((name, i) => `<label>${name} <select id="level${i}">${Array.from({ length: 25 }, (_, j) => `<option value="${j + i}" ${j === (i ? 4 : 1) ? 'selected' : ''}>Lv.${j + i}</option>`).join('')}</select></label>`).join('')}<div id="sum"></div></div>` +
         table(
           ['Lv.', '골드', '목재', '석재', '금속', '기본 시간', '시간당 유지비', '완료 효과'],
@@ -443,6 +512,15 @@ function detail(o) {
       : '<p>주요 25개 시설 강화표에 포함되지 않은 항목입니다.</p>';
     ids = ['buildings', 'balance', 'followup-content-tables'];
   } else if (active === 'tech') {
+    const conditions = o.ranks.flatMap((r) => [
+      ...(r.park ? [`<p>Lv.${r.level} 연구는 파크 ${h(r.park)}부터 시작할 수 있어요.</p>`] : []),
+      ...(r.prerequisites || []).map((p) =>
+        jump(
+          'tech/' + p.technologyId,
+          `Lv.${r.level} 추가 조건 · ${tech.find((t) => t.id === p.technologyId).name} Lv.${p.level}`,
+        ),
+      ),
+    ]);
     body =
       '<h3>선행 연구</h3>' +
       (o.prerequisites
@@ -452,15 +530,17 @@ function detail(o) {
             tech.find((t) => t.id === p.technologyId).name + ' Lv.' + p.level,
           ),
         )
-        .join(' ') || '없음');
+        .join(' ') || '첫 단계에 필요한 선행 연구가 없어요.') +
+      conditions.join('');
     more =
-      `<h3>레벨별 연구 비용과 효과</h3><p>연구 데이터 · progression.generated.json · ${o.id}</p>` +
+      '<h3>레벨별 연구 비용과 효과</h3><p>직전 단계를 마친 뒤 다음 단계로 넘어가세요. 연구 GP는 각 단계에 필요한 연구소 레벨에 따라 한 번씩 받아요. 비용과 시간은 할인 전 기준이에요.</p>' +
       table(
         [
           'Lv.',
           '효과',
           '연구소 Lv.',
-          '첫 영웅 이후',
+          '첫 스테고케라톱스 수령',
+          '연구 GP',
           '골드',
           '목재',
           '석재',
@@ -473,6 +553,7 @@ function detail(o) {
           o.effect[i],
           r.labLevel,
           r.afterFirstHero ? '필요' : '—',
+          r.gp,
           r.costs.gold,
           r.costs.wood,
           r.costs.stone,
@@ -483,18 +564,46 @@ function detail(o) {
       ) +
       jump('art/tree-' + o.family, '계열 연구 트리 보기');
     ids = ['research-trees', 'research-effect-tables', 'research-cost-tables'];
+  } else if (active === 'leaders') {
+    body = facts({ 특기: o.benefit, '첫 투자': o.first });
+    if (o.id === 'mateo') {
+      const eligible = dinosaurs.filter((d) => d.ride).sort((a, b) => a.ride - b.ride);
+      more =
+        '<h3>체험관 운영</h3><p>리더에서 체험관을 열고 한 종에 한 곳씩 설치하세요. 체험관과 전시를 모두 정문에 연결해야 해요.</p>' +
+        facts({
+          '체험관 수': rides.venueLevels.map((l, i) => `Lv.${l}에 ${i + 1}곳`).join(' · '),
+          '탑승과 휴식': `한 명씩 ${when(rides.rideSeconds)} 탑승 후 ${when(rides.restSeconds)} 휴식`,
+          '공룡 상태': `행복 ${rides.minHappiness} 이상 · 허기 ${rides.maxHunger} 이하`,
+        }) +
+        '<h3>공룡별 체험권</h3><div class="related">' +
+        eligible.map((d) => jump('dino/' + d.id, `${d.nameKo} · ${d.ride}골드`)).join('') +
+        '</div>';
+    }
+    more +=
+      '<h3>함께할 위인</h3><p>리더와 별도로 활동 분야에 맞춰 GP를 모아 위인을 영입하세요. 첫 스테고케라톱스 합성은 모든 리더에게 100% 성공해요.</p>' +
+      jump('figures', '위인 도감 보기');
+    ids = ['production-direction', 'great-figures'];
   } else if (active === 'figures') {
     const { recruitment: r, possession_effect: p, assignment_effect: a } = o;
+    const memorial = r.kind === 'memorial_record';
     body = facts({
       역할: o.role,
       등급: o.rarity,
-      '영입 조건': r.appearance_condition,
-      '영입 비용': r.gp_cost != null ? num(r.gp_cost) + ' GP' : null,
-      보유: p.label,
-      배정: a.available ? a.scope + ' · ' + a.label : '없음',
+      [memorial ? '등록 조건' : '영입 조건']: r.appearance_condition,
+      [memorial ? '등록 비용' : '영입 비용']: o.unit + ' ' + num(r.gp_cost) + '점',
+      [o.unit + ' 모으기']: o.earn,
+      보유: p.label + ' · 합산 상한 ' + o.heldCap + '%',
+      배정: a.available
+        ? a.scope + ' · ' + a.label + ' · 합산 상한 ' + o.assignedCap + '%'
+        : '유산 기록으로 등록해요. 시설 배정은 없어요.',
     });
+    if (o.track === 'research' || o.track === 'construction')
+      body += `<details><summary>GP 지급 횟수와 제외 대상</summary><p>${h(figureRules.workRule)}</p></details>`;
+    if (o.track === 'research') body += jump('tech', '기술별 연구 GP 확인');
+    if (o.track === 'construction') body += jump('building', '시설별 강화 비용 확인');
+    if (o.track === 'exploration') body += jump('areas', '파견할 스팟 고르기');
     more =
-      '<h3>레벨별 효과와 성장 비용</h3><p>가이드북 위인 기획 · figures.json</p>' +
+      `<h3>레벨별 효과와 훈련비</h3><p>지원 경험치가 1점 쌓일 때마다 다음 단계 훈련비가 ${num(figureRules.goldPerXp)}골드씩 줄어요. 표의 금액은 해당 단계에서 경험치를 얻기 전 기준이에요.</p>` +
       table(
         ['Lv.', '보유', '배정', '누적 XP', '다음 XP', '다음 골드', '변화'],
         o.levels.map((l) => [
@@ -502,19 +611,48 @@ function detail(o) {
           l.possession_value + p.unit,
           a.available ? l.assignment_value + a.unit : '—',
           l.xp_total,
-          l.xp_to_next,
-          l.gold_to_next,
+          l.xp_to_next || '—',
+          l.gold_to_next || '—',
           l.milestone,
         ]),
       );
-    if (o.relations?.length)
-      more += '<h3>관계 효과</h3>' + o.relations.map((s) => `<p>${h(s)}</p>`).join('');
+    more +=
+      '<h3>관계와 분야별 효과</h3><p>같은 효과는 보유·배정·관계에서 가장 큰 값 하나씩만 합쳐요. 분야별 수집 효과도 관계에 포함돼요.</p>';
+    for (const pair of o.pairs) {
+      const partners = figures.filter((f) => f.id !== o.id && pair.member_ids.includes(f.id));
+      more +=
+        `<h4>${h(pair.name)}</h4><div class="related">` +
+        partners.map((f) => jump('figures/' + f.id, f.name)).join('') +
+        '</div>' +
+        `<p>${h(pair.effect_label)} · 모두 Lv.5일 때 ${pair.value}% → 모두 Lv.10일 때 ${pair.max_value}%</p>`;
+    }
+    const group = o.collection;
+    if (group) more += `<p>${h(group.requirement)} · ${h(group.effect_label)} ${group.value}%</p>`;
+    more +=
+      '<details><summary>지원 경험치 모으기</summary>' +
+      table(
+        ['활동', 'XP', '대상', '지급 기준'],
+        figureRules.xp.map((x) => [x.trigger, x.xp, x.recipient, x.repeat]),
+      ) +
+      '</details>';
     ids = ['great-figures', 'story-and-characters'];
   } else if (active === 'areas') {
     body = `<a href="${o.preview}" target="_blank" rel="noopener">${img(o.preview, o.name, 'world')}</a>`;
-    more = table(['스팟', '난도', '획득', '파견 조건'], o.spots);
+    more =
+      table(['스팟', '난도', '획득', '파견 조건'], o.spots) +
+      '<h3>목표별 준비비와 조사 시간</h3><p>같은 스팟에서 목표 하나를 골라 파견하세요. 시간과 준비비는 보정 전 기준이에요.</p>' +
+      table(
+        ['스팟', '목표', '골드', '연료', '조사 시간'],
+        o.targets.map((t) => [t.spot, t.title, t.gold, t.fuel || '—', when(t.seconds)]),
+      );
+    const required = [...new Set(o.targets.map((t) => t.research?.id).filter(Boolean))];
+    if (required.length)
+      more +=
+        '<h3>파견에 필요한 기술</h3><div class="related">' +
+        required.map((id) => jump('tech/' + id, tech.find((t) => t.id === id).name)).join('') +
+        '</div>';
     ids = ['exploration-spots', 'exploration-play'];
-  } else ids = o.id.startsWith('tree-') ? ['research-trees'] : ['design', 'island'];
+  } else ids = o.id.startsWith('tree-') ? ['research-trees'] : ['clay-3d', 'design'];
   const hits = tasks.filter((t) =>
     [heading, o.nameKo].some(
       (name) => name && norm(t.title + textOf(t.details)).includes(norm(name)),
@@ -539,11 +677,12 @@ function calculate() {
 function render() {
   $('#finder').close();
   drawer(false);
-  route = location.hash.slice(1) || 'home';
+  route = location.hash.slice(1);
+  if (!route || route === 'home') route = 'guide';
   const [key, id, s] = route.split('/');
   section = s;
   active = key === 'doc' ? 'book' : key;
-  if (!Object.hasOwn(nav, active)) active = 'home';
+  if (!Object.hasOwn(nav, active)) active = 'guide';
   heading = nav[active];
   item =
     id &&
@@ -553,7 +692,7 @@ function render() {
         ? tasks.find((t) => t.id === id)
         : catalog[active]?.find((v) => v.id === id));
   let page;
-  if (active === 'home') page = home();
+  if (active === 'guide') page = guidePage(id);
   else if (!item) page = overview();
   else {
     page = jump(active, nav[active] + ' 목록');
@@ -569,6 +708,7 @@ function render() {
   if ($('#listing')) filterPage();
   if ($('#sum')) calculate();
   window.scrollTo(0, 0);
+  if (key === 'guide') positionGuide(id);
   if (key === 'doc' && Number(s) > 0) document.getElementById('s' + s)?.scrollIntoView();
 }
 function drawer(open) {
@@ -581,9 +721,21 @@ function drawer(open) {
 }
 function search() {
   const q = norm($('#query').value);
+  if (reading() && !q) {
+    $('#results').innerHTML =
+      row('guide/quick', '빠른 찾기', '', 'guide') +
+      row('guide/index', '이름과 항목 색인', '', 'search') +
+      row('guide/maps', '초승달 만과 섬 전체 지도', '', 'areas') +
+      row('guide/facilities', '시설별 기본 외형', '', 'building') +
+      row('guide/10', '공룡 도감', '', 'dino');
+    return;
+  }
   if (!q) {
     $('#results').innerHTML =
       '<div class="count">바로 찾기</div>' +
+      row('guide/quick', '플레이 가이드 빠른 찾기', '', 'guide') +
+      row('guide/index', '이름과 항목 색인', '', 'search') +
+      row('leaders', '리더별 특기와 첫 투자', '', 'leaders') +
       [
         'game-design',
         'production-direction',
@@ -596,8 +748,11 @@ function search() {
     return;
   }
   const rank = (o) =>
-    (o.legacy ? 10 : 0) + (norm(o.title) === q ? 0 : norm(o.title).includes(q) ? 1 : 2);
-  const result = searchable.filter((o) => o.hay.includes(q)).sort((a, b) => rank(a) - rank(b));
+    (o.legacy ? 10 : o.key === 'file' ? 3 : 0) +
+    (norm(o.title) === q ? 0 : norm(o.title).includes(q) ? 1 : 2);
+  const result = searchable
+    .filter((o) => (!reading() || o.key === 'guide') && o.hay.includes(q))
+    .sort((a, b) => rank(a) - rank(b));
   $('#results').innerHTML = result.length
     ? `<div class="count">검색 결과 ${result.length}건</div>` +
       result

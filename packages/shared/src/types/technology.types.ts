@@ -69,6 +69,24 @@ export interface ResearchFacilityQuote extends Omit<
 > {
   prerequisite?: ResearchPrerequisite;
   unavailableReason?: string;
+  researchOptions?: ResearchReservationOption[];
+}
+
+export interface ResearchReservationOption extends TechnologyPrerequisite {
+  name: string;
+  costs: ResearchCosts;
+  durationSeconds: number;
+  startsAt: string;
+  completesAt: string;
+  unavailableReason?: string;
+}
+
+export interface ResearchReservation extends TechnologyPrerequisite {
+  id: string;
+  name: string;
+  costs: ResearchCosts;
+  startsAt: string;
+  completesAt: string;
 }
 
 export interface ResearchFacilityState {
@@ -93,6 +111,8 @@ export interface ResearchStateResponse {
   stock: Omit<ResearchCosts, 'gold'>;
   queue: {
     capacity: number;
+    reservation?: ResearchReservation;
+    refund?: ResearchCosts;
     jobs: Array<{
       technologyId: string;
       name: string;

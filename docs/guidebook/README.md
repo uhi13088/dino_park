@@ -1,6 +1,15 @@
-# 다이노 파크 기획 가이드북 관리
+# 이전 Word·PDF 제작 도구 보관소
 
-**[다이노 파크 플레이 가이드 Word](output/dino-park-guidebook.docx)**를 플레이어 안내의 기준으로 사용한다. [PDF](output/dino-park-guidebook.pdf)는 Word에서 생성한 인쇄용 사본이다. 플레이어가 기능을 어디에서 만나고 어떤 순서로 이용하는지 설명한다. 작업 순서·구현 검증·제작 문서는 저장소의 담당 원천과 기록에서 관리한다. Word 탐색 창, 목차, 빠른 찾기, 이름 색인으로 각 항목에 이동할 수 있다. 파일명은 다음 판에서도 유지한다.
+현재 플레이어 안내는 **[웹 플레이 가이드](http://127.0.0.1:62175/#guide)**에서 관리한다. 저장소 루트에서 `corepack pnpm playbook`을 실행하면 로컬 서버가 원본 변경을 감지한다.
+
+게임을 수정할 때 `docs/current/*.md`의 담당 문서와 게임 데이터를 대조하고 같은 작업에서 `docs/playbook/guide/00.html`부터 `12.html`까지 해당 본문과 이름 색인(`index.html`)을 수정한다. `corepack pnpm playbook:build`로 생성하고 `corepack pnpm playbook:check`로 확인한다. 자세한 사항은 [웹 가이드 관리 방법](../playbook/README.md)을 따른다.
+
+이 폴더의 제작 도구와 [Word](output/dino-park-guidebook.docx)·[PDF](output/dino-park-guidebook.pdf)는 이전 인쇄본을 보관하기 위한 자료다. 현재 게임과 내용이 다를 수 있다. 사용자에게서 별도 요청이 있을 때만 인쇄본을 생성하거나 수정한다.
+
+<details>
+<summary>이전 인쇄본의 제작 절차와 검수 기록</summary>
+
+아래는 당시의 자료 배치와 제작 방법이다. 웹 가이드 갱신 과정에서는 실행하지 않는다.
 
 ## 작업 위치와 원천
 
@@ -21,7 +30,7 @@
 - `docs/guidebook/manifest.json`: 입력 파일과 출력의 지문, 페이지·색인·커버 범위. 생성되며 직접 편집하지 않는다.
 - `tmp/guidebook/`: 렌더 이미지·페이지 계획·검사 결과. 열람용 최종 파일과 구분한다.
 
-## 기획이 바뀌었을 때
+## 이전 인쇄본 생성 절차
 
 1. 해당 원천에서 규칙·숫자·이름·구현 상태를 수정한다. 기존 파생표는 담당 모델로 다시 생성한다.
 2. 편집 요약의 출처가 바뀌었다면 변경 내용을 읽고 요약과 `source_sha256`을 함께 갱신한다. 출처 지문만 덮어써 오래된 요약을 통과시키지 않는다.
@@ -73,3 +82,5 @@ bash docs/guidebook/update_guidebook.sh --check
 본문에는 각 주제의 현재 기획 한 벌만 수록한다. 과거/현재의 병렬 줄거리·구버전 별도 장·충돌 나열 표로 통합을 대신하지 않는다. 사용자 확정 사항을 우선해 설정·역할·수치의 충돌을 해결하고, 새 결정이 필요한 항목만 구체적으로 명시한다. 출처·이력은 원천/manifest로 추적하며 본문은 읽을 수 있는 통합 설명으로 쓴다.
 
 스토리와 시즌은 story-and-characters, 초반 대사/목표는 story-progression, 위인 수치는 great-figures, 제작·서비스는 production-and-services가 소유한다. GP는 위인 영입, 다이아는 일반 연구원 추가 구매에 사용한다. 위인50명의500레벨 표와 보유/배정·관계/분류 효과를 같은 원천에서 생성한다.
+
+</details>

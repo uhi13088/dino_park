@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -7,16 +8,20 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import {
   EXPERIMENTAL_HYBRID_LISTING_MAX_GOLD,
   EXPERIMENTAL_HYBRID_LISTING_MIN_GOLD,
+  MaterialQuality,
   Rarity,
   REPEAT_SYNTHESIS_FOCI,
 } from '@dino-park/shared';
@@ -24,12 +29,21 @@ import type {
   ExperimentalHybridSelection,
   ExperimentalHybridStart,
   ExperimentalHybridTier,
+  HybridGuidance,
   RepeatSynthesisFocus,
 } from '@dino-park/shared';
 import type { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ExperimentalHybridService } from './experimental-hybrid.service';
+
+class HybridGuidanceDto implements HybridGuidance {
+  @IsIn(['land', 'water', 'flight'])
+  environment!: HybridGuidance['environment'];
+
+  @IsIn([MaterialQuality.MIDDLE, MaterialQuality.HIGH])
+  quality!: HybridGuidance['quality'];
+}
 
 export class HybridQuoteDto implements ExperimentalHybridSelection {
   @IsArray()
@@ -49,6 +63,12 @@ export class HybridQuoteDto implements ExperimentalHybridSelection {
   @IsOptional()
   @IsBoolean()
   stabilizer?: boolean;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => HybridGuidanceDto)
+  guidance?: HybridGuidanceDto;
 }
 
 class HybridStartDto extends HybridQuoteDto implements ExperimentalHybridStart {
@@ -129,5 +149,20 @@ export class ExperimentalHybridArtworkController {
   async artwork(@Param('id') id: string, @Res() response: Response) {
     const artwork = await this.hybrids.artwork(id);
     response.type('png').set('Cache-Control', 'public, max-age=31536000, immutable').send(artwork);
+  }
+
+  @Get(':id/sheet')
+  async sheet(@Param('id') id: string, @Res() response: Response) {
+    const sheet = await this.hybrids.artwork(id, 'sheet');
+    response.type('png').set('Cache-Control', 'public, max-age=31536000, immutable').send(sheet);
+  }
+
+  @Get(':id/model')
+  async model(@Param('id') id: string, @Res() response: Response) {
+    const model = await this.hybrids.artwork(id, 'model');
+    response
+      .type('model/gltf-binary')
+      .set('Cache-Control', 'public, max-age=31536000, immutable')
+      .send(model);
   }
 }

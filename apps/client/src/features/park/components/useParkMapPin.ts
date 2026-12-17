@@ -1,3 +1,4 @@
+import { projectGround } from '@/game/engine/ParkCamera';
 import { useEffect, useRef, type RefObject } from 'react';
 import type { GameEngine } from '@/game/engine/GameEngine';
 
@@ -20,8 +21,9 @@ export function useParkMapPin<T extends HTMLElement>(
     const placePin = () => {
       const camera = engine.getCameraState();
       const { clientWidth: width, clientHeight: height } = map;
-      const left = width / 2 + (x - camera.x) * camera.zoom;
-      const top = height / 2 + (y - camera.y) * camera.zoom;
+      const point = projectGround(x - camera.x, y - camera.y, camera);
+      const left = width / 2 + point.x * camera.zoom;
+      const top = height / 2 + point.y * camera.zoom;
       pin.hidden =
         camera.zoom < minZoom ||
         camera.zoom >= maxZoom ||

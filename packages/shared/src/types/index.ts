@@ -41,3 +41,4 @@ export * from './park-rides.types';
 export * from './park-habitat-viewing.types';
 export * from './park-habitat-enrichment.types';
 export * from './park-ice-cream.types';
+export * from './park-branch.types';

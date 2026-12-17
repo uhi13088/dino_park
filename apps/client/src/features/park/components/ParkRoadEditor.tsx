@@ -47,12 +47,14 @@ export default function ParkRoadEditor({
   engine,
   mapRef,
   operations,
+  branchGate,
   bounds,
   onClose,
 }: {
   engine: GameEngine;
   mapRef: RefObject<HTMLDivElement>;
   operations: ParkOperationsResponse;
+  branchGate?: SafariTile;
   bounds: { width: number; height: number };
   onClose: () => void;
 }) {
@@ -101,6 +103,7 @@ export default function ParkRoadEditor({
       const invalidTiles = tiles.filter(
         ({ x, y }) =>
           !ownsParkTile(baseWidth, baseHeight, earlyParcel, x, y, islandParcelIds) ||
+          (tool === 'remove' && branchGate?.x === x && branchGate.y === y) ||
           (tool === 'add' && blocked.has(`${x},${y}`)),
       );
       const invalidKeys = new Set(invalidTiles.map(key));
@@ -125,6 +128,7 @@ export default function ParkRoadEditor({
       baseHeight,
       baseWidth,
       blocked,
+      branchGate,
       earlyParcel,
       height,
       isPending,
@@ -204,7 +208,12 @@ export default function ParkRoadEditor({
   return (
     <section className="park-road-editor park-hud__plate" aria-label="도로 편집">
       {save.error || rejected.length > 0 ? (
-        <p role="status">{save.error?.message ?? '구매한 부지의 빈칸에 길을 놓아주세요.'}</p>
+        <p role="status">
+          {save.error?.message ??
+            (branchGate && rejected.some((tile) => key(tile) === key(branchGate))
+              ? '지점 매표소의 관람길은 지울 수 없어요.'
+              : '구매한 부지의 빈칸에 길을 놓아주세요.')}
+        </p>
       ) : null}
       <div className="park-road-editor__tools" role="group" aria-label="도로 도구">
         {tools.map((choice) => (

@@ -126,8 +126,8 @@ function OverviewTab() {
           <RevenueItem label="시간당 수익" value={hourlyRevenue} icon="🪙" suffix="/h" />
           <RevenueItem label="일일 예상 수익" value={hourlyRevenue * 24} icon="🪙" suffix="/일" />
           <p className="text-sm text-gray-600">
-            비접속 중에는 입장객 한 명당 {PARK_ADMISSION.offlineTicketPrice}골드를 받아요. 금고가
-            차면 입장이 멈춰요.
+            접속 여부와 관계없이 손님이 정문을 통과할 때마다 {PARK_ADMISSION.ticketPrice}골드를
+            받아요. 금고가 차면 유료 입장이 멈춰요. 복구 개장은 무료예요.
           </p>
         </div>
       </div>

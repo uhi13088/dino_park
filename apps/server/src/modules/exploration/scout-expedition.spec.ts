@@ -1,4 +1,12 @@
-import { FIRST_EXPEDITION, getScoutMission, SCOUT_REGIONS } from '@dino-park/game-data';
+import {
+  FIRST_EXPEDITION,
+  getScoutMission,
+  SCOUT_REGIONS,
+  FREE_SURVEY_SPOTS,
+  TECHNOLOGY_CATALOG,
+} from '@dino-park/game-data';
+import { countGrowthSurveyReports } from '../park/park-growth-evidence';
+import { surveyResult } from '../park/survey-outcome';
 import {
   EARLY_SYNTHESIS_SAFETY_FLAG,
   MaterialQuality,
@@ -63,7 +71,17 @@ describe('scout fuel by destination', () => {
         ...world().park,
         level: 50,
         firstSynthesis: { claimedAt: now, exhibitedAt: now },
-        scouts: [{ id: 'scout', parkId: 'park', slot: 1, experience: 15, hiredAt: now }],
+        scouts: [
+          {
+            id: 'scout',
+            parkId: 'park',
+            slot: 1,
+            experience: 15,
+            searchLevel: 1,
+            trainingEndsAt: null,
+            hiredAt: now,
+          },
+        ],
       },
       labLevel: 25,
       research: new Map([
@@ -113,7 +131,25 @@ describe('scout fuel by destination', () => {
       },
       transaction: { create: jest.fn() },
       storyProgress: { findUnique: jest.fn() },
-      scout: { update: jest.fn() },
+      scout: {
+        update: jest.fn(
+          async ({
+            data,
+          }: {
+            data: {
+              trainingEndsAt?: Date | null;
+              searchLevel?: number;
+              experience?: { increment: number };
+            };
+          }) => {
+            const { experience, ...rest } = data;
+            Object.assign(state.park.scouts[0], rest);
+            if (experience) state.park.scouts[0].experience += experience.increment;
+          },
+        ),
+      },
+      driveRun: { create: jest.fn(async () => ({ id: 'drive' })) },
+      hatchingQueue: { create: jest.fn() },
       scoutAssignment: {
         findFirst: jest.fn(
           async ({ where }: { where: { id?: string } }): Promise<{ id: string } | undefined> =>
@@ -163,6 +199,199 @@ describe('scout fuel by destination', () => {
       },
     };
   }
+
+  const canyon = {
+    scoutId: 'scout',
+    spotId: 'submarine-canyon',
+    missionId: 'discovery:submarine-canyon',
+  };
+  const focus = { ...canyon, focusSpeciesId: 'helicoprion' };
+  function maxResearch(state: ScoutWorld) {
+    for (const tech of TECHNOLOGY_CATALOG) state.research.set(tech.id, tech.ranks.length);
+  }
+
+  it('trains independently of reports, with the same lock for travel, reservations and training', async () => {
+    const { service, state, advance, tx } = setup();
+    const order = { scoutId: 'scout', targetLevel: 2 };
+    const scout = state.park.scouts[0];
+    expect((await service.getState('user')).scouts[0]).toMatchObject({
+      searchLevel: 1,
+      responseLevel: 3,
+      mobilityLevel: 3,
+    });
+    await expect(service.train('user', { ...order, targetLevel: 3 })).rejects.toThrow('다음');
+    state.labLevel = 4;
+    await expect(service.train('user', order)).rejects.toThrow('Lv.5');
+    state.labLevel = 5;
+    expect((await service.train('user', order)).scouts[0].training).toMatchObject({
+      endsAt: new Date(now.getTime() + 1800000).toISOString(),
+      gold: 2000,
+    });
+    await service.train('user', order);
+    expect(state.currency.gold).toBe(8000);
+    advance(29);
+    await expect(service.dispatch('user', canyon)).rejects.toThrow('훈련');
+    await expect(service.dispatchPersonalGlacier('user', 'scout')).rejects.toThrow('훈련');
+    await expect(
+      service.dispatch('user', { scoutId: 'scout', spotId: 'quiet-bay', missionId: marineMission }),
+    ).rejects.toThrow('훈련');
+    advance(30);
+    const next = { ...order, targetLevel: 3 };
+    await expect(service.train('user', next)).rejects.toThrow('Lv.15');
+    state.labLevel = 15;
+    await expect(service.train('user', next)).rejects.toThrow('훈련비');
+    state.currency.gold = 10000;
+    await service.train('user', next);
+    advance(209);
+    expect((await service.getState('user')).scouts[0].searchLevel).toBe(2);
+    advance(210);
+    expect((await service.getState('user')).scouts[0].training).toBeUndefined();
+    expect(scout.searchLevel).toBe(3);
+    expect(tx.transaction.create).toHaveBeenCalledTimes(2);
+    expect(state.currency.gold).toBe(0);
+  });
+
+  it('blocks locked sites, unavailable candidates, ineligible focus and forged spot IDs before charging', async () => {
+    const { service, state, tx } = setup(10);
+    const original = state.park.firstSynthesis;
+    state.park.firstSynthesis = null;
+    await expect(service.dispatch('user', canyon)).rejects.toThrow('스테고케라톱스');
+    state.park.firstSynthesis = original;
+    await expect(service.dispatch('user', canyon)).rejects.toThrow('희귀 육식');
+    expect(() => service.dispatch('user', { ...canyon, spotId: 'quiet-bay' })).toThrow('목표');
+    expect(() =>
+      service.dispatch('user', { ...focus, spotId: 'quiet-bay', missionId: marineMission }),
+    ).toThrow('자유 조사');
+    state.research.clear();
+    state.research.set('gene-legend-natural', 1);
+    await expect(
+      service.dispatch('user', {
+        ...canyon,
+        spotId: 'windy-plateau',
+        missionId: 'discovery:windy-plateau',
+      }),
+    ).rejects.toThrow('후보');
+    maxResearch(state);
+    await expect(service.dispatch('user', focus)).rejects.toThrow('10%');
+    state.park.scouts[0].searchLevel = 3;
+    await expect(
+      service.dispatch('user', { ...focus, focusSpeciesId: 'tylosaurus' }),
+    ).rejects.toThrow('10%');
+    await expect(service.dispatch('user', { ...focus, focusSpeciesId: 'fake' })).rejects.toThrow(
+      '10%',
+    );
+    state.research.set('exp-objective-choice', 1);
+    await expect(service.dispatch('user', focus)).rejects.toThrow('Lv.2');
+    state.currency.explorationEnergy = 0;
+    await expect(service.dispatch('user', canyon)).rejects.toThrow('연료');
+    expect(tx.currency.update).not.toHaveBeenCalled();
+    expect(state.assignments).toHaveLength(0);
+  });
+
+  it('requires the first registration for protected eggs and excludes owned, incubating and pending copies', async () => {
+    const { service, state, advance, tx } = setup();
+    const nest = { scoutId: 'scout', spotId: 'nest-hill', missionId: 'discovery:nest-hill' };
+    state.research.clear();
+    await expect(service.dispatch('user', nest)).rejects.toThrow('후보');
+    state.registered.add('parasaurolophus');
+    state.owned.add('parasaurolophus');
+    await expect(service.dispatch('user', nest)).rejects.toThrow('후보');
+    state.owned.clear();
+    state.eggs.push({ speciesId: 'parasaurolophus' } as ScoutWorld['eggs'][number]);
+    await expect(service.dispatch('user', nest)).rejects.toThrow('후보');
+    state.eggs.length = 0;
+    const sent = await service.dispatch('user', nest);
+    const id = sent.scouts[0].assignment!.id;
+    await expect(service.reserve('user', { ...nest, afterAssignmentId: id })).rejects.toThrow(
+      '후보',
+    );
+    await expect(service.train('user', { scoutId: 'scout', targetLevel: 2 })).rejects.toThrow(
+      '보고서',
+    );
+    advance(60);
+    const claim = await service.claim('user', id);
+    expect(claim.lastReport?.reward).toMatchObject({ type: 'egg', speciesId: 'parasaurolophus' });
+    expect(tx.hatchingQueue.create).toHaveBeenCalledTimes(1);
+    expect(tx.driveRun.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ missionId: nest.missionId }),
+      select: { id: true },
+    });
+  });
+
+  it('freezes the hidden egg and paid distribution, including a prepaid focused reservation, through offline return', async () => {
+    const { service, state, tx, advance } = setup(10);
+    maxResearch(state);
+    const scout = state.park.scouts[0];
+    scout.searchLevel = 3;
+    scout.experience = 0;
+    const estimate = await service.estimateDiscovery('user', focus);
+    expect(estimate).toMatchObject({
+      gold: 2000,
+      fuel: 5,
+      seconds: 88 * 60,
+      canFocus: true,
+      researchLevel: 3,
+    });
+    expect(estimate.candidates[9]).toMatchObject({
+      basisPoints: 1000,
+      baseBasisPoints: 150,
+      speciesId: 'helicoprion',
+    });
+    const dispatch = await service.dispatch('user', canyon);
+    const active = dispatch.scouts[0].assignment!;
+    expect(active.reward.type).toBe('report');
+    const reservation = { ...focus, afterAssignmentId: active.id };
+    const reserved = await service.reserve('user', reservation);
+    const frozen = reserved.scouts[0].reservation!.discovery!;
+    expect(frozen.candidates[9].basisPoints).toBe(1000);
+    const reward = state.assignments[1].reward;
+    await service.reserve('user', reservation);
+    expect(state.currency.gold).toBe(6000);
+    expect(state.currency.explorationEnergy).toBe(0);
+    expect(tx.currency.update).toHaveBeenCalledTimes(2);
+    expect(state.assignments).toHaveLength(2);
+    await expect(service.claim('user', 'report-2')).rejects.toThrow('조사 중');
+    state.research.clear();
+    advance(158);
+    const returned = await service.getState('user');
+    expect(returned.scouts[0].assignment).toMatchObject({
+      discovery: frozen,
+      reward: { type: 'report' },
+    });
+    expect(returned.scouts[0].readyReports![0].reward.type).toBe('report');
+    for (const id of ['report-2', 'report-2']) {
+      const granted = await service.claim('user', id);
+      expect(granted.lastReport?.reward).toEqual(reward);
+      expect(granted.lastReport?.reward.type).toBe('egg');
+    }
+    expect(tx.hatchingQueue.create).toHaveBeenCalledTimes(1);
+    expect(scout.experience).toBe(1);
+    await service.claim('user', active.id);
+    expect(tx.hatchingQueue.create).toHaveBeenCalledTimes(2);
+    expect(scout.experience).toBe(2);
+  });
+
+  it('quotes every discovery site with exact normalized odds and awards growth only at the correct site', async () => {
+    const { service, state } = setup(20);
+    maxResearch(state);
+    state.park.scouts[0].searchLevel = 3;
+    for (const spot of FREE_SURVEY_SPOTS) {
+      const estimate = await service.estimateDiscovery('user', {
+        scoutId: 'scout',
+        spotId: spot.spotId,
+      });
+      expect(estimate.blockedReason).toBeUndefined();
+      expect(estimate.candidates.reduce((n, c) => n + c.basisPoints, 0)).toBe(10000);
+    }
+    const report = { spotId: canyon.spotId, missionId: canyon.missionId, _count: { _all: 3 } };
+    expect(countGrowthSurveyReports([report, { ...report, spotId: 'quiet-bay' }])).toEqual({
+      regions: 1,
+      reports: 2,
+    });
+    expect(surveyResult(40, new Set(['survey:40:submarine-canyon|' + canyon.missionId]))).toBe(
+      canyon.missionId,
+    );
+  });
 
   it.each(['dna1', 'dna2'])(
     'quotes and stores only post-exhibition repeat terms for %s',

@@ -1,8 +1,10 @@
 import {
   MaterialQuality,
   ResearchMaterial,
+  type DinosaurCompetitiveStats,
   type DinosaurSpecies,
   type ExperimentalHybridIdentity,
+  type HybridGuidanceOdds,
   type RepeatSynthesisFocus,
   type SynthesisRecipe,
 } from '@dino-park/shared';
@@ -18,6 +20,9 @@ export const HYBRID_LINEAGE_SELECT = Prisma.validator<Prisma.ExperimentalHybridL
   focus: true,
   tier: true,
   species: true,
+  generatedName: true,
+  sheetReadyAt: true,
+  modelReadyAt: true,
   artworkWidth: true,
   artworkState: true,
   discoveredBy: true,
@@ -29,6 +34,15 @@ export type HybridLineage = Prisma.ExperimentalHybridLineageGetPayload<{
 
 export function lineageKey(parentSpeciesIds: string[], focus: string, tier: string) {
   return JSON.stringify([[...parentSpeciesIds].sort(), focus, tier]);
+}
+
+// Earlier jobs stored just the competitive stats. Guidance is an attempt snapshot,
+// kept out of both the lineage and the competitive stats returned to clients.
+export function readHybridJobTraits(traits: Prisma.JsonValue) {
+  const { guidance, ...stats } = (traits ?? {}) as unknown as DinosaurCompetitiveStats & {
+    guidance?: HybridGuidanceOdds;
+  };
+  return { guidance, stats };
 }
 
 export function spendIngredients(requirements: Ingredient[], stock: readonly StockItem[]) {
@@ -66,12 +80,20 @@ export function lineageIdentity(
   lineage: HybridLineage,
   showArtwork = true,
 ): ExperimentalHybridIdentity {
+  const species = lineage.species as unknown as DinosaurSpecies;
+  const ready = showArtwork && lineage.artworkState === 'ready';
+  const idleUrl = artworkUrl(lineage.id);
   return {
-    species: lineage.species as unknown as DinosaurSpecies,
-    artwork:
-      showArtwork && lineage.artworkState === 'ready'
-        ? { idleUrl: artworkUrl(lineage.id), width: lineage.artworkWidth }
-        : null,
+    species:
+      ready && lineage.generatedName ? { ...species, nameKo: lineage.generatedName } : species,
+    artwork: ready
+      ? {
+          idleUrl,
+          width: lineage.artworkWidth,
+          ...(lineage.sheetReadyAt && { sheetUrl: idleUrl + '/sheet' }),
+          ...(lineage.modelReadyAt && { modelUrl: idleUrl + '/model' }),
+        }
+      : null,
     parentSpeciesIds: lineage.parentSpeciesIds,
     focus: lineage.focus as RepeatSynthesisFocus,
   };

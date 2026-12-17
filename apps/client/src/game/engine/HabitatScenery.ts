@@ -1,3 +1,4 @@
+import { AVIARY_ID, aviaryShape } from '@dino-park/game-data';
 import * as PIXI from 'pixi.js';
 import {
   FIRST_HYBRID_HABITAT_ID,
@@ -57,7 +58,7 @@ const habitatGround: Partial<Record<string, number>> = {
 };
 
 export const isHabitatWithScenery = (typeId: string) =>
-  typeId === 'habitat-grassland' || typeId === FIRST_HYBRID_HABITAT_ID;
+  typeId === AVIARY_ID || typeId === 'habitat-grassland' || typeId === FIRST_HYBRID_HABITAT_ID;
 
 function path(points: Point[]): number[] {
   return points.flatMap(({ x, y }) => [x, y]);
@@ -120,6 +121,7 @@ export function createHabitatScenery(
   mirrored = false,
   managed = false,
 ) {
+  if (typeId === AVIARY_ID) return aviaryScenery(expansion, width, height);
   const secured = typeId === 'habitat-carnivore';
   const materials = secured ? secure : typeId === FIRST_HYBRID_HABITAT_ID ? hybrid : grassland;
   const ground = new PIXI.Graphics();
@@ -135,11 +137,12 @@ export function createHabitatScenery(
   const near = gridToScreen(left, bottom);
   const west = gridToScreen(left, top);
 
-  const outline = cuts.length
-    ? rectangleFenceOutline({ x: 0, y: 0, width, height }, cuts).map(({ x, y }) =>
-        gridToScreen(x - (width - 1) / 2, y - (height - 1) / 2),
-      )
-    : [];
+  const outline =
+    cuts.length || level >= 5
+      ? rectangleFenceOutline({ x: 0, y: 0, width, height }, cuts).map(({ x, y }) =>
+          gridToScreen(x - (width - 1) / 2, y - (height - 1) / 2),
+        )
+      : [];
 
   const expandedTiles = expansion.length ? habitatFootprintOffsets(width, height, expansion) : [];
   const tileCenter = ({ x, y }: BoundaryTile) =>
@@ -171,7 +174,7 @@ export function createHabitatScenery(
       ground.poly(polygon).fill(terrain);
       if (texture) ground.poly(polygon).fill({ texture, alpha: 0.55, textureSpace: 'local' });
     }
-  } else if (cuts.length) {
+  } else if (outline.length) {
     const terrain = habitatGround[typeId] ?? materials.ground;
     const texture = textures['/assets/environment/park-meadow.webp'];
     ground.poly(path(outline)).fill(terrain);
@@ -285,12 +288,18 @@ export function createHabitatScenery(
     return { ground, front };
   }
 
-  if (cuts.length) {
+  if (outline.length) {
     for (const [index, start] of outline.entries()) {
       const end = outline[(index + 1) % outline.length];
       const isFront = end.x < start.x;
       const layer = isFront ? front : ground;
-      const height = secured ? (level >= 5 ? 24 : level >= 2 ? 21 : 17) : isFront ? 8 : 13;
+      const height = secured
+        ? level >= 5
+          ? 24
+          : level >= 2
+            ? 21
+            : 17
+        : (isFront ? 8 : 13) + (level >= 5 ? 3 : 0);
       drawRail(layer, start, end, materials, height);
       const span = Math.max(Math.abs(end.x - start.x) / 34, Math.abs(end.y - start.y) / 15);
       const posts = Math.max(1, Math.round(span));
@@ -337,5 +346,56 @@ export function createHabitatScenery(
   drawRail(front, east, near, materials, 6);
   for (const corner of [west, near, east]) drawPost(front, corner, materials, 6);
 
+  return { ground, front };
+}
+
+// The rim follows the saved footprint, including asymmetric expansions. The front
+// ribs stay translucent so residents remain visible and selectable through glass.
+function aviaryScenery(extra: readonly BoundaryTile[], width: number, height: number) {
+  const shape = aviaryShape(extra) ?? aviaryShape()!;
+  const ground = new PIXI.Graphics();
+  const front = new PIXI.Graphics();
+  front.eventMode = 'none';
+  const cx = shape.x + (shape.width - width) / 2,
+    cy = shape.y + (shape.height - height) / 2;
+  const point = (x: number, y: number) =>
+    gridToScreen(cx + (x * shape.width) / 2, cy + (y * shape.height) / 2);
+  const outline = path([point(-1, -1), point(1, -1), point(1, 1), point(-1, 1)]);
+  ground.poly(outline).fill(0x91ab61).stroke({ color: 0x866346, width: 6, alignment: 1 });
+  ground.poly(outline).stroke({ color: 0xffdf9f, width: 3, alignment: 1 });
+  const center = point(0, 0),
+    r = point(1, 0).x - center.x;
+  const radius = r * 1.36,
+    heightPx = radius * 0.76;
+  ground
+    .ellipse(center.x, center.y, radius, radius / 2)
+    .fill(0x84aa77)
+    .stroke({ color: 0x5a604a, width: 5 });
+  ground.ellipse(center.x, center.y - 3, radius, radius / 2).stroke({ color: 0xf6d796, width: 4 });
+  const count = 8 + 2 * shape.stage;
+  for (let i = 0; i < count; i++) {
+    const a = (2 * Math.PI * i) / count;
+    const dx = radius * Math.cos(a),
+      dy = radius * 0.5 * Math.sin(a);
+    const target = dy > 0 ? front : ground;
+    const trace = (angle: number, t: number) => ({
+      x: center.x + radius * Math.cos(angle) * Math.cos(t),
+      y: center.y - 3 + radius * 0.5 * Math.sin(angle) * Math.cos(t) - heightPx * Math.sin(t),
+    });
+    const rib = Array.from({ length: 13 }, (_, j) => trace(a, (j * Math.PI) / 24));
+    const other = Array.from({ length: 13 }, (_, j) =>
+      trace(a + (2 * Math.PI) / count, ((12 - j) * Math.PI) / 24),
+    );
+    target
+      .poly(path([...rib, ...other]))
+      .fill({ color: i % 2 ? 0xd6fff3 : 0x8edace, alpha: dy > 0 ? 0.075 : 0.26 });
+    target
+      .poly(path(rib), false)
+      .stroke({ width: 3, color: 0x497478, alpha: dy > 0 ? 0.36 : 0.85 });
+    target.poly(path(rib), false).stroke({ width: 1, color: 0xfff2ce, alpha: 0.68 });
+    target.ellipse(center.x + dx, center.y + dy - 4, 4, 3).fill(0xc47f3e);
+  }
+  front.ellipse(center.x, center.y - heightPx - 3, 10, 5).fill(0x91613b);
+  front.ellipse(center.x, center.y - heightPx - 6, 9, 5).fill(0xffcd6e);
   return { ground, front };
 }

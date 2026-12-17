@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Group, InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from 'three';
-import type { ParkOperationsResponse } from '@dino-park/shared';
+import {
+  getParkOwnedPlots,
+  getIslandParcelCatalog,
+  getParkBranchRoads,
+  type ParkOperationsResponse,
+} from '@dino-park/shared';
 import { createClayBoundary, clayBoundaryKey } from './ClayBoundary';
 import { gridToScreen } from './IsometricGrid';
 import { toClay } from './ClaySpace';
@@ -48,6 +53,30 @@ describe('Wildwood editable paths and perimeter', () => {
     expect(pathAt(g, 3, 18)).toBe(true);
     expect(pathAt(g, 3, 14.5)).toBe(true);
   });
+  it('opens the drop-off edge and fits a ticket booth to the actual branch gate tile', () => {
+    const routes = getParkBranchRoads(getParkOwnedPlots(20, 20, null), getIslandParcelCatalog());
+    const [parcelId, branchRoad] = [...routes][0];
+    const gate = branchRoad.end;
+    const approach = branchRoad.tiles[branchRoad.tiles.length - 1];
+    const group = createClayBoundary(20, 20, {
+      ...starter,
+      islandParcelIds: [parcelId],
+      branchRoad,
+      pathTiles: [gate],
+    });
+    expect(group.getObjectByName('Branch ticket booth')?.position.toArray()).toEqual([
+      gate.x,
+      0,
+      gate.y,
+    ]);
+    expect(pathAt(group, gate.x, gate.y)).toBe(true);
+    const crossing = new Vector3((gate.x + approach.x) / 2, 0, (gate.y + approach.y) / 2);
+    for (const matrix of instances(group, 'Stockade span')) {
+      const local = crossing.clone().applyMatrix4(matrix.invert());
+      expect(Math.abs(local.z) < 0.01 && local.x > 0 && local.x < 2).toBe(false);
+    }
+  });
+
   it('joins both sides of the off-centre, 1.7-wide boardwalk under Gate 001', () => {
     const g = createClayBoundary(
       20,

@@ -4,7 +4,13 @@
 
 앱인토스는 초기 플랫폼 검토 배경이다. 현재 기획은 장기 파크 운영을 목표로 하며, 접속 시간이나 주기를 짧게 제한하는 방향으로 해석하지 않는다.
 
-게임을 플레이하는 순서와 콘텐츠를 찾으려면 [Word 플레이 가이드](docs/guidebook/output/dino-park-guidebook.docx)를 연다. [인쇄용 PDF](docs/guidebook/output/dino-park-guidebook.pdf)도 함께 제공한다. 기획 원천과 갱신 방법은 [가이드북 관리](docs/guidebook/README.md)에 있다.
+## 플레이 가이드
+
+저장소 루트에서 `corepack pnpm playbook`을 실행하고 [웹 플레이 가이드](http://127.0.0.1:62175/#guide)를 연다. 서버를 켜 두면 원본 변경을 감지한다.
+
+게임 규칙이나 플레이 방법이 바뀌면 같은 작업에서 `docs/current/*.md`의 담당 문서와 게임 데이터를 대조하고 웹 가이드의 해당 설명을 교체한다. 본문은 `docs/playbook/guide/00.html`부터 `12.html`, 이름 색인은 같은 폴더의 `index.html`에서 관리한다. `corepack pnpm playbook:build`로 생성하고 `corepack pnpm playbook:check`로 검증한다. [웹 가이드 관리 방법](docs/playbook/README.md)을 참고한다.
+
+기존 Word·PDF 제작 도구는 보관용이다. 별도 요청이 있을 때만 인쇄본을 만든다.
 
 ## 프로젝트 구조
 

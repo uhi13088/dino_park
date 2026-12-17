@@ -20,7 +20,6 @@ import {
   getIslandCoast,
   getIslandScreenCoast,
   PARK_ISLAND_TERRAIN_PATH,
-  PARK_MEADOW_SITE,
 } from './IslandWorld';
 import { getHarborTrail, projectHarborTrail } from './ParkHarborRoute';
 
@@ -61,7 +60,6 @@ const FOREST_EDGE = '/assets/environment/forest-edge.webp';
 const FOREST_UNDERSTORY = '/assets/environment/forest-understory.webp';
 const COASTAL_OUTCROP = '/assets/environment/coastal-outcrop.webp';
 const MEADOW = '/assets/environment/park-meadow.webp';
-const WILD_MEADOW = '/assets/environment/first-expedition-meadow.webp';
 const WATER = '/assets/environment/coastal-water.webp';
 const SHORE = '/assets/environment/coastal-shore.webp';
 const OAK = '/assets/environment/woodland-oak.webp';
@@ -71,7 +69,6 @@ const BOULDERS = '/assets/environment/coastal-boulders.webp';
 const RIDGE = '/assets/environment/woodland-ridge.webp';
 export const parkEnvironmentTexturePaths = [
   MEADOW,
-  WILD_MEADOW,
   WATER,
   SHORE,
   OAK,
@@ -386,7 +383,6 @@ export function getEntranceThresholdOutline(
 export class ParkExterior extends PIXI.Container {
   private readonly meadow = new PIXI.Graphics();
   private readonly landDetail = new PIXI.Graphics();
-  private readonly wildMeadow: PIXI.Sprite | null;
   private readonly regionColors = new PIXI.Container();
   private readonly regionMask = new PIXI.Graphics();
   private readonly regionTint = makeLandscapeTint();
@@ -404,8 +400,6 @@ export class ParkExterior extends PIXI.Container {
 
   constructor(private readonly textures: Readonly<Record<string, PIXI.Texture>>) {
     super({ eventMode: 'none' });
-    const wildMeadow = textures[WILD_MEADOW];
-    this.wildMeadow = wildMeadow ? new PIXI.Sprite(wildMeadow) : null;
     this.addChild(
       this.meadow,
       this.regionColors,
@@ -418,16 +412,6 @@ export class ParkExterior extends PIXI.Container {
       this.plants,
     );
     this.regionColors.mask = this.regionMask;
-    if (this.wildMeadow) {
-      const center = gridToScreen(PARK_MEADOW_SITE.x, PARK_MEADOW_SITE.y);
-      this.wildMeadow.anchor.set(0.5);
-      this.wildMeadow.position.set(center.x, center.y);
-      // Match the ground grid used by the 10.4-tile orthographic scene.
-      this.wildMeadow.scale.set(
-        (10.4 * ISO_CONFIG.TILE_WIDTH) / Math.SQRT2 / this.wildMeadow.texture.width,
-      );
-      this.addChildAt(this.wildMeadow, this.getChildIndex(this.approachSurface));
-    }
   }
 
   draw(
@@ -696,14 +680,6 @@ export class ParkExterior extends PIXI.Container {
     this.harborTrail = harborTrail;
     destroyRibbon(this.approachRibbon);
     this.approachRibbon = null;
-    if (this.wildMeadow)
-      this.wildMeadow.visible = !this.nearApproach(
-        PARK_MEADOW_SITE,
-        width,
-        height,
-        gate ?? undefined,
-        4,
-      );
     if (!gate) return;
     if (harborTrail.length) {
       this.drawHarborTrail(harborTrail);

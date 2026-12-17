@@ -1,5 +1,11 @@
 import { scheduleSupport, resolveSupport } from '../great-figure/support-work';
-import { teamInclude, teamOf, shortened, support } from '../great-figure/figure-support';
+import {
+  assignedGeneticistLevel,
+  teamInclude,
+  teamOf,
+  shortened,
+  support,
+} from '../great-figure/figure-support';
 import { researchAt, effectOf } from '@dino-park/game-data';
 import { advanceSurvey } from '../exploration/hybrid-survey';
 import { loadScoutWorld } from '../exploration/scout-world';
@@ -9,22 +15,26 @@ import { useReportedMaterials, recordParkActions } from '../park/late-guide-prog
 import { randomInt, randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  canPairExperimentalHybridParents,
   canUseExperimentalHybridParent,
   EXPERIMENTAL_HYBRID_ACCESS,
   experimentalHybridStatOutcomes,
   getDinosaurById,
   getExperimentalHybridDesign,
+  hybridGuidanceOdds,
+  readExperimentalHybridIdentity,
   RESEARCH_LAB_ID,
   rollExperimentalHybridStats,
+  rollHybridAffinity,
   SYNTHESIS_RULES,
 } from '@dino-park/game-data';
 import {
   CODEX_RARITY_LABELS,
+  MATERIAL_QUALITY_LABELS,
   MaterialQuality,
   Rarity,
   RESEARCH_MATERIAL_LABELS,
   ResearchMaterial,
-  type DinosaurCompetitiveStats,
   type ExperimentalHybridDocument,
   type ExperimentalHybridIdentity,
   type ExperimentalHybridJobState,
@@ -36,11 +46,18 @@ import {
 } from '@dino-park/shared';
 import { Prisma, type ExperimentalHybridJob } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { currentDinosaurState, firstExhibitionSelection } from '../park/park-admission.logic';
+import {
+  admissionResearch,
+  currentDinosaurState,
+  firstExhibitionSelection,
+} from '../park/park-admission.logic';
 import { hasReceivedHybrid } from '../park/hybrid-development';
 import { ParkOperationsService } from '../park/park-operations.service';
 import { assertNormalParkOperation } from '../park/park-recovery.state';
-import { highestCompletedFacilityLevel } from '../research/research-facilities';
+import {
+  highestCompletedFacilityLevel,
+  researchFacilityLevel,
+} from '../research/research-facilities';
 import { ExperimentalHybridArtService } from './experimental-hybrid-art.service';
 import { ExperimentalHybridArtWorker } from './experimental-hybrid-art-worker';
 import {
@@ -48,6 +65,7 @@ import {
   HYBRID_LINEAGE_SELECT,
   lineageIdentity,
   lineageKey,
+  readHybridJobTraits,
   spendIngredients,
   type HybridLineage,
   type Ingredient,
@@ -58,7 +76,7 @@ type Tx = Prisma.TransactionClient;
 type Design = NonNullable<ReturnType<typeof getExperimentalHybridDesign>>;
 export const ARCHIVE_MISSION = EXPERIMENTAL_HYBRID_ACCESS.archiveMission;
 
-function classicParent(speciesId: string) {
+function eligibleParent(speciesId: string) {
   const species = getDinosaurById(speciesId);
   return species && canUseExperimentalHybridParent(species) ? species : undefined;
 }
@@ -114,7 +132,12 @@ export class ExperimentalHybridService {
         dinosaurs: true,
         firstSynthesis: firstExhibitionSelection,
         technologyResearch: {
-          where: { technologyId: { startsWith: 'gene-' }, completesAt: { lte: time } },
+          // Placement previews need the same care and exhibition research as the live park.
+          where: {
+            OR: [{ technologyId: { startsWith: 'gene-' } }, admissionResearch.where],
+            completesAt: { lte: time },
+          },
+          select: admissionResearch.select,
         },
         resourceInventory: {
           where: { quality: { gte: MaterialQuality.MIDDLE } },
@@ -152,15 +175,13 @@ export class ExperimentalHybridService {
     const [left, right] = selection.parentIds.map((id) =>
       park.dinosaurs.find((row) => row.id === id && !row.isRelief),
     );
-    const parents = [
-      left && classicParent(left.speciesId),
-      right && classicParent(right.speciesId),
-    ];
+    const a = left && eligibleParent(left.speciesId);
+    const b = right && eligibleParent(right.speciesId);
+    const pair = a && b && canPairExperimentalHybridParents(a, b) ? ([a, b] as const) : undefined;
     const rule = SYNTHESIS_RULES[selection.tier];
-    const recipeKey =
-      parents[0] && parents[1]
-        ? lineageKey([parents[0].id, parents[1].id], selection.focus, selection.tier)
-        : undefined;
+    const recipeKey = pair
+      ? lineageKey([pair[0].id, pair[1].id], selection.focus, selection.tier)
+      : undefined;
     const lineup = recipeKey
       ? await tx.experimentalHybridLineage.findUnique({
           where: { key: recipeKey },
@@ -173,18 +194,18 @@ export class ExperimentalHybridService {
         })
       : null;
     const registered = !!registration;
-    const design =
-      parents[0] && parents[1]
-        ? getExperimentalHybridDesign(
-            parents[0],
-            parents[1],
-            selection.focus,
-            selection.tier,
-            registered,
-            researchAt(park.technologyResearch, time.getTime()),
-            labLevel,
-          )
-        : null;
+    const levels = researchAt(park.technologyResearch, time.getTime());
+    const design = pair
+      ? getExperimentalHybridDesign(
+          pair[0],
+          pair[1],
+          selection.focus,
+          selection.tier,
+          registered,
+          levels,
+          labLevel,
+        )
+      : null;
     const reply: ExperimentalHybridQuote = {
       selection,
       design: design
@@ -201,21 +222,16 @@ export class ExperimentalHybridService {
       ingredients: [],
       attempt: 1,
       guaranteedAttempt: rule.guaranteedAttempt,
-      successChance: rule.successRate,
+      successChance: design ? rule.successRate : 0,
       estimatedStats: design ? experimentalHybridStatOutcomes(design) : null,
     };
     if (!design || !left || !right) {
       blockers.push(
-        left &&
-          right &&
-          parents[0] &&
-          parents[1] &&
-          parents[0].id !== parents[1].id &&
-          selection.tier === Rarity.LEGENDARY
+        pair && selection.tier === Rarity.LEGENDARY
           ? '전설 합성에는 희귀 이상 원종 두 종과 그중 영웅 이상 원종 한 종이 필요해요.'
-          : '보유한 서로 다른 호환 원종 두 마리를 선택하세요.',
+          : '보유한 육상·익룡·해양 원종 중 서로 다른 두 종을 선택하세요.',
       );
-      return { park, quote: reply, lineup, design, debits: [] };
+      return { park, quote: reply, lineup, design, debits: [], refunds: [] };
     }
     if (
       [left, right].some((parent) => {
@@ -244,10 +260,29 @@ export class ExperimentalHybridService {
     if (park.repeatSyntheses.length || busy)
       blockers.push('진행 중인 합성 결과를 먼저 수령하세요.');
     if (lineup?.artworkState !== 'ready' && !this.artist.enabled)
-      blockers.push('지금은 새 외형을 만들 수 없어요. 잠시 후 다시 시도하세요.');
+      blockers.push('이 서버에서는 새 외형을 만들 수 없어요. 외형이 준비된 조합을 고르세요.');
     if (gold < reply.gold) blockers.push(`${reply.gold.toLocaleString('ko-KR')}골드가 필요해요.`);
 
     const requirements: Ingredient[] = [...design.cost.ingredients];
+    if (selection.guidance !== undefined) {
+      const labs = park.buildings.filter(
+        (b) => b.typeId === RESEARCH_LAB_ID && researchFacilityLevel(b) > 0,
+      );
+      const guidance = hybridGuidanceOdds(design.species, selection.guidance, labLevel, levels, {
+        parentLevels: [left.level, right.level],
+        geneticistLevel: assignedGeneticistLevel(teamOf(park), new Set(labs.map((b) => b.id))),
+      });
+      if (!guidance)
+        throw new BadRequestException(
+          '서로 다른 환경의 원종을 고르고, 두 환경 중 하나와 중급 또는 상급 변이세포를 선택하세요.',
+        );
+      reply.guidance = guidance;
+      requirements.push({
+        material: ResearchMaterial.MUTATION_CELL,
+        quality: guidance.quality,
+        amount: 1,
+      });
+    }
     if (selection.stabilizer)
       requirements.push({
         material: ResearchMaterial.STABILIZER,
@@ -255,11 +290,17 @@ export class ExperimentalHybridService {
           selection.tier === Rarity.LEGENDARY ? MaterialQuality.HIGH : MaterialQuality.MIDDLE,
         amount: 1,
       });
-    const { debits, shortages } = spendIngredients(requirements, park.resourceInventory);
+    // The cell's paid grade determines its bonus. Never substitute a higher grade.
+    const stock = park.resourceInventory.filter(
+      (item) =>
+        item.material !== ResearchMaterial.MUTATION_CELL ||
+        item.quality === reply.guidance?.quality,
+    );
+    const { debits, shortages } = spendIngredients(requirements, stock);
     const refunds = failureRefunds(
       debits,
       !!selection.stabilizer,
-      effectOf(researchAt(park.technologyResearch, time.getTime()), 'gene-preservation', 80),
+      effectOf(levels, 'gene-preservation', 80),
     );
     reply.ingredients = requirements.map((item) => {
       const allocations = debits
@@ -273,28 +314,32 @@ export class ExperimentalHybridService {
         }));
       return {
         ...item,
-        available: park.resourceInventory
+        available: stock
           .filter(({ material, quality }) => material === item.material && quality >= item.quality)
           .reduce((sum, batch) => sum + batch.amount, 0),
         allocations,
         failureRefund: allocations.reduce((sum, batch) => sum + batch.failureRefund, 0),
       };
     });
-    for (const { material, amount } of shortages)
-      blockers.push(`${RESEARCH_MATERIAL_LABELS[material]} ${amount}개가 더 필요해요.`);
+    for (const { material, quality, amount } of shortages) {
+      const grade =
+        material === ResearchMaterial.MUTATION_CELL ? MATERIAL_QUALITY_LABELS[quality] + ' ' : '';
+      blockers.push(`${grade}${RESEARCH_MATERIAL_LABELS[material]} ${amount}개가 더 필요해요.`);
+    }
     reply.attempt = prior && !prior.success ? prior.attempt + 1 : 1;
     reply.successChance = reply.attempt >= rule.guaranteedAttempt ? 1 : rule.successRate;
     reply.reasons = [
       ...design.reasons,
       registered ? '등록한 연구자료로 연구비와 시간을 줄였어요.' : '새 조합의 실험 비용이에요.',
     ];
-    return { park, quote: reply, lineup, design, debits };
+    return { park, quote: reply, lineup, design, debits, refunds };
   }
 
   async surveyQuote(tx: Tx, userId: string, selection: ExperimentalHybridSelection, now: Date) {
     const { park, quote, lineup } = await this.quoteFor(tx, userId, selection, now);
-    if (selection.tier !== Rarity.EPIC || !quote.design)
-      throw new BadRequestException('호환 원종 두 마리로 영웅 조합을 선택하세요.');
+    if (selection.tier !== Rarity.EPIC)
+      throw new BadRequestException('재료 조사는 영웅 조합을 선택하세요.');
+    if (!quote.design) throw new BadRequestException(quote.blockers[0]);
     lockedAction(
       startRequirement(
         park.level,
@@ -333,7 +378,7 @@ export class ExperimentalHybridService {
   private jobState(
     job: ExperimentalHybridJob & { lineage: HybridLineage },
     now: Date,
-    owned = false,
+    received?: { id: string; hybridSpecies: unknown },
   ): ExperimentalHybridJobState {
     const hasArt = job.lineage.artworkState === 'ready';
     const artError =
@@ -343,7 +388,9 @@ export class ExperimentalHybridService {
     else if (artError) status = 'ready';
     else if (job.readyAt <= now) status = !job.success || hasArt ? 'ready' : 'generating';
     const revealed = status === 'succeeded';
-    const identity = lineageIdentity(job.lineage, revealed);
+    const identity =
+      (revealed && readExperimentalHybridIdentity(received?.hybridSpecies)) ||
+      lineageIdentity(job.lineage, revealed);
     return {
       id: job.id,
       design: revealed
@@ -351,8 +398,8 @@ export class ExperimentalHybridService {
         : { ...identity, species: { ...identity.species, id: 'experimental-preview' } },
       status,
       readyAt: job.readyAt.toISOString(),
-      dinosaurId: owned ? job.resultDinosaurId : null,
-      stats: revealed ? (job.traits as unknown as DinosaurCompetitiveStats) : null,
+      dinosaurId: received?.id ?? null,
+      stats: revealed && job.traits ? readHybridJobTraits(job.traits).stats : null,
       refunds:
         status === 'refunded'
           ? (job.debits as unknown as Ingredient[])
@@ -405,22 +452,18 @@ export class ExperimentalHybridService {
       job?.claimedAt && job.success && !job.cancelledAt
         ? park.dinosaurs.find((d) => d.id === job.resultDinosaurId)
         : undefined;
+    const jobState = job ? this.jobState(job, now, received) : null;
     const recoveredKey = lineageKey(['iguanodon', 'triceratops'], 'balanced', Rarity.EPIC);
     return {
       parkLevel: park.level,
       ...(received &&
-        job && {
+        jobState && {
           firstViewing: {
             visitors: journal(park.growthJournal).counts['species:' + received.speciesId] ?? 0,
             placed: received.isInPark,
             habitats: received.isInPark
               ? []
-              : hybridHabitatOptions(
-                  park,
-                  lineageIdentity(job.lineage, true),
-                  now.getTime(),
-                  received,
-                ),
+              : hybridHabitatOptions(park, jobState.design, now.getTime(), received),
           },
         }),
       serverTime: now.toISOString(),
@@ -430,12 +473,13 @@ export class ExperimentalHybridService {
       artEnabled: this.artist.enabled,
       parents: park.dinosaurs.flatMap((parent) => {
         if (parent.isRelief) return [];
-        const species = classicParent(parent.speciesId);
+        const species = eligibleParent(parent.speciesId);
         if (!species) return [];
         const care = currentDinosaurState(parent, now.getTime(), park);
         return [
           {
             id: parent.id,
+            level: parent.level,
             speciesId: parent.speciesId,
             name: species.name,
             nameKo: species.nameKo,
@@ -446,13 +490,7 @@ export class ExperimentalHybridService {
           },
         ];
       }),
-      job: job
-        ? this.jobState(
-            job,
-            now,
-            park.dinosaurs.some(({ id }) => id === job.resultDinosaurId),
-          )
-        : null,
+      job: jobState,
       documents,
       archive: {
         missionId: ARCHIVE_MISSION,
@@ -503,7 +541,7 @@ export class ExperimentalHybridService {
 
   async start(userId: string, { requestId, ...selection }: ExperimentalHybridStart) {
     const state = await this.locked(userId, async (tx, now) => {
-      const { park, quote, lineup, design, debits } = await this.quoteFor(
+      const { park, quote, lineup, design, debits, refunds } = await this.quoteFor(
         tx,
         userId,
         selection,
@@ -511,9 +549,17 @@ export class ExperimentalHybridService {
       );
       const existing = await tx.experimentalHybridJob.findUnique({
         where: { parkId_requestId: { parkId: park.id, requestId } },
-        select: { id: true },
+        select: { traits: true },
       });
-      if (existing) return this.stateFor(tx, userId, now);
+      if (existing) {
+        const { guidance } = readHybridJobTraits(existing.traits);
+        if (
+          guidance?.environment !== selection.guidance?.environment ||
+          guidance?.quality !== selection.guidance?.quality
+        )
+          throw new BadRequestException('이미 다른 환경 유도 조건으로 접수한 합성 요청이에요.');
+        return this.stateFor(tx, userId, now);
+      }
       assertNormalParkOperation(park);
       lockedAction(quote.blockers);
       if (!design) throw new BadRequestException('실험할 수 없는 원종 조합이에요.');
@@ -544,15 +590,15 @@ export class ExperimentalHybridService {
           sequence: (latest?.sequence ?? 0) + 1,
           successChance: quote.successChance,
           success,
-          traits: success
-            ? { ...rollExperimentalHybridStats(design, () => randomInt(100) / 100) }
-            : Prisma.DbNull,
+          traits:
+            success || quote.guidance
+              ? {
+                  ...(success && rollExperimentalHybridStats(design, () => randomInt(100) / 100)),
+                  ...(quote.guidance && { guidance: { ...quote.guidance } }),
+                }
+              : Prisma.DbNull,
           debits: debits as unknown as Prisma.InputJsonValue,
-          refunds: failureRefunds(
-            debits,
-            !!selection.stabilizer,
-            effectOf(researchAt(park.technologyResearch, now.getTime()), 'gene-preservation', 80),
-          ) as unknown as Prisma.InputJsonValue,
+          refunds: refunds as unknown as Prisma.InputJsonValue,
           goldCost: quote.gold,
           startedAt: now,
           readyAt: new Date(now.getTime() + quote.durationSeconds * 1000),
@@ -634,13 +680,29 @@ export class ExperimentalHybridService {
       } else if (!job.success) {
         await this.restoreIngredients(tx, park.id, job.refunds as unknown as Ingredient[]);
       } else {
-        const identity = lineageIdentity(job.lineage);
+        // Serialize claims with model publication. A model installer updates existing
+        // individuals in the same transaction as the lineage, including this one.
+        await tx.$queryRaw`SELECT 1 FROM "experimental_hybrid_lineages" WHERE id = ${job.lineageId} FOR UPDATE`;
+        const identity = lineageIdentity(
+          await tx.experimentalHybridLineage.findUniqueOrThrow({
+            where: { id: job.lineageId },
+            select: HYBRID_LINEAGE_SELECT,
+          }),
+        );
+        const { guidance, stats } = readHybridJobTraits(job.traits);
+        // A recipe defines the species. Only the newborn owns its environment affinities.
+        const affinity = rollHybridAffinity(
+          identity.species,
+          () => randomInt(1_000_000) / 1_000_000,
+          guidance,
+        );
+        if (affinity) identity.affinity = affinity;
         const result = await tx.dinosaur.create({
           data: {
             parkId: park.id,
             speciesId: identity.species.id,
             hybridSpecies: identity as unknown as Prisma.InputJsonValue,
-            competitiveStats: job.traits as Prisma.InputJsonValue,
+            competitiveStats: stats,
             isInPark: false,
             positionX: 0,
             positionY: 0,
@@ -765,12 +827,17 @@ export class ExperimentalHybridService {
     });
   }
 
-  async artwork(id: string) {
+  async artwork(id: string, part: 'idle' | 'sheet' | 'model' = 'idle') {
     const result = await this.prisma.experimentalHybridLineage.findFirst({
       where: { id, artworkState: 'ready', discoveredBy: { not: null } },
-      select: { artwork: true },
+      select: {
+        artwork: part === 'idle',
+        characterSheet: part === 'sheet',
+        modelGlb: part === 'model',
+      },
     });
-    if (!result?.artwork) throw new NotFoundException('공룡 외형을 찾을 수 없어요.');
-    return result.artwork;
+    const data = result?.artwork ?? result?.characterSheet ?? result?.modelGlb;
+    if (!data) throw new NotFoundException('공룡 외형을 찾을 수 없어요.');
+    return data;
   }
 }

@@ -24,7 +24,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 export type StegosaurusAction = 'idle' | 'turn' | 'attack';
 export type StegosaurusView = 'overview' | 'close';
 
-const modelUrl = '/assets/safari-encounter/stegosaurus-realtime.glb';
 const clipNames = { idle: 'Idle', turn: 'Turn', attack: 'TailStrike' } as const;
 
 function zoomForView(view: StegosaurusView, height: number) {
@@ -34,6 +33,7 @@ function zoomForView(view: StegosaurusView, height: number) {
 }
 
 interface SceneOptions {
+  modelUrl: string;
   canvas: HTMLCanvasElement;
   field: HTMLImageElement;
   onReady: () => void;
@@ -49,6 +49,7 @@ export interface StegosaurusScene {
 }
 
 export function createStegosaurusScene({
+  modelUrl,
   canvas,
   field,
   onReady,

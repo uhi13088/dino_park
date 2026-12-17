@@ -5,7 +5,14 @@ import { ParkOperationsService } from '../park/park-operations.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { emptySafariLayout, Rarity, STEGO_BASE_COMPETITIVE_STATS } from '@dino-park/shared';
-import { getDinosaurById, getExperimentalHybridDesign } from '@dino-park/game-data';
+import {
+  AVIARY_ID,
+  MARINE_AQUARIUM_TYPE_ID,
+  SECURITY_CENTER_TYPE_ID,
+  getDinosaurById,
+  getExperimentalHybridDesign,
+  habitatTypesForSpecies,
+} from '@dino-park/game-data';
 import type { Dinosaur } from '@prisma/client';
 import { AT, building, dinosaur, world } from '../park/park-admission.fixtures';
 
@@ -26,6 +33,8 @@ describe('DinosaurService', () => {
     userGreatFigure: { findUnique: jest.fn(), update: jest.fn() },
     dinosaurCollection: { upsert: jest.fn() },
     greatFigureActivity: { createMany: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+    firstSynthesisJob: { findFirst: jest.fn() },
+    repeatSynthesisJob: { findFirst: jest.fn() },
     experimentalHybridJob: { findFirst: jest.fn() },
     dinosaur: {
       findUnique: jest.fn(),
@@ -573,21 +582,115 @@ describe('DinosaurService', () => {
       });
     });
 
-    it('warns for a missing herd companion and still accepts placement', async () => {
-      const park = openPark();
-      const edmont = { ...dinosaur('edmont', 'edmontosaurus'), isInPark: false };
-      park.dinosaurs = [edmont];
-      stage(park, edmont);
+    it.each(['edmontosaurus', 'hypsilophodon'])(
+      'checks herd needs before placing %s',
+      async (speciesId) => {
+        const park = openPark();
+        const animal = { ...dinosaur('herd', speciesId), isInPark: false };
+        park.dinosaurs = [animal];
+        stage(park, animal);
 
-      const estimate = await service.getExhibitPlacementPreview('owner', 'edmont', { x: 8, y: 8 });
-      expect(estimate.welfare).toMatchObject({
-        status: 'warning',
-        issues: [{ code: 'missing-companions', amount: 1, speciesId: 'edmontosaurus' }],
-        occupants: [{ speciesId: 'edmontosaurus', targetStress: 15 }],
+        const estimate = await service.getExhibitPlacementPreview('owner', 'herd', { x: 8, y: 8 });
+        expect(estimate.welfare).toMatchObject({
+          status: 'warning',
+          issues: [{ code: 'missing-companions', amount: 1, speciesId }],
+          occupants: [{ speciesId, targetStress: 15 }],
+        });
+        expect(mockPrismaService.dinosaur.update).not.toHaveBeenCalled();
+        await expect(service.placeInPark('herd', 'owner', 8, 8)).resolves.toMatchObject({
+          isInPark: true,
+        });
+      },
+    );
+
+    it('passes size and sensitivity from free survey parents into a new hybrid', () => {
+      const predator = getDinosaurById('mapusaurus')!;
+      const grazer = getDinosaurById('hypsilophodon')!;
+      const design = getExperimentalHybridDesign(predator, grazer, 'balanced', Rarity.EPIC, false);
+      expect(design?.species.welfare).toEqual({
+        group: 'hybrid-carnivore',
+        policy: 'solitary',
+        sensitivity: 'sensitive',
+        size: 'giant',
+        companions: 0,
       });
-      expect(mockPrismaService.dinosaur.update).not.toHaveBeenCalled();
-      await expect(service.placeInPark('edmont', 'owner', 8, 8)).resolves.toMatchObject({
+      for (const [id, facility] of [
+        ['helicoprion', MARINE_AQUARIUM_TYPE_ID],
+        ['pterodactylus', AVIARY_ID],
+      ]) {
+        const mixed = getExperimentalHybridDesign(
+          getDinosaurById(id)!,
+          grazer,
+          'balanced',
+          Rarity.EPIC,
+          false,
+        );
+        expect(habitatTypesForSpecies(mixed?.species).sort()).toEqual(
+          ['habitat-carnivore', facility].sort(),
+        );
+      }
+    });
+
+    it('keeps individual affinity when transferring from the dome to an aquarium', async () => {
+      const park = openPark();
+      const design = getExperimentalHybridDesign(
+        getDinosaurById('pteranodon')!,
+        getDinosaurById('ichthyosaurus')!,
+        'balanced',
+        Rarity.EPIC,
+        false,
+      )!;
+      const species = { ...design.species, id: 'hybrid-water-air' };
+      const identity = {
+        species,
+        parentSpeciesIds: design.parentSpeciesIds,
+        focus: design.focus,
+        artwork: null,
+        affinity: { flight: 80, water: 20 },
+      };
+      const candidate = {
+        ...dinosaur('individual', species.id),
+        isInPark: false,
+        hybridSpecies: JSON.parse(JSON.stringify(identity)),
+      };
+      park.dinosaurs.push(candidate);
+      park.buildings.push(
+        building('dome', AVIARY_ID, 2, 7),
+        building('tank', MARINE_AQUARIUM_TYPE_ID, 12, 7),
+        building('security', SECURITY_CENTER_TYPE_ID, 2, 2),
+      );
+      park.technologyResearch = [
+        { technologyId: 'care-aerial', level: 1, completesAt: new Date(AT) },
+      ];
+      stage(park, candidate);
+      const preview = await service.getExhibitPlacementPreview('owner', candidate.id, {
+        x: 2,
+        y: 7,
+      });
+      expect(preview.welfare?.occupants[0].dinosaurId).toBe(candidate.id);
+      await expect(service.placeInPark(candidate.id, 'owner', 2, 7)).resolves.toMatchObject({
         isInPark: true,
+        hybrid: identity,
+      });
+      Object.assign(candidate, { isInPark: true, positionX: 2, positionY: 7 });
+      await expect(service.move(candidate.id, 'owner', 12, 7)).rejects.toThrow('해양 생물 사육');
+      park.technologyResearch.push({
+        technologyId: 'care-marine',
+        level: 1,
+        completesAt: new Date(AT),
+      });
+      const after = await service.getExhibitPlacementPreview('owner', candidate.id, {
+        x: 12,
+        y: 7,
+      });
+      expect(after.welfare?.occupants[0].targetStress).toBeGreaterThan(
+        preview.welfare!.occupants[0].targetStress,
+      );
+      await expect(service.move(candidate.id, 'owner', 12, 7)).resolves.toMatchObject({
+        isInPark: true,
+        positionX: 12,
+        positionY: 7,
+        hybrid: identity,
       });
     });
 
@@ -697,6 +800,81 @@ describe('DinosaurService', () => {
   });
 
   describe('release', () => {
+    it.each([
+      ['firstSynthesisJob', 'triceratops'],
+      ['repeatSynthesisJob', 'parasaurolophus'],
+      ['repeatSynthesisJob', 'ankylosaurus'],
+      ['experimentalHybridJob', 'iguanodon'],
+    ] as const)(
+      'protects only the selected %s parent of species %s until claim',
+      async (job, speciesId) => {
+        const parent = { ...mockDinosaur, speciesId, park: { userId: 'user-1' } };
+        mockPrismaService.dinosaur.findUnique.mockImplementation(({ where }) => ({
+          ...parent,
+          id: where.id,
+        }));
+        let claimedAt: Date | null = null;
+        mockPrismaService[job].findFirst.mockImplementation(({ where }) =>
+          where.parkId === parent.parkId &&
+          where.claimedAt === claimedAt &&
+          where.parentIds.has === parent.id
+            ? { parkId: parent.parkId }
+            : null,
+        );
+        await expect(service.release(parent.id, 'user-1')).rejects.toThrow('합성 결과를 수령');
+        expect(mockPrismaService.dinosaur.update).not.toHaveBeenCalled();
+        expect(mockPrismaService.dinosaur.delete).not.toHaveBeenCalled();
+        await expect(service.release('unselected', 'user-1')).resolves.toMatchObject({
+          released: true,
+        });
+        expect(mockPrismaService.dinosaur.delete).toHaveBeenCalledWith({
+          where: { id: 'unselected' },
+        });
+        claimedAt = new Date();
+        await expect(service.release(parent.id, 'user-1')).resolves.toMatchObject({
+          released: true,
+        });
+        expect(mockPrismaService.dinosaur.delete).toHaveBeenCalledWith({
+          where: { id: parent.id },
+        });
+      },
+    );
+
+    it.each([
+      ['repeatSynthesisJob', 'carnotaurus'],
+      ['experimentalHybridJob', 'dimorphodon'],
+      ['experimentalHybridJob', 'nothosaurus'],
+    ] as const)('checks %s for %s before releasing a non-herbivore', async (job, speciesId) => {
+      mockPrismaService.dinosaur.findUnique.mockResolvedValue({
+        ...mockDinosaur,
+        speciesId,
+        park: { userId: 'user-1' },
+      });
+      mockPrismaService[job].findFirst.mockResolvedValue({ parkId: mockPark.id });
+      await expect(service.release(mockDinosaur.id, 'user-1')).rejects.toThrow('합성 결과를 수령');
+      expect(mockPrismaService[job].findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { parkId: mockPark.id, claimedAt: null, parentIds: { has: mockDinosaur.id } },
+        }),
+      );
+      expect(mockPrismaService.dinosaur.delete).not.toHaveBeenCalled();
+    });
+
+    it('still protects the first claimed stego until its first exhibition', async () => {
+      mockPrismaService.dinosaur.findUnique.mockResolvedValue({
+        ...mockDinosaur,
+        speciesId: 'stegoceratops',
+        park: { userId: 'user-1' },
+      });
+      mockPrismaService.firstSynthesisJob.findFirst.mockImplementation(({ where }) =>
+        where.resultDinosaurId === mockDinosaur.id && where.exhibitedAt === null
+          ? { parkId: mockPark.id }
+          : null,
+      );
+      await expect(service.release(mockDinosaur.id, 'user-1')).rejects.toThrow('첫 전시를 마친 뒤');
+      expect(mockPrismaService.dinosaur.delete).not.toHaveBeenCalled();
+    });
+
     it('should release a dinosaur without changing the legacy DNA balance', async () => {
       mockPrismaService.dinosaur.findUnique.mockResolvedValue({
         ...mockDinosaur,

@@ -112,6 +112,18 @@ function targetsFor(quote: ExperimentalHybridQuote): Target[] {
     )
     .map((i) => ({ material: i.material, shortage: i.amount - i.available, required: i.amount }));
 }
+// Precision collection adds low-grade DNA alongside the recipe's middle-grade DNA.
+// Keep the full reward for collection but only count the recipe grade toward a leg.
+function surveyAmount(reward: ScoutReward, material: ResearchMaterial) {
+  if (reward.type !== 'materials') return 0;
+  return reward.items.reduce(
+    (sum, item) =>
+      item.material === material && item.quality === MaterialQuality.MIDDLE
+        ? sum + item.amount
+        : sum,
+    0,
+  );
+}
 export function surveyEstimate(
   world: ScoutWorld,
   quote: ExperimentalHybridQuote,
@@ -133,15 +145,14 @@ export function surveyEstimate(
         )
           return [];
         const reward = earlyDnaRepeatTerms(world, mission)?.reward ?? mission.reward;
-        if (reward.type !== 'materials' || reward.items.length !== 1) return [];
-        const item = reward.items[0];
-        if (item.material !== t.material || item.quality !== MaterialQuality.MIDDLE) return [];
+        const amount = surveyAmount(reward, t.material);
+        if (!amount) return [];
         return [
           {
             spotId,
             missionId: mission.id,
-            material: item.material,
-            amount: item.amount,
+            material: t.material,
+            amount,
             ...travelTerms(world, mission, spotId, scout, trips.at(-1)?.spotId),
           },
         ];
@@ -155,10 +166,20 @@ export function surveyEstimate(
   }
   const seconds = trips.reduce((n, t) => n + t.seconds, 0),
     gold = trips.reduce((n, t) => n + t.gold, 0);
-  const { parentIds, focus, tier, stabilizer } = quote.selection;
+  const { parentIds, focus, tier, stabilizer, guidance } = quote.selection;
   const signature = createHash('sha256')
     .update(
-      JSON.stringify([scoutId, parentIds, focus, tier, !!stabilizer, quote.gold, targets, trips]),
+      JSON.stringify([
+        scoutId,
+        parentIds,
+        focus,
+        tier,
+        !!stabilizer,
+        quote.gold,
+        targets,
+        trips,
+        ...(guidance ? [guidance.environment, guidance.quality] : []),
+      ]),
     )
     .digest('hex');
   const blockedReason =
@@ -166,17 +187,21 @@ export function surveyEstimate(
       ? '지금은 새 연속 조사를 시작할 수 없어요. 개별 조사로 재료를 모을 수 있어요.'
       : readRecoveryOpening(world.park.recoveryOpening)
         ? '일반 운영을 재개하세요.'
-        : openSurvey(world)
-          ? '기존 연속 조사를 마쳐주세요.'
-          : world.assignments.some((a) => a.scoutId === scoutId)
-            ? '이 탐험가의 파견과 보고서 수령을 먼저 마쳐주세요.'
-            : !trips.length
-              ? targets.length
-                ? '첫 조사 보고서를 탐험에서 먼저 받으세요.'
-                : '조사할 중급 재료가 충분해요.'
-              : world.currency.gold < gold
-                ? '조사 준비비가 부족해요.'
-                : undefined;
+        : scout.trainingEndsAt
+          ? '탐색력 훈련을 먼저 마쳐주세요.'
+          : openSurvey(world)
+            ? '기존 연속 조사를 마쳐주세요.'
+            : world.assignments.some((a) => a.scoutId === scoutId)
+              ? '이 탐험가의 파견과 보고서 수령을 먼저 마쳐주세요.'
+              : !trips.length
+                ? targets.length
+                  ? targets.every((t) => t.material === ResearchMaterial.MUTATION_CELL)
+                    ? '변이 분화구에서 중급 변이세포를 조사하세요.'
+                    : '첫 조사 보고서를 탐험에서 먼저 받으세요.'
+                  : '조사할 중급 재료가 충분해요.'
+                : world.currency.gold < gold
+                  ? '조사 준비비가 부족해요.'
+                  : undefined;
   return { scoutId, trips, seconds, gold, signature, remaining, blockedReason };
 }
 
@@ -240,7 +265,7 @@ export async function advanceSurvey(tx: Tx, world: ScoutWorld, now: Date, cancel
   const stock = await tx.resourceInventory.findMany({
     where: { parkId: world.park.id, quality: { gte: MaterialQuality.MIDDLE } },
   });
-  const abilities = scoutAbilities(scout?.experience ?? 0);
+  const abilities = scoutAbilities(scout?.experience ?? 0, scout?.searchLevel);
   let refund = plan.refund,
     until = end,
     changed = false;
@@ -259,7 +284,11 @@ export async function advanceSurvey(tx: Tx, world: ScoutWorld, now: Date, cancel
       )
       .reduce((n, l) => n + (l.actual ?? 0), 0);
     const available = stock
-      .filter((i) => i.material === leg.material)
+      .filter(
+        (i) =>
+          i.material === leg.material &&
+          (i.material !== ResearchMaterial.MUTATION_CELL || i.quality === MaterialQuality.MIDDLE),
+      )
       .reduce((n, i) => n + i.amount, unclaimed);
     changed = true;
     if (
@@ -282,8 +311,8 @@ export async function advanceSurvey(tx: Tx, world: ScoutWorld, now: Date, cancel
       active.activeSlot = null;
     }
     const reward: ScoutReward = scoutRewardForDispatch(world, mission, abilities.searchLevel);
-    if (reward.type !== 'materials')
-      throw new BadRequestException('재료 조사 조건을 다시 확인하세요.');
+    const actual = surveyAmount(reward, leg.material);
+    if (!actual) throw new BadRequestException('재료 조사 조건을 다시 확인하세요.');
     const data = {
       scoutId,
       activeSlot: scoutId,
@@ -298,7 +327,7 @@ export async function advanceSurvey(tx: Tx, world: ScoutWorld, now: Date, cancel
     await scheduleSupport(tx, world.park.userId, scoutSupport(world, leg.spotId), 'scout:' + a.id);
     world.assignments.push(a);
     leg.assignmentId = a.id;
-    leg.actual = reward.items[0].amount;
+    leg.actual = actual;
     until = a.completesAt.getTime();
   }
   const closed = legs.every(

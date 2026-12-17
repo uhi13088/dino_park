@@ -109,18 +109,26 @@ def validate_definitions(catalog):
     assert Counter(node["계열"] for node in cost.NODES.values()) == {"운영": 18, "사육": 18, "탐험": 15, "유전": 18}
     assert [int(model.value("ops-engineering", rank)) for rank in range(1, 4)] == [cap for rank, _lab, cap in cost.CAPS if rank]
     species = {d["id"]: d for d in catalog["species"]}
-    assert len(species) == 83
+    assert len(species) == len(catalog["species"]) == 215
+    assert Counter(d.get("origin") or ("hybrid" if d["category"] == "hybrid" else "natural")
+                   for d in species.values()) == {"natural": 200, "hybrid": 12, "variant": 3}
     for d in species.values():
         if d["category"] == "hybrid" or d.get("origin") in {"hybrid", "variant"}:
             assert d["rarity"] in {"epic", "legendary"}, d["id"]
     return species, all_levels
 
 
-def validate_species_and_permissions(species, all_levels):
+def validate_species_and_permissions(species, all_levels, giant_permits):
     promoted_species, planned_recipes = planned_dna_definitions()
     assert set(promoted_species) <= species.keys()
-    planned_species_ids = set(species)
+    planned_species_ids = {row["id"] for row in model.marked_table(
+        (ROOT / "docs/current/buildings.md").read_text(), "housing", "species")}
     assert len(planned_species_ids) == 83
+    assert planned_species_ids <= species.keys()
+    additional = species.keys() - planned_species_ids
+    assert len(additional) == 132
+    assert all(species[k].get("origin") == "natural"
+               and species[k]["unlockCondition"]["value"] == "free-survey" for k in additional)
     future_habitats = {"habitat-desert", "habitat-volcanic", "habitat-glacier", "habitat-pterosaur-dome", "habitat-marine-aquarium"}
     permission_rows = model.permissions()
     permission_index = {p["id"]: (node, rank, p) for node, rank, p in permission_rows}
@@ -232,6 +240,12 @@ def validate_species_and_permissions(species, all_levels):
             name, rank = requirement.split(':')
             assert name == 'care-giant'
             giant_groups[int(rank) - 1].add(identifier)
+    for k in additional:
+        d = species[k]
+        if d["size"] == "giant":
+            required = {"herbivore": 1, "carnivore": 2, "marine": 3, "pterosaur": 3}
+            giant_groups[required[d["category"]] - 1].add(k)
+    assert all(giant_permits[k] == rank for rank, group in enumerate(giant_groups, 1) for k in group)
     assert all(species[k]["size"] == "giant" for group in giant_groups for k in group)
     assert all(giant_groups[i].isdisjoint(giant_groups[j]) for i in range(3) for j in range(i))
     giants = {k for k, d in species.items() if d["size"] == "giant"}
@@ -423,11 +437,12 @@ def validate_cost_linkage():
 def validate():
     catalog, provenance = model.catalog_data()
     species, levels = validate_definitions(catalog)
-    permission_index, content = validate_species_and_permissions(species, levels)
+    permission_index, content = validate_species_and_permissions(species, levels, catalog["giantPermits"])
     expedition = validate_expeditions(permission_index, catalog)
     combinations = validate_arithmetic(catalog)
     costs = validate_cost_linkage()
     inputs = [model.SOURCE, model.cost.TECH, model.cost.BALANCE, DNA,
+              ROOT / "docs/current/buildings.md", ROOT / "docs/current/dinosaur-acquisition.md",
               ROOT / "docs/archive/0.5/research-trees.md", Path(model.__file__), Path(__file__),
               Path(model.cost.__file__), Path(model.building.__file__)]
     return {"status": "pass", "kind": "canonical planning definitions and arithmetic only",

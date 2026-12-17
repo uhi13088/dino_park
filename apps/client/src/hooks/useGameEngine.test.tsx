@@ -3,6 +3,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PARK_ADMISSION,
+  getIslandParcelCatalog,
+  getParkBranchRoads,
+  getParkOwnedPlots,
+  type ParkBranchResponse,
   type BuildingResponse,
   type DinosaurResponse,
   type DinosaurWelfareAssessment,
@@ -15,16 +19,16 @@ import { useGameEngine } from './useGameEngine';
 const state = vi.hoisted(() => ({
   mode: 'view',
   placementData: null as
-    | { type: 'dinosaur'; id: string; speciesId: string }
+    | { type: 'dinosaur'; id: string; speciesId: string; preferredTile?: { x: number; y: number } }
     | { type: 'entrance'; id: string }
-    | { type: 'building'; typeId: string; id?: string }
+    | { type: 'building'; typeId: string; id?: string; preferredTile?: { x: number; y: number } }
     | null,
   dinosaurs: undefined as { dinosaurs: DinosaurResponse[] } | undefined,
   buildings: undefined as { buildings: BuildingResponse[] } | undefined,
   park: undefined as { gridSizeX: number; gridSizeY: number } | undefined,
   operations: undefined as
     | (Pick<ParkOperationsResponse, 'isOpen' | 'entrance'> &
-        Partial<Pick<ParkOperationsResponse, 'pathTiles'>>)
+        Partial<Pick<ParkOperationsResponse, 'pathTiles' | 'islandParcelIds'>>)
     | undefined,
   placeDinosaur: vi.fn(),
   dinosaurPlacementPreview: vi.fn(),
@@ -172,21 +176,25 @@ function seedBuilding(isMirrored: boolean) {
   return building;
 }
 
-function PlacementHarness() {
+function PlacementHarness({ branch }: { branch?: ParkBranchResponse['site'] }) {
   const {
     containerRef,
     canConfirmPlacement,
     confirmPlacement,
     handleMapKeyDown,
     isPlacementReady,
+    selectDinosaurHabitat,
     placementData,
     placementIssue,
     rotateEntrance,
     rotateBuilding,
     regularBuildingPlacement,
-  } = useGameEngine();
+  } = useGameEngine(undefined, undefined, branch);
   return (
     <div ref={containerRef} role="region" aria-label="지도" onKeyDown={handleMapKeyDown}>
+      {placementData?.type === 'dinosaur' && (
+        <button onClick={() => selectDinosaurHabitat('second')}>다른 서식지</button>
+      )}
       {placementData?.type === 'entrance' && (
         <button disabled={!isPlacementReady} onClick={rotateEntrance}>
           입구 방향 회전
@@ -296,6 +304,98 @@ describe('useGameEngine mount ownership', () => {
     });
     expect(state.cancelPlacement).toHaveBeenCalledOnce();
     unmount();
+  });
+
+  it('previews a chosen habitat at a free tile and only moves on confirmation', async () => {
+    const initialization = deferredInitialization();
+    vi.mocked(gameEngine.initialize).mockReturnValueOnce(initialization.promise);
+    const { para } = seedPlacementPark();
+    state.buildings!.buildings.push({
+      ...state.buildings!.buildings[0],
+      id: 'second',
+      positionX: 2,
+      positionY: 2,
+    });
+    state.dinosaurs!.dinosaurs.push({ ...para, id: 'resident', positionX: 2, positionY: 2 });
+    state.mode = 'place_dinosaur';
+    state.placementData = { type: 'dinosaur', id: para.id, speciesId: para.speciesId };
+    const { unmount } = render(<PlacementHarness />);
+    await act(async () => initialization.resolve());
+    fireEvent.click(screen.getByRole('button', { name: '다른 서식지' }));
+    const [x, y] = vi.mocked(gameEngine.focusTile).mock.lastCall!;
+    expect(x).toBeGreaterThanOrEqual(2);
+    expect(y).toBeGreaterThanOrEqual(2);
+    expect(x).toBeLessThan(5);
+    expect(y).toBeLessThan(5);
+    expect([x, y]).not.toEqual([2, 2]);
+    expect(state.dinosaurPlacementPreview).toHaveBeenLastCalledWith(para.id, { x, y });
+    expect(state.placeDinosaur).not.toHaveBeenCalled();
+    state.placeDinosaur.mockResolvedValue({ ...para, positionX: x, positionY: y });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '배치 확정' }));
+    });
+    expect(state.placeDinosaur).toHaveBeenCalledExactlyOnceWith({
+      id: para.id,
+      positionX: x,
+      positionY: y,
+    });
+    unmount();
+  });
+
+  it('suggests buildings and compatible exhibits on the chosen remote lot and protects the ticket booth', async () => {
+    const initialization = deferredInitialization();
+    vi.mocked(gameEngine.initialize).mockReturnValueOnce(initialization.promise);
+    seedPlacementPark();
+    const catalog = getIslandParcelCatalog();
+    const routes = getParkBranchRoads(getParkOwnedPlots(20, 20, null), catalog);
+    const lot = catalog.find(
+      (l) => routes.has(l.id) && l.bounds.width >= 6 && l.bounds.height >= 6,
+    )!;
+    const road = routes.get(lot.id)!;
+    const branch = { road, gate: road.end, parcelIds: [lot.id] } as NonNullable<
+      ParkBranchResponse['site']
+    >;
+    state.mode = 'place_building';
+    state.placementData = {
+      type: 'building',
+      typeId: 'habitat-grassland',
+      preferredTile: branch.gate,
+    };
+    state.operations = {
+      isOpen: true,
+      entrance: null,
+      pathTiles: [branch.gate],
+      islandParcelIds: branch.parcelIds,
+    };
+    const view = render(<PlacementHarness branch={branch} />);
+    await act(async () => initialization.resolve());
+    const [x, y] = vi.mocked(gameEngine.focusTile).mock.calls.at(-1)!;
+    expect(x).toBeGreaterThanOrEqual(lot.bounds.x);
+    expect(x).toBeLessThan(lot.bounds.x + lot.bounds.width);
+    expect(y).toBeGreaterThanOrEqual(lot.bounds.y);
+    expect(y).toBeLessThan(lot.bounds.y + lot.bounds.height);
+    expect(screen.getByRole('button', { name: '배치 확정' })).toBeEnabled();
+    state.mode = 'place_dinosaur';
+    state.placementData = {
+      type: 'dinosaur',
+      id: 'igua',
+      speciesId: 'iguanodon',
+      preferredTile: branch.gate,
+    };
+    state.buildings = {
+      buildings: [
+        ...state.buildings!.buildings,
+        { ...state.buildings!.buildings[0], id: 'branch', positionX: x - 1, positionY: y - 1 },
+      ],
+    };
+    view.rerender(<PlacementHarness branch={branch} />);
+    const [dx, dy] = vi.mocked(gameEngine.focusTile).mock.calls.at(-1)!;
+    expect(Math.abs(dx - x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(dy - y)).toBeLessThanOrEqual(1);
+    selectPointerTile(branch.gate.x, branch.gate.y);
+    expect(screen.getByRole('status')).toHaveTextContent('지점 매표소');
+    expect(screen.getByRole('button', { name: '배치 확정' })).toBeDisabled();
+    view.unmount();
   });
 
   it('suggests a roadside viewing platform and blocks an unconnected location before saving', async () => {

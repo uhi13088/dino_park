@@ -17,9 +17,9 @@ import {
 import { readRecoveryOpening } from '../park/park-recovery.state';
 import type { ScoutWorld } from './scout-world';
 
-export function scoutAbilities(experience: number) {
+export function scoutAbilities(experience: number, searchLevel = 1) {
   const level = experience >= 15 ? 3 : experience >= 5 ? 2 : 1;
-  return { searchLevel: level, mobilityLevel: level, responseLevel: level };
+  return { searchLevel, mobilityLevel: level, responseLevel: level };
 }
 
 export function scoutMissionClaimed(world: ScoutWorld, mission: ScoutMission) {

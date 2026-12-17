@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { getScoutSpot, getBuildingById } from '@dino-park/game-data';
+import { getScoutSpot } from '@dino-park/game-data';
 import {
   Rarity,
   RESEARCH_MATERIAL_LABELS,
@@ -25,13 +25,12 @@ const num = (x: number) => x.toLocaleString('ko-KR');
 
 export function HabitatAdvice({
   options,
-  quote,
+  pendingAffinity,
 }: {
   options: HybridHabitatOption[];
-  quote?: ExperimentalHybridQuote;
+  pendingAffinity?: boolean;
 }) {
   const first = options[0];
-  const habitat = quote?.design?.species.habitat?.[0];
   return (
     <details className="hybrid-lab__recipe">
       <summary>
@@ -41,19 +40,19 @@ export function HabitatAdvice({
             ? '관람길 연결됨'
             : '관람길 필요'
           : first
-            ? '공간·합사 확인'
+            ? '배치 조건 확인'
             : '서식지 필요'}
       </summary>
-      {!first && (
-        <p>
-          {habitat ? getBuildingById('habitat-' + habitat)?.nameKo : '맞는 서식지'} 건설과 관람길
-          연결을 확인하세요.
-        </p>
+      {!first && <p>위에 표시된 서식지 중 한 곳을 짓고 관람길을 연결하세요.</p>}
+      {pendingAffinity && options.some((option) => option.stress !== undefined) && (
+        <p>태어난 뒤 적응도에 따라 예상 스트레스가 달라질 수 있어요.</p>
       )}
-      {options.map((h, i) => (
+      {options.map((h) => (
         <p key={h.id}>
           {h.name}
-          {options.length > 1 ? ' ' + (i + 1) : ''} · {h.tile ? '배치 가능' : '배치 불가'}
+          {h.tile && options.length > 1 ? ` (${h.tile.x}, ${h.tile.y})` : ''} ·{' '}
+          {h.tile ? '배치 가능' : '배치 불가'}
+          {h.tile && (h.connected ? ' · 관람길 연결됨' : ' · 관람길 필요')}
           {h.stress !== undefined ? ' · 예상 스트레스 ' + h.stress : ''}
           {h.reason ? ' · ' + h.reason : ''}
         </p>
@@ -191,7 +190,7 @@ export function HybridSurvey({
     plan = data?.hybridSurvey;
   const scoutId =
     choice ||
-    data?.scouts.find((s) => !s.assignment && !s.readyReports?.length)?.id ||
+    data?.scouts.find((s) => !s.assignment && !s.training?.endsAt && !s.readyReports?.length)?.id ||
     data?.scouts[0]?.id;
   const input = quote?.selection;
   const parents = plan?.selection.parentIds
@@ -215,6 +214,7 @@ export function HybridSurvey({
       quote?.ingredients,
       data?.gold,
       data?.scouts.find((s) => s.id === scoutId)?.assignment?.id,
+      data?.scouts.find((s) => s.id === scoutId)?.training?.endsAt,
     ],
     enabled: !!(choosing && eligible && scoutId && !plan),
     queryFn: ({ signal }) =>
@@ -352,8 +352,9 @@ export function HybridSurvey({
                     탐험가
                     <select value={scoutId} onChange={(e) => choose(e.target.value)}>
                       {data.scouts.map((s) => (
-                        <option value={s.id} key={s.id}>
+                        <option value={s.id} key={s.id} disabled={!!s.training?.endsAt}>
                           {s.name} · 기동 Lv.{s.mobilityLevel}
+                          {s.training?.endsAt && ' · 훈련 중'}
                           {s.assignment || s.readyReports?.length ? ' · 파견 또는 수령 대기' : ''}
                         </option>
                       ))}
@@ -371,7 +372,9 @@ export function HybridSurvey({
                             (i) =>
                               i.available < i.amount &&
                               i.material === item.material &&
-                              item.quality >= i.quality,
+                              (item.material === ResearchMaterial.MUTATION_CELL
+                                ? item.quality === i.quality
+                                : item.quality >= i.quality),
                           ),
                         ),
                     ),

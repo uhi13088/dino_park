@@ -10,6 +10,7 @@ import {
 } from '@dino-park/game-data';
 import {
   PARK_ADMISSION,
+  PARK_HARBOR,
   type DinosaurResponse,
   type ParkLeaderId,
   type ParkOperationsResponse,
@@ -58,6 +59,8 @@ interface Props {
   leaderId?: ParkLeaderId | null;
   dinosaurs: DinosaurResponse[];
   busy: boolean;
+  openBusy?: boolean;
+  refreshNotice?: ReactNode;
   onClose?: () => void;
   onOpenChange: (isOpen: boolean) => void;
   onPlaceDinosaur: (dinosaur: DinosaurResponse) => void;
@@ -108,6 +111,8 @@ export default function ParkOperationsPanel({
   leaderId,
   dinosaurs,
   busy,
+  openBusy = busy,
+  refreshNotice,
   onClose,
   onOpenChange,
   onPlaceDinosaur,
@@ -225,6 +230,33 @@ export default function ParkOperationsPanel({
   const admissionEstimateLabel = fullVault ? '재개 시 예상 입장' : '예상 입장';
   const occupancy = operations.occupancy;
   const parkIsFull = occupancy && occupancy.capacity > 0 && occupancy.current >= occupancy.capacity;
+  const traffic = operations.isOpen && operations.canOpen ? operations.harbor?.traffic : undefined;
+  const landed = traffic?.voyages.some(
+    (v) => v.processed < v.count && traffic.at >= v.departAt + PARK_HARBOR.landingMs,
+  );
+  const gateStatus = traffic && (
+    <div className="park-operations__traffic" role="group" aria-label="정문 현황">
+      <span>
+        이동 중 <strong>{admissionRate.format(traffic.approaching)}명</strong>
+      </span>
+      <span>
+        정문 대기 <strong>{admissionRate.format(traffic.waiting)}명</strong>
+      </span>
+      {occupancy && (
+        <span>
+          파크 안{' '}
+          <strong>
+            {admissionRate.format(occupancy.current)} / {admissionRate.format(occupancy.capacity)}명
+          </strong>
+        </span>
+      )}
+      {fullVault ? (
+        <p>금고가 가득 차 유료 입장을 멈췄어요.</p>
+      ) : parkIsFull ? (
+        <p>정원이 찼어요. 자리가 나면 차례로 입장해요.</p>
+      ) : null}
+    </div>
+  );
   const visitDuration =
     occupancy &&
     (occupancy.visitSeconds % 60 === 0
@@ -470,12 +502,26 @@ export default function ParkOperationsPanel({
     );
   } else if (operations.isOpen) {
     title = `첫 손님 맞이 · ${goal.current}/${goal.target}명`;
-    detail = recovering
-      ? `구호 전시를 ${goal.target}명이 관람하면 첫 관람대가 열려요.`
-      : `${goal.target}명의 유료 입장을 달성하면 경험치 ${PARK_ADMISSION.firstVisitorsXp}를 받고 관람대가 열려요.`;
+    if (recovering) {
+      detail = `구호 전시를 ${goal.target}명이 관람하면 첫 관람대가 열려요.`;
+    } else if (
+      !fullVault &&
+      operations.visitorsPerMinute > 0 &&
+      (traffic || operations.harbor?.openingElapsedSeconds !== undefined) &&
+      !occupancy?.current &&
+      goal.current === 0
+    ) {
+      detail = traffic?.waiting
+        ? '정문에서 입장 차례를 기다려요. 통과하면 입장료가 들어와요.'
+        : landed
+          ? '손님이 선착장에서 내려 정문으로 걸어와요.'
+          : '첫 손님이 배를 타고 와요. 정문을 통과하면 입장료가 들어와요.';
+    } else {
+      detail = `${goal.target}명의 유료 입장을 달성하면 경험치 ${PARK_ADMISSION.firstVisitorsXp}점을 받고 관람대가 열려요.`;
+    }
   } else if (operations.canOpen) {
-    title = '재개장 준비가 끝났어요';
-    detail = '파크를 개장하면 손님이 입장료를 내고 공룡을 관람해요.';
+    title = '‘파크 개장’을 눌러 손님을 맞이해요';
+    detail = `첫 손님 ${goal.current}/${goal.target}명 · 목표를 달성하면 건설 메뉴에서 관람대를 지을 수 있어요.`;
   }
 
   if (
@@ -486,7 +532,12 @@ export default function ParkOperationsPanel({
     !fullVault &&
     operations.visitorsPerMinute > 0
   ) {
-    title = '손님이 관람 중이에요';
+    title =
+      traffic && !occupancy?.current
+        ? traffic.waiting
+          ? '손님이 정문에서 기다려요'
+          : '손님이 도착하기를 기다려요'
+        : '손님이 관람 중이에요';
     detail = '';
   }
   const optionalHint =
@@ -538,7 +589,7 @@ export default function ParkOperationsPanel({
               className={
                 operations.isOpen ? 'park-operations__secondary' : 'park-operations__primary'
               }
-              disabled={busy || (!operations.isOpen && !operations.canOpen)}
+              disabled={openBusy || (!operations.isOpen && !operations.canOpen)}
               aria-describedby={hasOpeningRequirements ? 'park-opening-requirements' : undefined}
               onClick={() => onOpenChange(!operations.isOpen)}
             >
@@ -652,14 +703,16 @@ export default function ParkOperationsPanel({
               {action && <div className="park-operations__action">{action}</div>}
             </div>
           )}
+        {refreshNotice}
+        {!admission && gateStatus}
         {!recovering && operations.canOpen && routine}
         <dl className="park-operations__numbers">
           <div>
             <dt>입장료</dt>
             <dd>
-              {recovering
+              {recovering || operations.ticketPrice === 0
                 ? '무료 관람'
-                : `접속 ${operations.ticketPrice.toLocaleString()} · 비접속 ${PARK_ADMISSION.offlineTicketPrice}골드`}
+                : `${operations.ticketPrice.toLocaleString()}골드`}
             </dd>
           </div>
           <div>
@@ -756,7 +809,7 @@ export default function ParkOperationsPanel({
                 )}
               </div>
               <div className="park-operations__admission-rates">
-                {occupancy && (
+                {occupancy && !traffic && (
                   <p className="park-operations__admission-rate">
                     파크 안{' '}
                     <strong>
@@ -771,12 +824,14 @@ export default function ParkOperationsPanel({
                 </p>
               </div>
             </div>
+            {gateStatus}
             {occupancy && (
               <p className="park-operations__visit-duration">
                 관람 {visitDuration}
                 {!!operations.offlineVisitorsPerMinute &&
                   ` · 비접속 예상 ${admissionRate.format(operations.offlineVisitorsPerMinute)}명/분`}
                 {parkIsFull &&
+                  !traffic &&
                   operations.isOpen &&
                   !fullVault &&
                   ' · 관람을 마친 손님이 나가면 다음 손님을 받아요.'}
@@ -1017,8 +1072,9 @@ export default function ParkOperationsPanel({
           </p>
         )}
         <p className="park-operations__capacity">
+          {!admission && !(traffic && occupancy) && `${parkLimitLabel} · `}
           {!admission &&
-            `${parkLimitLabel} · ${admissionEstimateLabel} ${admissionRate.format(operations.visitorsPerMinute)}명/분 · `}
+            `${admissionEstimateLabel} ${admissionRate.format(operations.visitorsPerMinute)}명/분 · `}
           {recovering
             ? '복구 기간 유지비 지원'
             : `유지비 ${operations.hourlyMaintenance.toLocaleString()}골드/시간`}

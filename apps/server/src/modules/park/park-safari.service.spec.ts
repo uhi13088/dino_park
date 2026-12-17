@@ -1,8 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
-import { SECURITY_CENTER_TYPE_ID } from '@dino-park/game-data';
+import {
+  getDinosaurById,
+  getExperimentalHybridDesign,
+  SECURITY_CENTER_TYPE_ID,
+} from '@dino-park/game-data';
 import type { Prisma } from '@prisma/client';
 import {
   PARK_SAFARI,
+  Rarity,
   emptySafariLayout,
   getSafariDinosaurPositions,
   getSafariExpansionGold,
@@ -510,6 +515,29 @@ describe('saved park safari', () => {
     expect(upgraded.layout.stops).toEqual(layout.stops);
     expect(upgraded.tour?.path.slice(-4)[0]).toEqual(upgraded.tour?.gate.inside);
     expect(upgraded.tour?.path).not.toEqual(shortPath);
+    expect(spendGold).not.toHaveBeenCalled();
+  });
+
+  it('does not let a mixed lineage bypass its exhibit permits through a safari enclosure', async () => {
+    const { service, park, spendGold } = setup();
+    const design = getExperimentalHybridDesign(
+      getDinosaurById('tyrannosaurus-rex')!,
+      getDinosaurById('mosasaurus')!,
+      'balanced',
+      Rarity.EPIC,
+      false,
+    )!;
+    const species = { ...design.species, id: 'hybrid-mixed' };
+    park.dinosaurs.push({
+      ...dinosaur('mixed', species.id),
+      isInPark: false,
+      hybridSpecies: JSON.parse(
+        JSON.stringify({ species, parentSpeciesIds: design.parentSpeciesIds }),
+      ),
+    });
+    const assigned = twoEnclosures();
+    assigned.zones.carnivore.dinosaurIds = ['mixed'];
+    await expect(service.save('user', 0, assigned)).rejects.toThrow('보유 공룡');
     expect(spendGold).not.toHaveBeenCalled();
   });
 

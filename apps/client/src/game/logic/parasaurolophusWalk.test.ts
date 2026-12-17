@@ -47,16 +47,20 @@ describe('Parasaurolophus enclosure motion', () => {
     ).toBeGreaterThan(gridToScreen(para.positionX, para.positionY).x);
   });
 
-  it('idles, advances the walk frames, stops and mirrors the return leg', () => {
+  it('idles, walks, stops and mirrors the return leg', () => {
     const route = { home: { x: 0, y: 288 }, destination: { x: 27, y: 288 } };
-    const sample = (time: number) => sampleParasaurolophusWalk(route, time, 6);
-    expect(sample(900)).toEqual({ position: route.home, facingRight: true, frame: null });
+    const sample = (time: number) => sampleParasaurolophusWalk(route, time);
+    expect(sample(900)).toEqual({ position: route.home, facingRight: true, walking: false });
     expect(sample(1220).position.x).toBeCloseTo(3.24);
-    expect(sample(1220)).toMatchObject({ position: { y: 288 }, facingRight: true, frame: 1 });
-    expect(sample(2200)).toEqual({ position: route.destination, facingRight: true, frame: null });
+    expect(sample(1220)).toMatchObject({ position: { y: 288 }, facingRight: true, walking: true });
+    expect(sample(2200)).toEqual({
+      position: route.destination,
+      facingRight: true,
+      walking: false,
+    });
     expect(sample(4000).facingRight).toBe(false);
     expect(sample(4000).position.x).toBeLessThan(27);
-    expect(sample(4800)).toEqual({ position: route.home, facingRight: true, frame: null });
+    expect(sample(4800)).toEqual({ position: route.home, facingRight: true, walking: false });
   });
 
   it('shortens the track before entering a new pond and rock tile', () => {

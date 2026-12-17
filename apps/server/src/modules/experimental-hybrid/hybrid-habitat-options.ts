@@ -1,7 +1,12 @@
-import { dinosaurWelfareIssueMessage, getBuildingById } from '@dino-park/game-data';
+import {
+  dinosaurWelfareIssueMessage,
+  getBuildingById,
+  experimentalHybridHabitatRequirements,
+} from '@dino-park/game-data';
 import type { ExperimentalHybridIdentity, HybridHabitatOption } from '@dino-park/shared';
 import type { Prisma } from '@prisma/client';
 import { assessPlacement } from '../dinosaur/dinosaur.service';
+import { readBranch } from '../park/park-branch-state';
 import {
   admissionSnapshot,
   footprint,
@@ -16,9 +21,9 @@ export function hybridHabitatOptions(
   actual?: AdmissionDinosaur,
 ): HybridHabitatOption[] {
   const species = identity.species;
-  const match = world.buildings.filter((b) =>
-    species.habitat?.some((h) => b.typeId === 'habitat-' + h),
-  );
+  // Keep buildings below the required level so the player can see how to unlock them.
+  const habitatTypes = experimentalHybridHabitatRequirements(species).map((r) => r.typeId);
+  const match = world.buildings.filter((b) => habitatTypes.includes(b.typeId));
   if (!match.length) return [];
   const now = new Date(at);
   const candidate: AdmissionDinosaur = actual ?? {
@@ -41,10 +46,14 @@ export function hybridHabitatOptions(
     competitiveStats: null,
     careProgress: null,
   };
-  const snapshot = admissionSnapshot(world, at);
+  const connectedIds = new Set(admissionSnapshot(world, at).connectedHabitatIds);
+  const branch = readBranch(world.harborService);
+  if (branch)
+    for (const id of admissionSnapshot(world, at, undefined, branch).connectedHabitatIds)
+      connectedIds.add(id);
   return match
     .map<HybridHabitatOption>((b) => {
-      const connected = snapshot.connectedHabitatIds.includes(b.id);
+      const connected = connectedIds.has(b.id);
       const tiles = footprint(b);
       const free = tiles.filter(
         (t) =>
@@ -59,16 +68,22 @@ export function hybridHabitatOptions(
           if (w.issues[0].code !== 'placement') break;
           continue;
         }
+        const occupant = w?.occupants.find((o) =>
+          o.dinosaurId ? o.dinosaurId === candidate.id : o.speciesId === candidate.speciesId,
+        );
+        const issue =
+          w?.issues.find((i) => i.dinosaurId === candidate.id) ??
+          w?.issues.find((i) => !i.dinosaurId);
         return {
           ...base,
           tile,
           status: w?.status ?? 'allowed',
-          reason: !connected
-            ? '정문에서 서식지까지 관람길을 이어주세요.'
-            : w?.issues[0]
-              ? dinosaurWelfareIssueMessage(w.issues[0])
+          reason: issue
+            ? dinosaurWelfareIssueMessage(issue)
+            : !connected
+              ? '정문에서 서식지까지 관람길을 이어주세요.'
               : undefined,
-          stress: w?.occupants.find((o) => o.speciesId === candidate.speciesId)?.targetStress,
+          stress: occupant?.targetStress,
         };
       }
       return { ...base, status: 'blocked' as const, reason };
@@ -77,6 +92,7 @@ export function hybridHabitatOptions(
       (a, b) =>
         Number(!!b.tile) - Number(!!a.tile) ||
         Number(b.connected) - Number(a.connected) ||
-        Number(a.status === 'warning') - Number(b.status === 'warning'),
+        Number(a.status === 'warning') - Number(b.status === 'warning') ||
+        (a.stress ?? 0) - (b.stress ?? 0),
     );
 }

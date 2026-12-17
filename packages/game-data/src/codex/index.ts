@@ -1,5 +1,6 @@
 import type { DinosaurSpecies } from '@dino-park/shared';
 import { DinosaurCategory, DinosaurOrigin } from '@dino-park/shared';
+import { FREE_SURVEY_STAGES, SCOUT_REGIONS, getFreeSurveySpot } from '../expedition';
 import { getSynthesisRecipe } from '../research';
 import { STARTER_PARK } from '../starter';
 
@@ -20,6 +21,7 @@ const HABITAT_NAMES: Record<string, string> = {
   'large-carnivore-isolation': '대형 육식 격리 구역',
   'special-isolation': '특수 격리 구역',
   aviary: '조류관',
+  'pterosaur-dome': '익룡 돔',
   'sky-dome': '하늘 돔',
   'marine-connection': '해양관 연결 구역',
   'sky-dome-special': '특수 하늘 돔',
@@ -45,20 +47,30 @@ export function getCodexHabitatName(habitat: string): string {
   return match ? `${name} Lv.${match[2]} 이상` : name;
 }
 
-export function getCodexImageUrl(speciesId: string): string | null {
-  if (
-    [
-      'parasaurolophus',
-      'parasaurolophus-lux',
-      'iguanodon',
-      'triceratops',
-      'stegosaurus',
-      'stegoceratops',
-    ].includes(speciesId)
-  ) {
-    return `/assets/placeholders/${speciesId}.svg`;
-  }
+// The client resolves each species ID against the current clay sheets at build time.
+export function getCodexImageUrl(_speciesId: string): string | null {
   return null;
+}
+
+// Point to a real survey site and its own unlock thresholds. A species can have
+// different odds and requirements elsewhere, so keep the site and criteria together.
+const surveyHints = new Map<string, string>();
+for (const region of SCOUT_REGIONS) {
+  for (const spot of region.spots) {
+    for (const candidate of getFreeSurveySpot(spot.id)?.candidates ?? []) {
+      const { speciesId, mission, searchLevel, stage } = candidate;
+      if (surveyHints.has(speciesId)) continue;
+      const technology = FREE_SURVEY_STAGES[stage];
+      const gene = mission.gate?.research;
+      const requirements = [`탐색력 Lv.${searchLevel}`];
+      if (stage) requirements.push(`${technology.name} Lv.${technology.level}`);
+      if (gene) requirements.push(`${gene.name} Lv.${gene.level}`);
+      surveyHints.set(
+        speciesId,
+        `${region.name} · ${spot.name}에서 자유 조사로 알을 발견할 수 있어요. ${requirements.join(' · ')}`,
+      );
+    }
+  }
 }
 
 export function getCodexAcquisition(species: DinosaurSpecies): {
@@ -75,6 +87,11 @@ export function getCodexAcquisition(species: DinosaurSpecies): {
     };
   }
   const unlock = species.unlockCondition;
+  if (unlock.value === 'free-survey')
+    return {
+      title: '자유 조사 · 알 부화',
+      description: surveyHints.get(species.id) ?? unlock.description,
+    };
   if (unlock.type === 'story') {
     const chapter = String(unlock.value).match(/^chapter-(\d+)$/);
     const isStarter = species.id === STARTER_PARK.dinosaur.speciesId;

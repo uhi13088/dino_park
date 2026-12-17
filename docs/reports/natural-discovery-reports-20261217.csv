@@ -1,0 +1,814 @@
+﻿경로,보고서 순서,시작 후 경과일,스팟,조사,받은 알,첫 발견,그 종의 결제 시 확률(만분율),보고 시점 미발견종 확률(만분율)
+진급 우선,1,0.0045,park-meadow,first-iguanodon-v1,iguanodon,1,,
+진급 우선,2,0.0191,entrance-meadow-nest,trike,triceratops,1,,
+진급 우선,3,0.4583,entrance-meadow-nest,stego,stegosaurus,1,,
+진급 우선,4,2.0035,exposed-fossil-wall,dna1,,,,
+진급 우선,5,2.0035,first-culture-site,culture,,,,
+진급 우선,6,2.0129,exposed-fossil-wall,dna2,,,,
+진급 우선,7,2.2938,preserved-samples,catalyst,,,,
+진급 우선,8,2.7639,front-supply-room,basic-catalyst,,,,
+진급 우선,9,4.3681,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+진급 우선,10,4.3774,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+진급 우선,11,4.5215,grass-sand-border,gene-target-gallimimus,gallimimus,1,,
+진급 우선,12,5.1736,shallow-ford,gene-target-edmontosaurus,edmontosaurus,1,,
+진급 우선,13,5.2089,low-dune-shade,gene-target-compsognathus,compsognathus,1,,
+진급 우선,14,5.2214,low-rock-nest,natural-target-dimorphodon,dimorphodon,1,,
+진급 우선,15,5.2339,foothill-fossil-bed,gene-target-dilophosaurus,dilophosaurus,1,,
+진급 우선,16,6.2431,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+진급 우선,17,8.0833,rock-pool,natural-target-ichthyosaurus,ichthyosaurus,1,,
+진급 우선,18,9.0035,quiet-bay,natural-target-plesiosaurus,plesiosaurus,1,,
+진급 우선,19,9.2937,middle-observation-path,natural-target-pteranodon,pteranodon,1,,
+진급 우선,20,10.3583,mouth-rock-ledge,natural-target-rhamphorhynchus,rhamphorhynchus,1,,
+진급 우선,21,13.2389,foothill-fossil-bed,basic-dna,,,,
+진급 우선,22,13.2479,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+진급 우선,23,13.7847,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+진급 우선,24,13.7847,foothill-fossil-bed,basic-dna,,,,
+진급 우선,25,14,foothill-fossil-bed,repeat-rim-survey,,,,
+진급 우선,26,14,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+진급 우선,27,14.0111,foothill-fossil-bed,repeat-rim-survey,,,,
+진급 우선,28,14.0222,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+진급 우선,29,14.0306,front-supply-room,basic-catalyst,,,,
+진급 우선,30,14.4583,foothill-fossil-bed,basic-dna,,,,
+진급 우선,31,14.4583,strata-chamber,mission.mineral-cave.strata-pair.v1,,,,
+진급 우선,32,15.0833,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+진급 우선,33,15.0833,strata-chamber,mission.mineral-cave.strata-pair.v1,,,,
+진급 우선,34,15.0945,low-dune-shade,gene-target-compsognathus,compsognathus,0,,
+진급 우선,35,16.0035,dry-riverbed,gene-target-coelophysis,coelophysis,1,,
+진급 우선,36,16.0035,foothill-fossil-bed,gene-target-dilophosaurus,dilophosaurus,0,,
+진급 우선,37,16.0146,grass-sand-border,gene-target-gallimimus,gallimimus,0,,
+진급 우선,38,16.2937,tall-grass-path,gene-target-corythosaurus,corythosaurus,1,,
+진급 우선,39,16.2937,foothill-fossil-bed,gene-target-procompsognathus,procompsognathus,1,,
+진급 우선,40,16.5778,low-rock-nest,natural-target-dimorphodon,dimorphodon,0,,
+진급 우선,41,16.5778,foothill-fossil-bed,gene-target-procompsognathus,procompsognathus,0,,
+진급 우선,42,16.7639,rock-pool,natural-target-ichthyosaurus,ichthyosaurus,0,,
+진급 우선,43,16.7639,dry-riverbed,gene-target-coelophysis,coelophysis,0,,
+진급 우선,44,17.3583,tall-grass-path,gene-target-dracorex,dracorex,1,,
+진급 우선,45,17.3583,mouth-rock-ledge,natural-target-rhamphorhynchus,rhamphorhynchus,0,,
+진급 우선,46,17.3695,tall-grass-path,gene-target-corythosaurus,corythosaurus,0,,
+진급 우선,47,18.0417,dating-station,gene-target-ankylosaurus,ankylosaurus,1,,
+진급 우선,48,18.0417,tall-grass-path,gene-target-dracorex,dracorex,0,,
+진급 우선,49,18.3681,continental-shelf,natural-target-plesiosaurus,plesiosaurus,0,,
+진급 우선,50,18.3681,shallow-ford,gene-target-edmontosaurus,edmontosaurus,0,,
+진급 우선,51,18.3764,foothill-fossil-bed,basic-dna,,,,
+진급 우선,52,18.5215,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+진급 우선,53,18.5215,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+진급 우선,54,18.5299,foothill-fossil-bed,basic-dna,,,,
+진급 우선,55,19.1611,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+진급 우선,56,19.1611,front-supply-room,basic-catalyst,,,,
+진급 우선,57,19.1722,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+진급 우선,58,19.1833,foothill-fossil-bed,repeat-rim-survey,,,,
+진급 우선,59,19.1945,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+진급 우선,60,19.2056,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+진급 우선,61,19.2167,foothill-fossil-bed,repeat-rim-survey,,,,
+진급 우선,62,19.225,front-supply-room,basic-catalyst,,,,
+진급 우선,63,20.2292,foothill-fossil-bed,basic-dna,,,,
+진급 우선,64,20.2292,strata-chamber,mission.mineral-cave.strata-pair.v1,,,,
+진급 우선,65,20.2375,foothill-fossil-bed,basic-dna,,,,
+진급 우선,66,20.2458,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+진급 우선,67,20.7847,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+진급 우선,68,20.7847,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+진급 우선,69,21,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+진급 우선,70,21,foothill-fossil-bed,basic-dna,,,,
+진급 우선,71,21.0083,front-supply-room,basic-catalyst,,,,
+진급 우선,72,21.0278,strata-chamber,mission.mineral-cave.strata-pair.v1,,,,
+진급 우선,73,21.4583,foothill-fossil-bed,repeat-rim-survey,,,,
+진급 우선,74,21.4583,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+진급 우선,75,21.4695,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+진급 우선,76,22.0833,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+진급 우선,77,22.0833,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+진급 우선,78,22.0945,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+진급 우선,79,23.0035,foothill-fossil-bed,repeat-rim-survey,,,,
+진급 우선,80,23.0035,front-supply-room,basic-catalyst,,,,
+진급 우선,81,23.2937,foothill-fossil-bed,basic-dna,,,,
+진급 우선,82,23.2937,strata-chamber,mission.mineral-cave.strata-pair.v1,,,,
+수집 병행 A,1,0.0045,park-meadow,first-iguanodon-v1,iguanodon,1,,
+수집 병행 A,2,0.0191,entrance-meadow-nest,trike,triceratops,1,,
+수집 병행 A,3,0.4583,entrance-meadow-nest,stego,stegosaurus,1,,
+수집 병행 A,4,2.0035,exposed-fossil-wall,dna1,,,,
+수집 병행 A,5,2.0035,first-culture-site,culture,,,,
+수집 병행 A,6,2.0129,exposed-fossil-wall,dna2,,,,
+수집 병행 A,7,2.2938,preserved-samples,catalyst,,,,
+수집 병행 A,8,2.7639,front-supply-room,basic-catalyst,,,,
+수집 병행 A,9,4.3681,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 A,10,4.3774,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 A,11,4.5215,grass-sand-border,gene-target-gallimimus,gallimimus,1,,
+수집 병행 A,12,5.1736,shallow-ford,gene-target-edmontosaurus,edmontosaurus,1,,
+수집 병행 A,13,5.2089,low-dune-shade,gene-target-compsognathus,compsognathus,1,,
+수집 병행 A,14,5.2214,low-rock-nest,natural-target-dimorphodon,dimorphodon,1,,
+수집 병행 A,15,5.2339,foothill-fossil-bed,gene-target-dilophosaurus,dilophosaurus,1,,
+수집 병행 A,16,6.2431,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+수집 병행 A,17,8.0833,rock-pool,natural-target-ichthyosaurus,ichthyosaurus,1,,
+수집 병행 A,18,9.0035,quiet-bay,natural-target-plesiosaurus,plesiosaurus,1,,
+수집 병행 A,19,9.2937,middle-observation-path,natural-target-pteranodon,pteranodon,1,,
+수집 병행 A,20,10.3583,mouth-rock-ledge,natural-target-rhamphorhynchus,rhamphorhynchus,1,,
+수집 병행 A,21,13.2417,park-meadow,discovery:park-meadow,dryosaurus,1,2308,10000
+수집 병행 A,22,13.7847,tall-grass-path,gene-target-dracorex,dracorex,1,,
+수집 병행 A,23,13.7847,nest-hill,discovery:nest-hill,orodromeus,1,10000,10000
+수집 병행 A,24,14,dry-riverbed,gene-target-coelophysis,coelophysis,1,,
+수집 병행 A,25,14,tall-grass-path,gene-target-corythosaurus,corythosaurus,1,,
+수집 병행 A,26,14.0111,foothill-fossil-bed,gene-target-procompsognathus,procompsognathus,1,,
+수집 병행 A,27,14.0333,upper-fossil-terrace,first-target-velociraptor,velociraptor,1,,
+수집 병행 A,28,14.4583,upper-fossil-terrace,gene-target-allosaurus,allosaurus,1,,
+수집 병행 A,29,14.4583,foothill-fossil-bed,basic-dna,,,,
+수집 병행 A,30,15.0833,dating-station,gene-target-ankylosaurus,ankylosaurus,1,,
+수집 병행 A,31,15.0833,upper-fossil-terrace,gene-target-carnotaurus,carnotaurus,1,,
+수집 병행 A,32,16.0035,dating-station,gene-target-pachycephalosaurus,pachycephalosaurus,1,,
+수집 병행 A,33,16.0035,quiet-bay,discovery:quiet-bay,lariosaurus,1,1687,6386
+수집 병행 A,34,16.0146,seagrass-forest,discovery:seagrass-forest,enchodus,1,1647,6118
+수집 병행 A,35,16.2937,park-meadow,discovery:park-meadow,dryosaurus,0,2308,7692
+수집 병행 A,36,16.2937,middle-observation-path,discovery:middle-observation-path,darwinopterus,1,2588,6118
+수집 병행 A,37,16.5778,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,4844
+수집 병행 A,38,16.5778,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,4699
+수집 병행 A,39,16.7639,park-meadow,discovery:park-meadow,hypsilophodon,1,6154,7692
+수집 병행 A,40,16.7639,seagrass-forest,discovery:seagrass-forest,mixosaurus,1,2588,4471
+수집 병행 A,41,17.3583,shallow-ford,discovery:shallow-ford,gryposaurus,1,3438,4844
+수집 병행 A,42,17.3583,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,3530
+수집 병행 A,43,17.3695,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,5909
+수집 병행 A,44,18.0417,quiet-bay,discovery:quiet-bay,odontochelys,1,2530,3735
+수집 병행 A,45,18.0417,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,5227
+수집 병행 A,46,18.3681,rock-pool,discovery:rock-pool,placodus,1,1477,4886
+수집 병행 A,47,18.3681,continental-shelf,discovery:continental-shelf,platecarpus,1,682,4886
+수집 병행 A,48,18.3792,low-rock-nest,discovery:low-rock-nest,sordes,1,1023,5909
+수집 병행 A,49,18.5215,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,3182
+수집 병행 A,50,18.5215,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,5227
+수집 병행 A,51,19.1611,nest-hill,discovery:nest-hill,orodromeus,0,8000,2000
+수집 병행 A,52,19.1611,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,3530
+수집 병행 A,53,19.1722,dry-riverbed,discovery:dry-riverbed,coelophysis,0,4231,1154
+수집 병행 A,54,19.1833,tall-grass-path,discovery:tall-grass-path,dryosaurus,0,1647,1059
+수집 병행 A,55,19.1945,low-dune-shade,discovery:low-dune-shade,compsognathus,0,4091,1023
+수집 병행 A,56,19.2056,seagrass-forest,discovery:seagrass-forest,keichousaurus,1,1059,1883
+수집 병행 A,57,19.2167,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+수집 병행 A,58,19.2278,shallow-ford,discovery:shallow-ford,lambeosaurus,1,1406,1406
+수집 병행 A,59,19.2361,foothill-fossil-bed,basic-dna,,,,
+수집 병행 A,60,20.2292,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 A,61,20.2292,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 A,62,20.2375,foothill-fossil-bed,basic-dna,,,,
+수집 병행 A,63,20.2458,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 A,64,20.7847,continental-shelf,discovery:continental-shelf,cryptoclidus,1,2727,4204
+수집 병행 A,65,20.7847,mouth-rock-ledge,discovery:mouth-rock-ledge,pterodactylus,1,1477,5227
+수집 병행 A,66,21,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,3182
+수집 병행 A,67,21,rock-pool,discovery:rock-pool,cartorhynchus,1,2727,3409
+수집 병행 A,68,21.0222,quiet-bay,discovery:quiet-bay,stenopterygius,1,1205,1205
+수집 병행 A,69,21.4583,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,2706
+수집 병행 A,70,21.4583,low-rock-nest,discovery:low-rock-nest,pterodactylus,0,2727,2159
+수집 병행 A,71,21.4695,mouth-rock-ledge,discovery:mouth-rock-ledge,dorygnathus,1,2727,3750
+수집 병행 A,72,22.0833,dry-riverbed,discovery:dry-riverbed,coelophysis,0,4231,1154
+수집 병행 A,73,22.0833,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,3182
+수집 병행 A,74,22.0945,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,1059
+수집 병행 A,75,23.0035,low-dune-shade,discovery:low-dune-shade,shuvuuia,1,1023,1023
+수집 병행 A,76,23.0035,nest-hill,discovery:nest-hill,orodromeus,0,8000,2000
+수집 병행 A,77,23.0118,foothill-fossil-bed,basic-dna,,,,
+수집 병행 A,78,23.0202,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 A,79,23.2937,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 A,80,23.2937,foothill-fossil-bed,basic-dna,,,,
+수집 병행 A,81,23.5778,foothill-fossil-bed,basic-dna,,,,
+수집 병행 A,82,23.5778,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 A,83,23.7639,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,2500
+수집 병행 A,84,23.7639,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,2706
+수집 병행 A,85,24.3583,nest-hill,discovery:nest-hill,orodromeus,0,8000,2000
+수집 병행 A,86,24.3583,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,2159
+수집 병행 A,87,24.3695,park-meadow,discovery:park-meadow,dryosaurus,0,2308,1538
+수집 병행 A,88,25.0417,tall-grass-path,discovery:tall-grass-path,corythosaurus,0,2588,1059
+수집 병행 A,89,25.0417,continental-shelf,discovery:continental-shelf,enchodus,0,1023,1477
+수집 병행 A,90,25.05,front-supply-room,basic-catalyst,,,,
+수집 병행 A,91,25.3681,foothill-fossil-bed,repeat-rim-survey,,,,
+수집 병행 A,92,25.3681,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+수집 병행 A,93,25.5215,middle-observation-path,discovery:middle-observation-path,darwinopterus,0,2588,2706
+수집 병행 A,94,25.5215,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,2500
+수집 병행 A,95,25.5327,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,2159
+수집 병행 A,96,26.1611,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+수집 병행 A,97,26.1611,nest-hill,discovery:nest-hill,centrosaurus,1,2000,2000
+수집 병행 A,98,26.1833,continental-shelf,discovery:continental-shelf,cladoselache,1,1477,1477
+수집 병행 A,99,26.1945,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,1059
+수집 병행 A,100,26.2056,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1023
+수집 병행 A,101,26.2167,rock-pool,discovery:rock-pool,cartorhynchus,0,2727,682
+수집 병행 A,102,26.2389,dating-station,gene-target-ankylosaurus,ankylosaurus,0,,
+수집 병행 A,103,27.2292,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+수집 병행 A,104,27.2292,foothill-fossil-bed,repeat-rim-survey,,,,
+수집 병행 A,105,27.2403,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,2500
+수집 병행 A,106,27.2514,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,2159
+수집 병행 A,107,27.7847,park-meadow,discovery:park-meadow,dryosaurus,0,2308,1538
+수집 병행 A,108,27.7847,tall-grass-path,discovery:tall-grass-path,struthiomimus,1,1059,1059
+수집 병행 A,109,28,front-supply-room,basic-catalyst,,,,
+수집 병행 A,110,28,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 A,111,28.0083,foothill-fossil-bed,basic-dna,,,,
+수집 병행 A,112,28.0167,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 A,113,28.4583,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,2500
+수집 병행 A,114,28.4583,middle-observation-path,discovery:middle-observation-path,darwinopterus,0,2588,2706
+수집 병행 A,115,28.4695,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,2159
+수집 병행 A,116,29.0833,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1023
+수집 병행 A,117,29.0833,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+수집 병행 A,118,29.0945,rock-pool,discovery:rock-pool,ichthyosaurus,0,4091,682
+수집 병행 A,119,30.0035,strata-chamber,mission.mineral-cave.strata-pair.v1,,,,
+수집 병행 A,120,30.0035,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+수집 병행 A,121,30.0118,foothill-fossil-bed,basic-dna,,,,
+수집 병행 A,122,30.0202,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 A,123,30.2937,grass-sand-border,discovery:grass-sand-border,protoceratops,1,1023,2500
+수집 병행 A,124,30.2937,middle-observation-path,discovery:middle-observation-path,pterodactylus,0,824,2706
+수집 병행 A,125,30.5778,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,2159
+수집 병행 A,126,30.5778,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+수집 병행 A,127,30.7639,rock-pool,discovery:rock-pool,dapedium,1,682,682
+수집 병행 A,128,30.7639,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1023
+수집 병행 A,129,31.3583,front-supply-room,basic-catalyst,,,,
+수집 병행 A,130,31.3583,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 B,1,0.0045,park-meadow,first-iguanodon-v1,iguanodon,1,,
+수집 병행 B,2,0.0191,entrance-meadow-nest,trike,triceratops,1,,
+수집 병행 B,3,0.4583,entrance-meadow-nest,stego,stegosaurus,1,,
+수집 병행 B,4,2.0035,exposed-fossil-wall,dna1,,,,
+수집 병행 B,5,2.0035,first-culture-site,culture,,,,
+수집 병행 B,6,2.0129,exposed-fossil-wall,dna2,,,,
+수집 병행 B,7,2.2938,preserved-samples,catalyst,,,,
+수집 병행 B,8,2.7639,front-supply-room,basic-catalyst,,,,
+수집 병행 B,9,4.3681,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 B,10,4.3774,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 B,11,4.5215,grass-sand-border,gene-target-gallimimus,gallimimus,1,,
+수집 병행 B,12,5.1736,shallow-ford,gene-target-edmontosaurus,edmontosaurus,1,,
+수집 병행 B,13,5.2089,low-dune-shade,gene-target-compsognathus,compsognathus,1,,
+수집 병행 B,14,5.2214,low-rock-nest,natural-target-dimorphodon,dimorphodon,1,,
+수집 병행 B,15,5.2339,foothill-fossil-bed,gene-target-dilophosaurus,dilophosaurus,1,,
+수집 병행 B,16,6.2431,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+수집 병행 B,17,8.0833,rock-pool,natural-target-ichthyosaurus,ichthyosaurus,1,,
+수집 병행 B,18,9.0035,quiet-bay,natural-target-plesiosaurus,plesiosaurus,1,,
+수집 병행 B,19,9.2937,middle-observation-path,natural-target-pteranodon,pteranodon,1,,
+수집 병행 B,20,10.3583,mouth-rock-ledge,natural-target-rhamphorhynchus,rhamphorhynchus,1,,
+수집 병행 B,21,13.2417,park-meadow,discovery:park-meadow,dryosaurus,1,2308,10000
+수집 병행 B,22,13.7847,tall-grass-path,gene-target-dracorex,dracorex,1,,
+수집 병행 B,23,13.7847,nest-hill,discovery:nest-hill,orodromeus,1,10000,10000
+수집 병행 B,24,14,dry-riverbed,gene-target-coelophysis,coelophysis,1,,
+수집 병행 B,25,14,tall-grass-path,gene-target-corythosaurus,corythosaurus,1,,
+수집 병행 B,26,14.0111,foothill-fossil-bed,gene-target-procompsognathus,procompsognathus,1,,
+수집 병행 B,27,14.0333,upper-fossil-terrace,first-target-velociraptor,velociraptor,1,,
+수집 병행 B,28,14.4583,upper-fossil-terrace,gene-target-allosaurus,allosaurus,1,,
+수집 병행 B,29,14.4583,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,30,15.0833,dating-station,gene-target-ankylosaurus,ankylosaurus,1,,
+수집 병행 B,31,15.0833,upper-fossil-terrace,gene-target-carnotaurus,carnotaurus,1,,
+수집 병행 B,32,16.0035,quiet-bay,discovery:quiet-bay,odontochelys,1,2530,6386
+수집 병행 B,33,16.0035,dating-station,gene-target-pachycephalosaurus,pachycephalosaurus,1,,
+수집 병행 B,34,16.0146,seagrass-forest,discovery:seagrass-forest,enchodus,1,1647,6118
+수집 병행 B,35,16.2937,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,6118
+수집 병행 B,36,16.2937,park-meadow,discovery:park-meadow,hypsilophodon,1,6154,7692
+수집 병행 B,37,16.5778,seagrass-forest,discovery:seagrass-forest,enchodus,0,1647,4471
+수집 병행 B,38,16.5778,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,4844
+수집 병행 B,39,16.7639,rock-pool,discovery:rock-pool,placodus,1,1477,5909
+수집 병행 B,40,16.7639,quiet-bay,discovery:quiet-bay,lariosaurus,1,1687,3856
+수집 병행 B,41,17.3583,shallow-ford,discovery:shallow-ford,lambeosaurus,1,1406,4844
+수집 병행 B,42,17.3583,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,6118
+수집 병행 B,43,17.3695,seagrass-forest,discovery:seagrass-forest,enchodus,0,1647,4471
+수집 병행 B,44,18.0417,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,5227
+수집 병행 B,45,18.0417,low-rock-nest,discovery:low-rock-nest,scaphognathus,1,1477,5909
+수집 병행 B,46,18.3681,middle-observation-path,discovery:middle-observation-path,sinopterus,1,1059,6118
+수집 병행 B,47,18.3681,continental-shelf,discovery:continental-shelf,enchodus,0,1023,4886
+수집 병행 B,48,18.3792,rock-pool,discovery:rock-pool,cartorhynchus,1,2727,4432
+수집 병행 B,49,18.5215,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,3182
+수집 병행 B,50,18.5215,quiet-bay,discovery:quiet-bay,lariosaurus,0,1687,2169
+수집 병행 B,51,18.5327,nest-hill,discovery:nest-hill,orodromeus,0,8000,2000
+수집 병행 B,52,19.1611,continental-shelf,discovery:continental-shelf,cryptoclidus,1,2727,4886
+수집 병행 B,53,19.1611,dry-riverbed,discovery:dry-riverbed,gallimimus,0,2820,1154
+수집 병행 B,54,19.1722,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,4432
+수집 병행 B,55,19.1833,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,4204
+수집 병행 B,56,19.2056,middle-observation-path,discovery:middle-observation-path,darwinopterus,1,2588,5059
+수집 병행 B,57,19.2167,seagrass-forest,discovery:seagrass-forest,enchodus,0,1647,4471
+수집 병행 B,58,19.2278,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,3182
+수집 병행 B,59,19.2389,shallow-ford,discovery:shallow-ford,gryposaurus,1,3438,3438
+수집 병행 B,60,20.2292,low-dune-shade,discovery:low-dune-shade,procompsognathus,0,2727,1023
+수집 병행 B,61,20.2292,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,1059
+수집 병행 B,62,20.2375,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,63,20.2458,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 B,64,20.7847,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,65,20.7847,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 B,66,21,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 B,67,21,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,68,21.0222,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,2169
+수집 병행 B,69,21.0333,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,4471
+수집 병행 B,70,21.4583,mouth-rock-ledge,discovery:mouth-rock-ledge,dorygnathus,1,2727,4204
+수집 병행 B,71,21.4583,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,4432
+수집 병행 B,72,21.4695,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,3182
+수집 병행 B,73,22.0833,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,2159
+수집 병행 B,74,22.0833,middle-observation-path,discovery:middle-observation-path,darwinopterus,0,2588,2471
+수집 병행 B,75,22.0945,dry-riverbed,discovery:dry-riverbed,gallimimus,0,2820,1154
+수집 병행 B,76,23.0035,low-dune-shade,discovery:low-dune-shade,compsognathus,0,4091,1023
+수집 병행 B,77,23.0035,tall-grass-path,discovery:tall-grass-path,gallimimus,0,824,1059
+수집 병행 B,78,23.0118,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,79,23.0202,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 B,80,23.2937,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,81,23.2937,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 B,82,23.5778,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 B,83,23.5778,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,84,23.7639,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,2169
+수집 병행 B,85,23.7639,seagrass-forest,discovery:seagrass-forest,mixosaurus,1,2588,4471
+수집 병행 B,86,24.3583,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,3182
+수집 병행 B,87,24.3583,low-rock-nest,discovery:low-rock-nest,sordes,1,1023,4432
+수집 병행 B,88,25.0417,continental-shelf,discovery:continental-shelf,enchodus,0,1023,2159
+수집 병행 B,89,25.0417,middle-observation-path,discovery:middle-observation-path,darwinopterus,0,2588,2471
+수집 병행 B,90,25.3681,nest-hill,discovery:nest-hill,orodromeus,0,8000,2000
+수집 병행 B,91,25.3681,seagrass-forest,discovery:seagrass-forest,mixosaurus,0,2588,1883
+수집 병행 B,92,25.5215,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,93,25.5215,dating-station,gene-target-ankylosaurus,ankylosaurus,0,,
+수집 병행 B,94,25.5299,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,95,26.1611,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,3409
+수집 병행 B,96,26.1611,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 B,97,26.1722,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,3182
+수집 병행 B,98,26.1945,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,2159
+수집 병행 B,99,26.2056,nest-hill,discovery:nest-hill,orodromeus,0,8000,2000
+수집 병행 B,100,26.2167,seagrass-forest,discovery:seagrass-forest,enchodus,0,1647,1883
+수집 병행 B,101,26.2278,park-meadow,discovery:park-meadow,dryosaurus,0,2308,1538
+수집 병행 B,102,26.2389,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1477
+수집 병행 B,103,27.2292,dry-riverbed,discovery:dry-riverbed,gallimimus,0,2820,1154
+수집 병행 B,104,27.2292,quiet-bay,discovery:quiet-bay,odontochelys,0,2530,1205
+수집 병행 B,105,27.2375,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,106,27.2458,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 B,107,27.7847,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,3409
+수집 병행 B,108,27.7847,grass-sand-border,discovery:grass-sand-border,shuvuuia,1,682,3182
+수집 병행 B,109,28,continental-shelf,discovery:continental-shelf,enchodus,0,1023,2159
+수집 병행 B,110,28,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,2471
+수집 병행 B,111,28.0111,nest-hill,discovery:nest-hill,centrosaurus,1,2000,2000
+수집 병행 B,112,28.0222,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+수집 병행 B,113,28.0333,mouth-rock-ledge,discovery:mouth-rock-ledge,pterodactylus,1,1477,1477
+수집 병행 B,114,28.4583,rock-pool,discovery:rock-pool,placodus,0,1477,682
+수집 병행 B,115,28.4583,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,1059
+수집 병행 B,116,28.4695,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 B,117,29.0833,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,118,29.0833,front-supply-room,basic-catalyst,,,,
+수집 병행 B,119,29.0917,foothill-fossil-bed,basic-dna,,,,
+수집 병행 B,120,30.0035,grass-sand-border,discovery:grass-sand-border,protoceratops,1,1023,2500
+수집 병행 B,121,30.0035,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 B,122,30.2937,seagrass-forest,discovery:seagrass-forest,enchodus,0,1647,1883
+수집 병행 B,123,30.2937,continental-shelf,discovery:continental-shelf,cryptoclidus,0,2727,2159
+수집 병행 B,124,30.5778,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+수집 병행 B,125,30.5778,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,1647
+수집 병행 B,126,30.7639,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,1059
+수집 병행 B,127,30.7639,quiet-bay,discovery:quiet-bay,odontochelys,0,2530,1205
+수집 병행 B,128,31.3583,foothill-fossil-bed,repeat-rim-survey,,,,
+수집 병행 B,129,31.3583,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+수집 병행 C,1,0.0045,park-meadow,first-iguanodon-v1,iguanodon,1,,
+수집 병행 C,2,0.0191,entrance-meadow-nest,trike,triceratops,1,,
+수집 병행 C,3,0.4583,entrance-meadow-nest,stego,stegosaurus,1,,
+수집 병행 C,4,2.0035,exposed-fossil-wall,dna1,,,,
+수집 병행 C,5,2.0035,first-culture-site,culture,,,,
+수집 병행 C,6,2.0129,exposed-fossil-wall,dna2,,,,
+수집 병행 C,7,2.2938,preserved-samples,catalyst,,,,
+수집 병행 C,8,2.7639,front-supply-room,basic-catalyst,,,,
+수집 병행 C,9,4.3681,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 C,10,4.3774,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,11,4.5215,grass-sand-border,gene-target-gallimimus,gallimimus,1,,
+수집 병행 C,12,5.1736,shallow-ford,gene-target-edmontosaurus,edmontosaurus,1,,
+수집 병행 C,13,5.2089,low-dune-shade,gene-target-compsognathus,compsognathus,1,,
+수집 병행 C,14,5.2214,low-rock-nest,natural-target-dimorphodon,dimorphodon,1,,
+수집 병행 C,15,5.2339,foothill-fossil-bed,gene-target-dilophosaurus,dilophosaurus,1,,
+수집 병행 C,16,6.2431,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+수집 병행 C,17,8.0833,rock-pool,natural-target-ichthyosaurus,ichthyosaurus,1,,
+수집 병행 C,18,9.0035,quiet-bay,natural-target-plesiosaurus,plesiosaurus,1,,
+수집 병행 C,19,9.2937,middle-observation-path,natural-target-pteranodon,pteranodon,1,,
+수집 병행 C,20,10.3583,mouth-rock-ledge,natural-target-rhamphorhynchus,rhamphorhynchus,1,,
+수집 병행 C,21,13.2417,park-meadow,discovery:park-meadow,hypsilophodon,1,6154,10000
+수집 병행 C,22,13.7847,tall-grass-path,gene-target-dracorex,dracorex,1,,
+수집 병행 C,23,13.7847,nest-hill,discovery:nest-hill,orodromeus,1,10000,10000
+수집 병행 C,24,14,dry-riverbed,gene-target-coelophysis,coelophysis,1,,
+수집 병행 C,25,14,tall-grass-path,gene-target-corythosaurus,corythosaurus,1,,
+수집 병행 C,26,14.0111,foothill-fossil-bed,gene-target-procompsognathus,procompsognathus,1,,
+수집 병행 C,27,14.0333,upper-fossil-terrace,first-target-velociraptor,velociraptor,1,,
+수집 병행 C,28,14.4583,upper-fossil-terrace,gene-target-allosaurus,allosaurus,1,,
+수집 병행 C,29,14.4583,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,30,15.0833,upper-fossil-terrace,gene-target-carnotaurus,carnotaurus,1,,
+수집 병행 C,31,15.0833,dating-station,gene-target-ankylosaurus,ankylosaurus,1,,
+수집 병행 C,32,16.0035,quiet-bay,discovery:quiet-bay,odontochelys,1,2530,6386
+수집 병행 C,33,16.0035,dating-station,gene-target-pachycephalosaurus,pachycephalosaurus,1,,
+수집 병행 C,34,16.0146,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,6118
+수집 병행 C,35,16.2937,middle-observation-path,discovery:middle-observation-path,darwinopterus,1,2588,6118
+수집 병행 C,36,16.2937,shallow-ford,discovery:shallow-ford,gryposaurus,1,3438,4844
+수집 병행 C,37,16.5778,quiet-bay,discovery:quiet-bay,mixosaurus,1,964,3856
+수집 병행 C,38,16.5778,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,3530
+수집 병행 C,39,16.7639,middle-observation-path,discovery:middle-observation-path,pterodactylus,1,824,3530
+수집 병행 C,40,16.7639,low-rock-nest,discovery:low-rock-nest,sordes,1,1023,3182
+수집 병행 C,41,17.3583,continental-shelf,discovery:continental-shelf,cryptoclidus,1,2727,5909
+수집 병행 C,42,17.3583,tall-grass-path,discovery:tall-grass-path,corythosaurus,0,2588,2706
+수집 병행 C,43,17.3695,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,3530
+수집 병행 C,44,18.0417,rock-pool,discovery:rock-pool,ichthyosaurus,0,4091,4886
+수집 병행 C,45,18.0417,quiet-bay,discovery:quiet-bay,lariosaurus,1,1687,2892
+수집 병행 C,46,18.3681,park-meadow,discovery:park-meadow,lesothosaurus,1,1538,3846
+수집 병행 C,47,18.3681,mouth-rock-ledge,discovery:mouth-rock-ledge,dorygnathus,1,2727,3750
+수집 병행 C,48,18.3792,rock-pool,discovery:rock-pool,ichthyosaurus,0,4091,4886
+수집 병행 C,49,18.5215,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,3182
+수집 병행 C,50,18.5215,grass-sand-border,discovery:grass-sand-border,protoceratops,1,1023,3182
+수집 병행 C,51,18.5327,tall-grass-path,discovery:tall-grass-path,struthiomimus,1,1059,2706
+수집 병행 C,52,19.1611,low-rock-nest,discovery:low-rock-nest,jeholopterus,1,682,2159
+수집 병행 C,53,19.1611,seagrass-forest,discovery:seagrass-forest,keichousaurus,1,1059,3530
+수집 병행 C,54,19.1722,nest-hill,discovery:nest-hill,orodromeus,0,8000,2000
+수집 병행 C,55,19.1945,middle-observation-path,discovery:middle-observation-path,pterodactylus,0,824,2706
+수집 병행 C,56,19.2056,shallow-ford,discovery:shallow-ford,lambeosaurus,1,1406,1406
+수집 병행 C,57,19.2167,dry-riverbed,discovery:dry-riverbed,coelophysis,0,4231,1154
+수집 병행 C,58,19.2278,low-dune-shade,discovery:low-dune-shade,compsognathus,0,4091,1023
+수집 병행 C,59,19.2361,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,60,20.2292,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,61,20.2292,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 C,62,20.2375,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,63,20.2458,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,64,20.7847,quiet-bay,discovery:quiet-bay,lariosaurus,0,1687,1205
+수집 병행 C,65,20.7847,rock-pool,discovery:rock-pool,mixosaurus,0,1023,4886
+수집 병행 C,66,21,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,3182
+수집 병행 C,67,21,grass-sand-border,discovery:grass-sand-border,shuvuuia,1,682,2159
+수집 병행 C,68,21.0111,rock-pool,discovery:rock-pool,cartorhynchus,1,2727,4886
+수집 병행 C,69,21.0333,middle-observation-path,discovery:middle-observation-path,pterodactylus,0,824,2706
+수집 병행 C,70,21.4583,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,2308
+수집 병행 C,71,21.4583,seagrass-forest,discovery:seagrass-forest,enchodus,1,1647,2471
+수집 병행 C,72,21.4695,mouth-rock-ledge,discovery:mouth-rock-ledge,pterodactylus,0,1477,1023
+수집 병행 C,73,22.0833,nest-hill,discovery:nest-hill,centrosaurus,1,2000,2000
+수집 병행 C,74,22.0833,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,1647
+수집 병행 C,75,22.0945,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,1477
+수집 병행 C,76,23.0035,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,77,23.0035,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,78,23.0146,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 C,79,23.2937,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,80,23.2937,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,81,23.5778,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,1205
+수집 병행 C,82,23.5778,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,2706
+수집 병행 C,83,23.7639,rock-pool,discovery:rock-pool,cartorhynchus,0,2727,2159
+수집 병행 C,84,23.7639,park-meadow,discovery:park-meadow,dryosaurus,1,2308,2308
+수집 병행 C,85,24.3583,middle-observation-path,discovery:middle-observation-path,darwinopterus,0,2588,2706
+수집 병행 C,86,24.3583,continental-shelf,discovery:continental-shelf,cryptoclidus,0,2727,2159
+수집 병행 C,87,24.3695,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,1477
+수집 병행 C,88,25.0417,low-rock-nest,discovery:low-rock-nest,pterodactylus,0,2727,1477
+수집 병행 C,89,25.0417,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1023
+수집 병행 C,90,25.3681,seagrass-forest,discovery:seagrass-forest,enchodus,0,1647,824
+수집 병행 C,91,25.3681,dating-station,gene-target-ankylosaurus,ankylosaurus,0,,
+수집 병행 C,92,25.3764,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,93,25.5215,rock-pool,discovery:rock-pool,placodus,1,1477,2159
+수집 병행 C,94,25.5215,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,95,26.1611,continental-shelf,discovery:continental-shelf,enchodus,0,1023,2159
+수집 병행 C,96,26.1611,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,1477
+수집 병행 C,97,26.1722,low-rock-nest,discovery:low-rock-nest,pterodactylus,0,2727,1477
+수집 병행 C,98,26.1945,quiet-bay,discovery:quiet-bay,mixosaurus,0,964,1205
+수집 병행 C,99,26.2056,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1023
+수집 병행 C,100,26.2167,seagrass-forest,discovery:seagrass-forest,mixosaurus,0,2588,824
+수집 병행 C,101,26.225,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,102,26.2333,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,103,27.2292,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,2706
+수집 병행 C,104,27.2292,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,2159
+수집 병행 C,105,27.2403,grass-sand-border,discovery:grass-sand-border,ornithomimus,1,1477,1477
+수집 병행 C,106,27.2514,low-rock-nest,discovery:low-rock-nest,pterodactylus,0,2727,1477
+수집 병행 C,107,27.7847,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1023
+수집 병행 C,108,27.7847,rock-pool,discovery:rock-pool,cartorhynchus,0,2727,682
+수집 병행 C,109,28,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 C,110,28,front-supply-room,basic-catalyst,,,,
+수집 병행 C,111,28.0083,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,112,28.0167,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,113,28.4583,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,2159
+수집 병행 C,114,28.4583,middle-observation-path,discovery:middle-observation-path,darwinopterus,0,2588,2706
+수집 병행 C,115,28.4695,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,1477
+수집 병행 C,116,29.0833,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,1205
+수집 병행 C,117,29.0833,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1023
+수집 병행 C,118,29.0945,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,824
+수집 병행 C,119,30.0035,continental-shelf,discovery:continental-shelf,platecarpus,1,682,2159
+수집 병행 C,120,30.0035,rock-pool,discovery:rock-pool,ichthyosaurus,0,4091,682
+수집 병행 C,121,30.0146,low-rock-nest,discovery:low-rock-nest,pterodactylus,0,2727,1477
+수집 병행 C,122,30.2937,foothill-fossil-bed,basic-dna,,,,
+수집 병행 C,123,30.2937,mouth-rock-ledge,discovery:mouth-rock-ledge,dorygnathus,0,2727,1023
+수집 병행 C,124,30.5778,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+수집 병행 C,125,30.5778,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+수집 병행 C,126,30.5861,front-supply-room,basic-catalyst,,,,
+자유 조사 우선,1,0.0045,park-meadow,first-iguanodon-v1,iguanodon,1,,
+자유 조사 우선,2,0.0191,entrance-meadow-nest,trike,triceratops,1,,
+자유 조사 우선,3,0.4583,entrance-meadow-nest,stego,stegosaurus,1,,
+자유 조사 우선,4,2.0035,exposed-fossil-wall,dna1,,,,
+자유 조사 우선,5,2.0035,first-culture-site,culture,,,,
+자유 조사 우선,6,2.0129,exposed-fossil-wall,dna2,,,,
+자유 조사 우선,7,2.2938,preserved-samples,catalyst,,,,
+자유 조사 우선,8,2.7639,front-supply-room,basic-catalyst,,,,
+자유 조사 우선,9,4.3681,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+자유 조사 우선,10,4.3774,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+자유 조사 우선,11,4.5215,grass-sand-border,gene-target-gallimimus,gallimimus,1,,
+자유 조사 우선,12,5.1736,shallow-ford,gene-target-edmontosaurus,edmontosaurus,1,,
+자유 조사 우선,13,5.2089,low-dune-shade,gene-target-compsognathus,compsognathus,1,,
+자유 조사 우선,14,5.2214,low-rock-nest,natural-target-dimorphodon,dimorphodon,1,,
+자유 조사 우선,15,5.2339,foothill-fossil-bed,gene-target-dilophosaurus,dilophosaurus,1,,
+자유 조사 우선,16,6.2431,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+자유 조사 우선,17,8.0833,rock-pool,natural-target-ichthyosaurus,ichthyosaurus,1,,
+자유 조사 우선,18,9.0035,quiet-bay,natural-target-plesiosaurus,plesiosaurus,1,,
+자유 조사 우선,19,9.2937,middle-observation-path,natural-target-pteranodon,pteranodon,1,,
+자유 조사 우선,20,10.3583,mouth-rock-ledge,natural-target-rhamphorhynchus,rhamphorhynchus,1,,
+자유 조사 우선,21,13.2417,park-meadow,discovery:park-meadow,hypsilophodon,1,6154,10000
+자유 조사 우선,22,13.7847,tall-grass-path,discovery:tall-grass-path,dracorex,1,3882,9176
+자유 조사 우선,23,13.7847,nest-hill,discovery:nest-hill,orodromeus,1,10000,10000
+자유 조사 우선,24,14,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,6386
+자유 조사 우선,25,14,seagrass-forest,discovery:seagrass-forest,mixosaurus,1,2588,6118
+자유 조사 우선,26,14.0222,middle-observation-path,discovery:middle-observation-path,pterodactylus,1,824,6118
+자유 조사 우선,27,14.0306,foothill-fossil-bed,basic-dna,,,,
+자유 조사 우선,28,14.4583,continental-shelf,discovery:continental-shelf,cladoselache,1,1477,5909
+자유 조사 우선,29,14.4583,grass-sand-border,discovery:grass-sand-border,coelophysis,1,2727,5909
+자유 조사 우선,30,15.0833,quiet-bay,discovery:quiet-bay,lariosaurus,1,1687,5422
+자유 조사 우선,31,15.0833,tall-grass-path,discovery:tall-grass-path,struthiomimus,1,1059,5294
+자유 조사 우선,32,16.0035,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,4844
+자유 조사 우선,33,16.0035,middle-observation-path,discovery:middle-observation-path,darwinopterus,1,2588,5294
+자유 조사 우선,34,16.0146,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,3530
+자유 조사 우선,35,16.2937,quiet-bay,discovery:quiet-bay,stenopterygius,1,1205,3735
+자유 조사 우선,36,16.2937,shallow-ford,discovery:shallow-ford,gryposaurus,1,3438,4844
+자유 조사 우선,37,16.5778,rock-pool,discovery:rock-pool,cartorhynchus,1,2727,4886
+자유 조사 우선,38,16.5778,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,2706
+자유 조사 우선,39,16.7639,tall-grass-path,discovery:tall-grass-path,corythosaurus,1,2588,4235
+자유 조사 우선,40,16.7639,middle-observation-path,discovery:middle-observation-path,campylognathoides,1,1647,2706
+자유 조사 우선,41,17.3583,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,4432
+자유 조사 우선,42,17.3583,quiet-bay,discovery:quiet-bay,stenopterygius,0,1205,2530
+자유 조사 우선,43,17.3695,dry-riverbed,discovery:dry-riverbed,coelophysis,0,4231,1154
+자유 조사 우선,44,18.0417,seagrass-forest,discovery:seagrass-forest,enchodus,1,1647,2706
+자유 조사 우선,45,18.0417,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,3846
+자유 조사 우선,46,18.3681,quiet-bay,discovery:quiet-bay,odontochelys,1,2530,2530
+자유 조사 우선,47,18.3681,low-dune-shade,discovery:low-dune-shade,coelophysis,0,1477,3750
+자유 조사 우선,48,18.3792,mouth-rock-ledge,discovery:mouth-rock-ledge,pterodactylus,0,1477,3750
+자유 조사 우선,49,18.5215,low-dune-shade,discovery:low-dune-shade,compsognathus,0,4091,3750
+자유 조사 우선,50,18.5215,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,3182
+자유 조사 우선,51,18.5327,low-rock-nest,discovery:low-rock-nest,sordes,1,1023,3182
+자유 조사 우선,52,19.1611,park-meadow,discovery:park-meadow,dryosaurus,1,2308,3846
+자유 조사 우선,53,19.1611,continental-shelf,discovery:continental-shelf,cryptoclidus,1,2727,3409
+자유 조사 우선,54,19.1722,rock-pool,discovery:rock-pool,ichthyosaurus,0,4091,2159
+자유 조사 우선,55,19.1833,nest-hill,discovery:nest-hill,centrosaurus,1,2000,2000
+자유 조사 우선,56,19.1945,dry-riverbed,discovery:dry-riverbed,dilophosaurus,0,1795,1154
+자유 조사 우선,57,19.2056,shallow-ford,discovery:shallow-ford,gryposaurus,0,3438,1406
+자유 조사 우선,58,19.2167,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,3750
+자유 조사 우선,59,19.2278,low-dune-shade,discovery:low-dune-shade,procompsognathus,1,2727,3750
+자유 조사 우선,60,19.2389,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,3182
+자유 조사 우선,61,20.2292,low-rock-nest,discovery:low-rock-nest,pterodactylus,0,2727,2159
+자유 조사 우선,62,20.2292,rock-pool,discovery:rock-pool,ichthyosaurus,0,4091,2159
+자유 조사 우선,63,20.2403,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+자유 조사 우선,64,20.2514,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,1059
+자유 조사 우선,65,20.7847,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,682
+자유 조사 우선,66,20.7847,middle-observation-path,discovery:middle-observation-path,sinopterus,1,1059,1059
+자유 조사 우선,67,21,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+자유 조사 우선,68,21,foothill-fossil-bed,basic-dna,,,,
+자유 조사 우선,69,21.0111,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+자유 조사 우선,70,21.0195,foothill-fossil-bed,basic-dna,,,,
+자유 조사 우선,71,21.0278,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+자유 조사 우선,72,21.4583,mouth-rock-ledge,discovery:mouth-rock-ledge,scaphognathus,1,1023,3750
+자유 조사 우선,73,21.4583,grass-sand-border,discovery:grass-sand-border,shuvuuia,1,682,3182
+자유 조사 우선,74,21.4695,rock-pool,discovery:rock-pool,mixosaurus,0,1023,2159
+자유 조사 우선,75,22.0833,shallow-ford,discovery:shallow-ford,gryposaurus,0,3438,1406
+자유 조사 우선,76,22.0833,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+자유 조사 우선,77,22.0945,seagrass-forest,discovery:seagrass-forest,enchodus,0,1647,1059
+자유 조사 우선,78,23.0035,continental-shelf,discovery:continental-shelf,cladoselache,0,1477,682
+자유 조사 우선,79,23.0035,low-rock-nest,discovery:low-rock-nest,jeholopterus,1,682,682
+자유 조사 우선,80,23.0118,front-supply-room,basic-catalyst,,,,
+자유 조사 우선,81,23.2937,foothill-fossil-bed,repeat-rim-survey,,,,
+자유 조사 우선,82,23.2937,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+자유 조사 우선,83,23.5778,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,2727
+자유 조사 우선,84,23.5778,grass-sand-border,discovery:grass-sand-border,ornithomimus,1,1477,2500
+자유 조사 우선,85,23.7639,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+자유 조사 우선,86,23.7639,rock-pool,discovery:rock-pool,placodus,1,1477,2159
+자유 조사 우선,87,24.3583,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,1059
+자유 조사 우선,88,24.3583,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,1406
+자유 조사 우선,89,25.0417,dating-station,gene-target-ankylosaurus,ankylosaurus,1,,
+자유 조사 우선,90,25.0417,continental-shelf,discovery:continental-shelf,cryptoclidus,0,2727,682
+자유 조사 우선,91,25.3681,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+자유 조사 우선,92,25.3681,foothill-fossil-bed,repeat-rim-survey,,,,
+자유 조사 우선,93,25.3792,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,2727
+자유 조사 우선,94,25.5215,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,1406
+자유 조사 우선,95,25.5215,park-meadow,discovery:park-meadow,dryosaurus,0,2308,1538
+자유 조사 우선,96,25.5327,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,1023
+자유 조사 우선,97,26.1611,continental-shelf,discovery:continental-shelf,cryptoclidus,0,2727,682
+자유 조사 우선,98,26.1611,rock-pool,discovery:rock-pool,cartorhynchus,0,2727,682
+자유 조사 우선,99,26.1722,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+자유 조사 우선,100,26.1806,front-supply-room,basic-catalyst,,,,
+자유 조사 우선,101,26.1889,foothill-fossil-bed,basic-dna,,,,
+자유 조사 우선,102,26.1972,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+자유 조사 우선,103,26.2083,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,2727
+자유 조사 우선,104,26.2195,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+자유 조사 우선,105,26.2306,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,1406
+자유 조사 우선,106,26.2417,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,1059
+자유 조사 우선,107,27.2292,rock-pool,discovery:rock-pool,placodus,0,1477,682
+자유 조사 우선,108,27.2292,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,1023
+자유 조사 우선,109,27.2514,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,682
+자유 조사 우선,110,27.7847,strata-chamber,mission.mineral-cave.strata-pair.v1,,,,
+자유 조사 우선,111,27.7847,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+자유 조사 우선,112,28,foothill-fossil-bed,basic-dna,,,,
+자유 조사 우선,113,28,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+자유 조사 우선,114,28.0111,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,2727
+자유 조사 우선,115,28.0222,park-meadow,discovery:park-meadow,dryosaurus,0,2308,1538
+자유 조사 우선,116,28.0333,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,1406
+자유 조사 우선,117,28.4583,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,1059
+자유 조사 우선,118,28.4583,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,1023
+자유 조사 우선,119,28.4695,rock-pool,discovery:rock-pool,cartorhynchus,0,2727,682
+자유 조사 우선,120,29.0833,continental-shelf,discovery:continental-shelf,cladoselache,0,1477,682
+자유 조사 우선,121,29.0833,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+자유 조사 우선,122,29.0917,front-supply-room,basic-catalyst,,,,
+자유 조사 우선,123,30.0035,foothill-fossil-bed,repeat-rim-survey,,,,
+자유 조사 우선,124,30.0035,reed-bank,mission.primal-swamp.repeat-reedbank-survey.v1,,,,
+자유 조사 우선,125,30.0146,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,2727
+자유 조사 우선,126,30.2937,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,1538
+자유 조사 우선,127,30.2937,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,1406
+자유 조사 우선,128,30.5778,seagrass-forest,discovery:seagrass-forest,mixosaurus,0,2588,1059
+자유 조사 우선,129,30.5778,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,1023
+자유 조사 우선,130,30.7639,rock-pool,discovery:rock-pool,cartorhynchus,0,2727,682
+자유 조사 우선,131,30.7639,continental-shelf,discovery:continental-shelf,cryptoclidus,0,2727,682
+자유 조사 우선,132,31.3583,strata-chamber,mission.mineral-cave.strata-pair.v1,,,,
+자유 조사 우선,133,31.3583,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+연구소 선투자,1,0.0045,park-meadow,first-iguanodon-v1,iguanodon,1,,
+연구소 선투자,2,0.0191,entrance-meadow-nest,trike,triceratops,1,,
+연구소 선투자,3,0.4583,entrance-meadow-nest,stego,stegosaurus,1,,
+연구소 선투자,4,2.0035,exposed-fossil-wall,dna1,,,,
+연구소 선투자,5,2.0035,first-culture-site,culture,,,,
+연구소 선투자,6,2.0129,exposed-fossil-wall,dna2,,,,
+연구소 선투자,7,2.2938,preserved-samples,catalyst,,,,
+연구소 선투자,8,2.7639,front-supply-room,basic-catalyst,,,,
+연구소 선투자,9,4.3681,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+연구소 선투자,10,4.3774,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+연구소 선투자,11,4.5215,grass-sand-border,gene-target-gallimimus,gallimimus,1,,
+연구소 선투자,12,5.1736,shallow-ford,gene-target-edmontosaurus,edmontosaurus,1,,
+연구소 선투자,13,5.2089,low-dune-shade,gene-target-compsognathus,compsognathus,1,,
+연구소 선투자,14,5.2214,low-rock-nest,natural-target-dimorphodon,dimorphodon,1,,
+연구소 선투자,15,5.2339,foothill-fossil-bed,gene-target-dilophosaurus,dilophosaurus,1,,
+연구소 선투자,16,6.2431,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+연구소 선투자,17,8.0833,rock-pool,natural-target-ichthyosaurus,ichthyosaurus,1,,
+연구소 선투자,18,9.0035,quiet-bay,natural-target-plesiosaurus,plesiosaurus,1,,
+연구소 선투자,19,9.2937,middle-observation-path,natural-target-pteranodon,pteranodon,1,,
+연구소 선투자,20,10.3583,mouth-rock-ledge,natural-target-rhamphorhynchus,rhamphorhynchus,1,,
+연구소 선투자,21,30.0035,park-meadow,discovery:park-meadow,hypsilophodon,1,6154,10000
+연구소 선투자,22,30.0035,nest-hill,discovery:nest-hill,centrosaurus,1,1395,10000
+연구소 선투자,23,30.0146,grass-islet-nest,discovery:grass-islet-nest,ankylosaurus,1,964,10000
+연구소 선투자,24,30.2937,tidal-flat-channel,discovery:tidal-flat-channel,nothosaurus,1,3882,10000
+연구소 선투자,25,30.2937,reed-channel,discovery:reed-channel,enchodus,1,682,5909
+연구소 선투자,26,30.5778,offshore-reef,discovery:offshore-reef,kronosaurus,1,3375,10000
+연구소 선투자,27,30.5778,headwind-ridge,discovery:headwind-ridge,tapejara,1,3614,10000
+연구소 선투자,28,30.7639,foothill-fossil-bed,basic-dna,,,,
+연구소 선투자,29,30.7639,river-bend-trail,discovery:river-bend-trail,diplodocus,1,3030,10000
+연구소 선투자,30,31.3583,shipwreck,discovery:shipwreck,xiphactinus,1,1647,10000
+연구소 선투자,31,31.3583,tall-grass-path,gene-target-dracorex,dracorex,1,,
+연구소 선투자,32,31.3695,tall-grass-path,gene-target-corythosaurus,corythosaurus,1,,
+연구소 선투자,33,32.0417,grass-islet-nest,gene-target-maiasaura,maiasaura,1,,
+연구소 선투자,34,32.0417,grass-islet-nest,gene-target-muttaburrasaurus,muttaburrasaurus,1,,
+연구소 선투자,35,32.3681,shaded-rock-cave,natural-target-anurognathus,anurognathus,1,,
+연구소 선투자,36,32.3681,dry-riverbed,gene-target-coelophysis,coelophysis,1,,
+연구소 선투자,37,32.3792,exposed-fossil-wall,gene-target-ceratosaurus,ceratosaurus,1,,
+연구소 선투자,38,32.5215,exposed-fossil-wall,gene-target-majungasaurus,majungasaurus,1,,
+연구소 선투자,39,32.5215,split-bedrock-path,gene-target-kentrosaurus,kentrosaurus,1,,
+연구소 선투자,40,33.1611,headwind-ridge,natural-target-tupandactylus,tupandactylus,1,,
+연구소 선투자,41,33.1611,upper-fossil-terrace,first-target-velociraptor,velociraptor,1,,
+연구소 선투자,42,33.1833,upper-fossil-terrace,gene-target-allosaurus,allosaurus,1,,
+연구소 선투자,43,33.2056,upper-fossil-terrace,gene-target-carnotaurus,carnotaurus,1,,
+연구소 선투자,44,33.2278,dating-station,gene-target-pachycephalosaurus,pachycephalosaurus,1,,
+연구소 선투자,45,34.2292,dating-station,gene-target-saurolophus,saurolophus,1,,
+연구소 선투자,46,34.2292,willow-riffle,gene-target-baryonyx,baryonyx,1,,
+연구소 선투자,47,34.7847,submerged-cliff-entrance,natural-target-mosasaurus,mosasaurus,1,,
+연구소 선투자,48,34.7847,river-bend-trail,gene-target-brachiosaurus,brachiosaurus,1,,
+연구소 선투자,49,35,broad-delta,gene-target-spinosaurus,spinosaurus,1,,
+연구소 선투자,50,35,deep-preserved-bed,gene-target-tyrannosaurus-rex,tyrannosaurus-rex,1,,
+연구소 선투자,51,35.0111,foothill-fossil-bed,gene-target-procompsognathus,procompsognathus,1,,
+연구소 선투자,52,35.0333,willow-riffle,gene-target-suchomimus,suchomimus,1,,
+연구소 선투자,53,35.4583,offshore-reef,discovery:offshore-reef,kronosaurus,0,3375,6625
+연구소 선투자,54,35.4583,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,6386
+연구소 선투자,55,36.0833,headwind-ridge,discovery:headwind-ridge,sinopterus,1,2530,4699
+연구소 선투자,56,36.0833,submerged-cliff-entrance,discovery:submerged-cliff-entrance,metriorhynchus,1,2369,5658
+연구소 선투자,57,37.0035,offshore-reef,discovery:offshore-reef,kronosaurus,0,3375,6625
+연구소 선투자,58,37.0035,tidal-flat-channel,discovery:tidal-flat-channel,keichousaurus,1,1647,6118
+연구소 선투자,59,37.2938,submerged-cliff-entrance,discovery:submerged-cliff-entrance,hybodus,1,1842,3289
+연구소 선투자,60,37.2938,quiet-bay,discovery:quiet-bay,odontochelys,1,2530,6386
+연구소 선투자,61,37.5778,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,5909
+연구소 선투자,62,37.5778,rock-pool,discovery:rock-pool,cartorhynchus,1,2727,5909
+연구소 선투자,63,37.7639,offshore-reef,discovery:offshore-reef,cyamodus,1,2500,4875
+연구소 선투자,64,37.7639,river-bend-trail,discovery:river-bend-trail,diplodocus,0,3030,2879
+연구소 선투자,65,38.3583,mouth-rock-ledge,discovery:mouth-rock-ledge,dimorphodon,0,682,5227
+연구소 선투자,66,38.3583,nest-hill,discovery:nest-hill,orodromeus,1,5582,5582
+연구소 선투자,67,38.3695,low-rock-nest,discovery:low-rock-nest,pterodactylus,1,2727,5909
+연구소 선투자,68,39.0417,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,4886
+연구소 선투자,69,39.0417,shaded-rock-cave,discovery:shaded-rock-cave,anurognathus,0,3882,5059
+연구소 선투자,70,39.3681,middle-observation-path,discovery:middle-observation-path,darwinopterus,1,2588,4235
+연구소 선투자,71,39.3681,shipwreck,discovery:shipwreck,mosasaurus,0,3882,4471
+연구소 선투자,72,39.5215,park-meadow,discovery:park-meadow,dryosaurus,1,2308,3846
+연구소 선투자,73,39.5215,offshore-reef,discovery:offshore-reef,kronosaurus,0,3375,2375
+연구소 선투자,74,39.5327,shallow-ford,discovery:shallow-ford,edmontosaurus,0,3882,3647
+연구소 선투자,75,40.1611,seagrass-forest,discovery:seagrass-forest,keichousaurus,0,1059,3412
+연구소 선투자,76,40.1611,shaded-rock-cave,discovery:shaded-rock-cave,anurognathus,0,3882,5059
+연구소 선투자,77,40.1833,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,4886
+연구소 선투자,78,40.2222,river-bend-trail,discovery:river-bend-trail,brachiosaurus,0,4091,2879
+여윳돈으로 강화,1,0.0045,park-meadow,first-iguanodon-v1,iguanodon,1,,
+여윳돈으로 강화,2,0.0191,entrance-meadow-nest,trike,triceratops,1,,
+여윳돈으로 강화,3,0.4583,entrance-meadow-nest,stego,stegosaurus,1,,
+여윳돈으로 강화,4,2.0035,exposed-fossil-wall,dna1,,,,
+여윳돈으로 강화,5,2.0035,first-culture-site,culture,,,,
+여윳돈으로 강화,6,2.0129,exposed-fossil-wall,dna2,,,,
+여윳돈으로 강화,7,2.2938,preserved-samples,catalyst,,,,
+여윳돈으로 강화,8,2.7639,front-supply-room,basic-catalyst,,,,
+여윳돈으로 강화,9,4.3681,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+여윳돈으로 강화,10,4.3774,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+여윳돈으로 강화,11,4.5215,grass-sand-border,gene-target-gallimimus,gallimimus,1,,
+여윳돈으로 강화,12,5.1736,shallow-ford,gene-target-edmontosaurus,edmontosaurus,1,,
+여윳돈으로 강화,13,5.2089,low-dune-shade,gene-target-compsognathus,compsognathus,1,,
+여윳돈으로 강화,14,5.2214,low-rock-nest,natural-target-dimorphodon,dimorphodon,1,,
+여윳돈으로 강화,15,5.2339,foothill-fossil-bed,gene-target-dilophosaurus,dilophosaurus,1,,
+여윳돈으로 강화,16,6.2431,outer-thermal-pool,mission.mutation-crater.basic-mutation-cell.v1,,,,
+여윳돈으로 강화,17,8.0833,rock-pool,natural-target-ichthyosaurus,ichthyosaurus,1,,
+여윳돈으로 강화,18,9.0035,quiet-bay,natural-target-plesiosaurus,plesiosaurus,1,,
+여윳돈으로 강화,19,9.2937,middle-observation-path,natural-target-pteranodon,pteranodon,1,,
+여윳돈으로 강화,20,10.3583,mouth-rock-ledge,natural-target-rhamphorhynchus,rhamphorhynchus,1,,
+여윳돈으로 강화,21,13.2417,park-meadow,discovery:park-meadow,hypsilophodon,1,6154,10000
+여윳돈으로 강화,22,13.7847,tall-grass-path,gene-target-dracorex,dracorex,1,,
+여윳돈으로 강화,23,13.7847,nest-hill,discovery:nest-hill,orodromeus,1,10000,10000
+여윳돈으로 강화,24,14,dry-riverbed,gene-target-coelophysis,coelophysis,1,,
+여윳돈으로 강화,25,14,tall-grass-path,gene-target-corythosaurus,corythosaurus,1,,
+여윳돈으로 강화,26,14.0111,foothill-fossil-bed,gene-target-procompsognathus,procompsognathus,1,,
+여윳돈으로 강화,27,14.0333,upper-fossil-terrace,first-target-velociraptor,velociraptor,1,,
+여윳돈으로 강화,28,14.4583,upper-fossil-terrace,gene-target-allosaurus,allosaurus,1,,
+여윳돈으로 강화,29,14.4583,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,30,15.0833,dating-station,gene-target-ankylosaurus,ankylosaurus,1,,
+여윳돈으로 강화,31,15.0833,upper-fossil-terrace,gene-target-carnotaurus,carnotaurus,1,,
+여윳돈으로 강화,32,16.0035,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,6386
+여윳돈으로 강화,33,16.0035,dating-station,gene-target-pachycephalosaurus,pachycephalosaurus,1,,
+여윳돈으로 강화,34,16.0146,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,6118
+여윳돈으로 강화,35,16.2937,middle-observation-path,discovery:middle-observation-path,darwinopterus,1,2588,6118
+여윳돈으로 강화,36,16.2937,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,6386
+여윳돈으로 강화,37,16.5778,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,4844
+여윳돈으로 강화,38,16.5778,seagrass-forest,discovery:seagrass-forest,enchodus,1,1647,6118
+여윳돈으로 강화,39,16.7639,rock-pool,discovery:rock-pool,placodus,1,1477,5909
+여윳돈으로 강화,40,16.7639,middle-observation-path,discovery:middle-observation-path,sinopterus,1,1059,3530
+여윳돈으로 강화,41,17.3583,seagrass-forest,discovery:seagrass-forest,mixosaurus,1,2588,4471
+여윳돈으로 강화,42,17.3583,quiet-bay,discovery:quiet-bay,stenopterygius,1,1205,5422
+여윳돈으로 강화,43,17.3695,shallow-ford,discovery:shallow-ford,gryposaurus,1,3438,4844
+여윳돈으로 강화,44,18.0417,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,4217
+여윳돈으로 강화,45,18.0417,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,5909
+여윳돈으로 강화,46,18.3681,continental-shelf,discovery:continental-shelf,cryptoclidus,1,2727,4886
+여윳돈으로 강화,47,18.3681,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,5227
+여윳돈으로 강화,48,18.3792,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,5909
+여윳돈으로 강화,49,18.5215,rock-pool,discovery:rock-pool,ichthyosaurus,0,4091,3409
+여윳돈으로 강화,50,18.5215,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,3846
+여윳돈으로 강화,51,18.5327,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,3182
+여윳돈으로 강화,52,19.1611,nest-hill,discovery:nest-hill,orodromeus,0,8000,2000
+여윳돈으로 강화,53,19.1611,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,2706
+여윳돈으로 강화,54,19.1833,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,2471
+여윳돈으로 강화,55,19.1945,dry-riverbed,discovery:dry-riverbed,dilophosaurus,0,1795,1154
+여윳돈으로 강화,56,19.2056,low-dune-shade,discovery:low-dune-shade,shuvuuia,1,1023,1023
+여윳돈으로 강화,57,19.2167,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,1406
+여윳돈으로 강화,58,19.2278,seagrass-forest,discovery:seagrass-forest,mixosaurus,0,2588,1059
+여윳돈으로 강화,59,19.2361,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,60,20.2292,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+여윳돈으로 강화,61,20.2292,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+여윳돈으로 강화,62,20.2403,mouth-rock-ledge,discovery:mouth-rock-ledge,dorygnathus,1,2727,5227
+여윳돈으로 강화,63,20.2514,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,5909
+여윳돈으로 강화,64,20.7847,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,2706
+여윳돈으로 강화,65,20.7847,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,3846
+여윳돈으로 강화,66,21,rock-pool,discovery:rock-pool,placodus,0,1477,3409
+여윳돈으로 강화,67,21,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,2500
+여윳돈으로 강화,68,21.0222,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,2159
+여윳돈으로 강화,69,21.4583,nest-hill,discovery:nest-hill,centrosaurus,1,2000,2000
+여윳돈으로 강화,70,21.4583,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,2471
+여윳돈으로 강화,71,21.4695,shallow-ford,discovery:shallow-ford,edmontosaurus,0,5156,1406
+여윳돈으로 강화,72,22.0833,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,73,22.0833,seagrass-forest,discovery:seagrass-forest,mixosaurus,0,2588,1059
+여윳돈으로 강화,74,22.0917,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+여윳돈으로 강화,75,23.0035,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,76,23.0035,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+여윳돈으로 강화,77,23.0118,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,78,23.0202,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+여윳돈으로 강화,79,23.2937,low-rock-nest,discovery:low-rock-nest,pterodactylus,1,2727,5909
+여윳돈으로 강화,80,23.2937,quiet-bay,discovery:quiet-bay,odontochelys,1,2530,4217
+여윳돈으로 강화,81,23.5778,rock-pool,discovery:rock-pool,ichthyosaurus,0,4091,3409
+여윳돈으로 강화,82,23.5778,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,3846
+여윳돈으로 강화,83,23.7639,tall-grass-path,discovery:tall-grass-path,dracorex,0,3882,2706
+여윳돈으로 강화,84,23.7639,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,3182
+여윳돈으로 강화,85,24.3583,grass-sand-border,discovery:grass-sand-border,protoceratops,1,1023,2500
+여윳돈으로 강화,86,24.3583,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,2159
+여윳돈으로 강화,87,25.0417,shallow-ford,discovery:shallow-ford,lambeosaurus,1,1406,1406
+여윳돈으로 강화,88,25.0417,middle-observation-path,discovery:middle-observation-path,sinopterus,0,1059,1647
+여윳돈으로 강화,89,25.05,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,90,25.3681,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+여윳돈으로 강화,91,25.3681,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+여윳돈으로 강화,92,25.3764,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,93,25.5215,park-meadow,discovery:park-meadow,lesothosaurus,1,1538,3846
+여윳돈으로 강화,94,25.5215,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+여윳돈으로 강화,95,25.5327,rock-pool,discovery:rock-pool,cartorhynchus,1,2727,3409
+여윳돈으로 강화,96,26.1611,tall-grass-path,discovery:tall-grass-path,struthiomimus,1,1059,2706
+여윳돈으로 강화,97,26.1611,low-rock-nest,discovery:low-rock-nest,sordes,1,1023,3182
+여윳돈으로 강화,98,26.1833,continental-shelf,discovery:continental-shelf,enchodus,0,1023,2159
+여윳돈으로 강화,99,26.2056,quiet-bay,discovery:quiet-bay,plesiosaurus,0,3614,1687
+여윳돈으로 강화,100,26.2278,middle-observation-path,discovery:middle-observation-path,darwinopterus,0,2588,1647
+여윳돈으로 강화,101,26.2389,grass-sand-border,discovery:grass-sand-border,gallimimus,0,4091,1477
+여윳돈으로 강화,102,27.2292,low-rock-nest,discovery:low-rock-nest,sordes,0,1023,2159
+여윳돈으로 강화,103,27.2292,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,2308
+여윳돈으로 강화,104,27.2514,continental-shelf,discovery:continental-shelf,enchodus,0,1023,2159
+여윳돈으로 강화,105,27.7847,mouth-rock-ledge,discovery:mouth-rock-ledge,rhamphorhynchus,0,4091,1023
+여윳돈으로 강화,106,27.7847,seagrass-forest,discovery:seagrass-forest,mixosaurus,0,2588,1059
+여윳돈으로 강화,107,28,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,108,28,dating-station,gene-target-ankylosaurus,ankylosaurus,0,,
+여윳돈으로 강화,109,28.0083,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,110,28.0167,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+여윳돈으로 강화,111,28.0278,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,2308
+여윳돈으로 강화,112,28.4583,continental-shelf,discovery:continental-shelf,plesiosaurus,0,4091,2159
+여윳돈으로 강화,113,28.4583,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,2159
+여윳돈으로 강화,114,29.0833,tall-grass-path,discovery:tall-grass-path,struthiomimus,0,1059,1647
+여윳돈으로 강화,115,29.0833,quiet-bay,discovery:quiet-bay,lariosaurus,1,1687,1687
+여윳돈으로 강화,116,29.0945,grass-sand-border,discovery:grass-sand-border,coelophysis,0,2727,1477
+여윳돈으로 강화,117,30.0035,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,2308
+여윳돈으로 강화,118,30.0035,seagrass-forest,discovery:seagrass-forest,ichthyosaurus,0,3882,1059
+여윳돈으로 강화,119,30.0146,low-rock-nest,discovery:low-rock-nest,pterodactylus,0,2727,2159
+여윳돈으로 강화,120,30.2937,middle-observation-path,discovery:middle-observation-path,sinopterus,0,1059,1647
+여윳돈으로 강화,121,30.2937,continental-shelf,discovery:continental-shelf,enchodus,0,1023,2159
+여윳돈으로 강화,122,30.5778,mouth-rock-ledge,discovery:mouth-rock-ledge,dorygnathus,0,2727,1023
+여윳돈으로 강화,123,30.5778,rock-pool,discovery:rock-pool,placodus,0,1477,682
+여윳돈으로 강화,124,30.7639,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,125,30.7639,dating-station,gene-target-ankylosaurus,ankylosaurus,0,,
+여윳돈으로 강화,126,31.3583,channel-entrance,mission.primal-swamp.basic-culture.v1,,,,
+여윳돈으로 강화,127,31.3583,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,128,31.3695,park-meadow,discovery:park-meadow,hypsilophodon,0,6154,2308
+여윳돈으로 강화,129,32.0417,continental-shelf,discovery:continental-shelf,platecarpus,1,682,2159
+여윳돈으로 강화,130,32.0417,low-rock-nest,discovery:low-rock-nest,dimorphodon,0,4091,2159
+여윳돈으로 강화,131,32.3681,tall-grass-path,discovery:tall-grass-path,struthiomimus,0,1059,1647
+여윳돈으로 강화,132,32.3681,middle-observation-path,discovery:middle-observation-path,pteranodon,0,3882,1647
+여윳돈으로 강화,133,32.3792,mine-entrance,mission.mineral-cave.basic-stabilizer.v1,,,,
+여윳돈으로 강화,134,32.5215,foothill-fossil-bed,basic-dna,,,,
+여윳돈으로 강화,135,32.5215,front-supply-room,basic-catalyst,,,,

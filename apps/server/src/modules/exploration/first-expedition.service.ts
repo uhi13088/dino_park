@@ -6,7 +6,7 @@ import type { Park } from '@prisma/client';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type Exploration, type HatchingQueue } from '@prisma/client';
 import {
-  DINOSAUR_DATA,
+  ORIGINAL_DINOSAUR_DATA,
   EARLY_DRIVE_MISSIONS,
   EARLY_PARENT_HATCH_XP,
   FIRST_EXPEDITION,
@@ -248,7 +248,8 @@ export class FirstExpeditionService {
   private legacySpecies(egg: HatchingQueue) {
     if (egg.speciesId) return getDinosaurById(egg.speciesId);
     const rarity = egg.eggType.replace(/^egg_/, '').toLowerCase();
-    const candidates = DINOSAUR_DATA.filter(
+    // A legacy egg's seed maps into the original roster. New discoveries require their own survey.
+    const candidates = ORIGINAL_DINOSAUR_DATA.filter(
       (d) => d.rarity === rarity && getDinosaurOrigin(d) === DinosaurOrigin.NATURAL,
     );
     if (!candidates.length)

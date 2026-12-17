@@ -19,12 +19,15 @@ export interface DinosaurWelfareTraits {
 }
 
 export interface DinosaurWelfareProfile extends DinosaurWelfareTraits {
+  dinosaurId?: string;
+  affinityStress?: number;
   speciesId: string;
   speciesName: string;
 }
 
 export interface DinosaurWelfareIssue {
   code:
+    | 'affinity'
     | 'group'
     | 'solitary'
     | 'same-species'
@@ -37,12 +40,15 @@ export interface DinosaurWelfareIssue {
     | 'placement';
   amount?: number;
   environment?: DinosaurWelfareEnvironment;
+  dinosaurId?: string;
   speciesId?: string;
   speciesName?: string;
   message?: string;
 }
 
 export interface DinosaurWelfareOccupant {
+  dinosaurId?: string;
+  affinityStress?: number;
   speciesId: string;
   speciesName: string;
   missingCompanions: number;

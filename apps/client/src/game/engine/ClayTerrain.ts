@@ -70,7 +70,25 @@ export async function loadBay(signal: AbortSignal) {
           tile.y < p.y + p.height - 0.5 + pad,
       );
     };
-    scene.exclude((x, z, r) => inside(x, z, extended ? Math.min(1.4, r * 0.4) : -0.2));
+    // The cove contains high hills outside the starter lot. Blend their slopes
+    // down to a level apron around each outlying plot so fences stay visible.
+    const cleared = plots.slice(1);
+    function grade(x: number, z: number) {
+      if (!cleared.length) return 1;
+      const tile = toPlot(x, z);
+      let distance = 7;
+      for (const p of cleared) {
+        const dx = Math.max(p.x - 0.5 - tile.x, tile.x - p.x + 0.5 - p.width, 0);
+        if (dx >= distance) continue;
+        const dy = Math.max(p.y - 0.5 - tile.y, tile.y - p.y + 0.5 - p.height, 0);
+        if (dy >= distance) continue;
+        distance = Math.min(distance, Math.hypot(dx, dy));
+      }
+      return Math.max(0, (distance - 1.5) / 5.5);
+    }
+    scene.exclude(
+      (x, z, r) => inside(x, z, extended ? Math.min(1.4, r * 0.4) : -0.2) || grade(x, z) < 1,
+    );
     // The source mesh has baked dark paint below the demo enclosure, path
     // and gate. Restore the surrounding lawn pigment on buildable land.
     // Shadows are then cast by the current save's geometry.
@@ -79,7 +97,7 @@ export async function loadBay(signal: AbortSignal) {
       const x = pos.getX(i),
         z = pos.getZ(i);
       const owned = inside(x, z, 0);
-      pos.setY(i, owned || (extended && inside(x, z, 0.4)) ? 0 : levels[i]);
+      pos.setY(i, owned || (extended && inside(x, z, 0.4)) ? 0 : levels[i] * grade(x, z));
       if (owned && pigment.getY(i) < 0.42) {
         const tone =
           1 +

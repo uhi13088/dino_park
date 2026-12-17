@@ -4,8 +4,12 @@ import { PrismaClient } from '@prisma/client';
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
+    // The local Docker database can be slow to resume. Several first-load
+    // requests serialize on the same park lock, including the opening action.
+    const local = process.env.NODE_ENV === 'development';
     super({
-      log: process.env.NODE_ENV === 'development' ? ['query', 'info', 'warn', 'error'] : ['error'],
+      log: local ? ['warn', 'error'] : ['error'],
+      ...(local && { transactionOptions: { maxWait: 10_000, timeout: 20_000 } }),
     });
   }
 

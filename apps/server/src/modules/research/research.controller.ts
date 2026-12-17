@@ -17,6 +17,16 @@ export class ResearchController {
     return this.research.getState(userId);
   }
 
+  @Post('reservations/:id/cancel')
+  cancelReservation(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.research.refund(userId, id);
+  }
+
+  @Post('refund/claim')
+  claimRefund(@CurrentUser('id') userId: string) {
+    return this.research.refund(userId);
+  }
+
   @Post(':technologyId/start') start(
     @CurrentUser('id') userId: string,
     @Param('technologyId') technologyId: string,

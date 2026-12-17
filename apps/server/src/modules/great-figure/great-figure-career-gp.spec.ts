@@ -31,6 +31,13 @@ it('settles actual reports, each care species and archived story keys without du
         { ...report, id: 'wrong-location', spotId: 'nonexistent' },
         {
           ...report,
+          id: 'discovery',
+          spotId: 'submarine-canyon',
+          missionId: 'discovery:submarine-canyon',
+        },
+        { ...report, id: 'wrong-discovery', missionId: 'discovery:submarine-canyon' },
+        {
+          ...report,
           id: 'glacier',
           spotId: GLACIER_STORY_SPOT_ID,
           missionId: GLACIER_STORY_MISSION.id,
@@ -99,6 +106,8 @@ it('settles actual reports, each care species and archived story keys without du
     'exploration:report:report-1': missionPoints,
     'exploration:report:report-2': missionPoints,
     'exploration:report:glacier': 60,
+    'exploration:report:discovery': 35,
+    'exploration:spot:submarine-canyon': 35,
     [`exploration:spot:${spot.id}`]: 15,
     [`exploration:spot:${GLACIER_STORY_SPOT_ID}`]: 35,
     'husbandry:career-fed-species:parasaurolophus': 100,

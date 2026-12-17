@@ -14,7 +14,17 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { BuildingService } from './building.service';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsString, IsInt, IsOptional, Min, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsString,
+  IsInt,
+  IsOptional,
+  Min,
+  Max,
+  ValidateIf,
+  ValidateNested,
+  IsObject,
+} from 'class-validator';
 
 class MovePositionDto {
   @ApiProperty({ description: 'X 좌표', example: 10 })
@@ -56,7 +66,23 @@ class AssignGreatFigureDto {
   greatFigureId!: string;
 }
 
+class ReserveResearchDto {
+  @IsString()
+  technologyId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  level!: number;
+}
+
 class UpgradeBuildingDto {
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsObject()
+  @Type(() => ReserveResearchDto)
+  @ValidateNested()
+  research?: ReserveResearchDto;
+
   @IsOptional()
   @IsInt()
   @Min(2)
@@ -233,7 +259,7 @@ export class BuildingController {
     @CurrentUser('id') userId: string,
     @Body() dto?: UpgradeBuildingDto,
   ) {
-    return this.buildingService.upgrade(id, userId, dto?.targetLevel, dto?.reserve);
+    return this.buildingService.upgrade(id, userId, dto?.targetLevel, dto?.reserve, dto?.research);
   }
 
   /**

@@ -1,7 +1,6 @@
-import { Container, Graphics, Mesh, MeshGeometry, type Texture } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { getParkEntranceLaneOffset } from '@dino-park/game-data';
 import type { ParkEntranceSide } from '@dino-park/shared';
-import { entranceGateThumbnail } from '../parkArtwork';
 import { gridToScreen, ISO_CONFIG } from './IsometricGrid';
 import { getGateFacadeSpan, type ParkEntranceFrame } from './ParkExterior';
 
@@ -9,8 +8,6 @@ type Point = [number, number];
 type Project = (frontage: number, depth: number, height: number) => Point;
 
 const wallTop = 2.24;
-const roofTileUv = [0.68, 0.079, 0.79, 0.045, 0.873, 0.083, 0.756, 0.126];
-const stoneTileUv = [0.033, 0.65, 0.091, 0.628, 0.091, 0.875, 0.033, 0.899];
 const pavilionLayouts = new WeakMap<Container, string>();
 const stone = {
   sun: 0xe6c296,
@@ -185,21 +182,18 @@ function drawFacade(
   return facade;
 }
 
-function drawEndWall(p: Project, frontage: number, depth: number, texture: Texture): Container {
+function drawEndWall(p: Project, frontage: number, depth: number): Container {
   const endWall = new Container();
   const wall = new Graphics();
-  endWall.addChild(
-    texturedPanel(
-      [
-        p(frontage, 0, wallTop),
-        p(frontage, depth, wallTop),
-        p(frontage, depth, 0),
-        p(frontage, 0, 0),
-      ],
-      texture,
-      stoneTileUv,
-      0xe3be97,
-    ),
+  face(
+    wall,
+    [
+      p(frontage, 0, wallTop),
+      p(frontage, depth, wallTop),
+      p(frontage, depth, 0),
+      p(frontage, 0, 0),
+    ],
+    stone.side,
   );
   for (const height of [0.22, 0.62, 1.02, 1.42, 1.82]) {
     edge(wall, p(frontage, 0, height), p(frontage, depth, height), stone.joint, 0.8, 0.48);
@@ -212,19 +206,6 @@ function drawEndWall(p: Project, frontage: number, depth: number, texture: Textu
   edge(wall, p(frontage, 0, 0.16), p(frontage, depth, 0.16), stone.crown, 2.6);
   endWall.addChild(wall);
   return endWall;
-}
-
-function texturedPanel(points: Point[], texture: Texture, uv: number[], tint: number): Mesh {
-  const panel = new Mesh({
-    geometry: new MeshGeometry({
-      positions: new Float32Array(points.flat()),
-      uvs: new Float32Array(uv),
-      indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
-    }),
-    texture,
-  });
-  panel.tint = tint;
-  return panel;
 }
 
 function drawPavilionPier(
@@ -260,7 +241,7 @@ function drawPavilionPier(
   return tower;
 }
 
-function drawPavilion(p: Project, lanes: number, texture: Texture, isOpen: boolean): Container {
+function drawPavilion(p: Project, lanes: number, isOpen: boolean): Container {
   const pavilion = new Container({ label: 'entrance-pavilion-shell' });
   const { left, right } = getGateFacadeSpan(lanes);
   const depth = 2.3 + (lanes - 1) * 0.1;
@@ -280,36 +261,36 @@ function drawPavilion(p: Project, lanes: number, texture: Texture, isOpen: boole
   pavilion.addChild(
     floor,
     outsideFacing ? back : front,
-    drawEndWall(p, nearWall, depth, texture),
+    drawEndWall(p, nearWall, depth),
     outsideFacing ? front : back,
   );
 
   const eave = wallTop + 0.05;
   const ridge = wallTop + 0.57;
   const ridgeDepth = depth / 2;
-  for (let lane = 0; lane < lanes; lane++) {
-    const from = left + ((right - left) * lane) / lanes;
-    const to = left + ((right - left) * (lane + 1)) / lanes;
-    pavilion.addChild(
-      texturedPanel(
-        [
-          p(from, depth, eave),
-          p(to, depth, eave),
-          p(to, ridgeDepth, ridge),
-          p(from, ridgeDepth, ridge),
-        ],
-        texture,
-        roofTileUv,
-        0xb9a689,
-      ),
-      texturedPanel(
-        [p(from, ridgeDepth, ridge), p(to, ridgeDepth, ridge), p(to, 0, eave), p(from, 0, eave)],
-        texture,
-        roofTileUv,
-        0xe4d2b8,
-      ),
-    );
+  const roof = new Graphics();
+  face(
+    roof,
+    [
+      p(left, depth, eave),
+      p(right, depth, eave),
+      p(right, ridgeDepth, ridge),
+      p(left, ridgeDepth, ridge),
+    ],
+    0xa14925,
+  );
+  face(
+    roof,
+    [p(left, ridgeDepth, ridge), p(right, ridgeDepth, ridge), p(right, 0, eave), p(left, 0, eave)],
+    0xc26430,
+  );
+  const tiles = Math.ceil((right - left) * 5);
+  for (let index = 0; index <= tiles; index++) {
+    const x = left + ((right - left) * index) / tiles;
+    edge(roof, p(x, ridgeDepth, ridge), p(x, 0, eave), 0xeb9352, 1.2);
+    edge(roof, p(x, ridgeDepth, ridge), p(x, depth, eave), 0xbc602f, 1.2);
   }
+  pavilion.addChild(roof);
   const fascia = new Graphics();
   const nearDepth = outsideFacing ? 0 : depth;
   edge(fascia, p(left, nearDepth, eave), p(right, nearDepth, eave), stone.bronze, 2.6);
@@ -328,7 +309,6 @@ export function placeEntranceGateArtwork(
   pavilion: Container,
   frame: ParkEntranceFrame | null,
   lanes: number,
-  textures: Readonly<Record<string, Texture>>,
   isOpen: boolean,
 ): number {
   const side = frame?.side ?? 'bottom';
@@ -337,7 +317,7 @@ export function placeEntranceGateArtwork(
     for (const child of pavilion.removeChildren()) child.destroy({ children: true });
     const project: Project = (frontage, depth, height) =>
       projectEntranceArtwork(side, frontage, depth, height);
-    pavilion.addChild(drawPavilion(project, lanes, textures[entranceGateThumbnail(true)], isOpen));
+    pavilion.addChild(drawPavilion(project, lanes, isOpen));
     pavilionLayouts.set(pavilion, layout);
   }
   return pavilion.getLocalBounds().minY - 7;

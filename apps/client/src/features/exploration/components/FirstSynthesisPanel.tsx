@@ -12,6 +12,7 @@ import {
 } from '@dino-park/shared';
 import { useBuildings, useCompleteBuilding, useParkMe } from '@/api';
 import { useFirstSynthesis, useFirstSynthesisAction } from '@/api/queries/hybridMilestone';
+import { dinosaurArtwork } from '@/game/parkArtwork';
 import { Button } from '@/components/ui';
 import { useGameStore, useUIStore } from '@/stores';
 import {
@@ -128,7 +129,13 @@ export default function FirstSynthesisPanel({
       )}
       {job?.status === 'claimed' && (
         <div className="hybrid-feature">
-          <img src="/assets/placeholders/stegoceratops.svg" width="136" height="108" alt="" />
+          <img
+            src={dinosaurArtwork(FIRST_HYBRID_SPECIES_ID)}
+            className="object-contain mix-blend-multiply"
+            width="136"
+            height="108"
+            alt=""
+          />
           <div>
             <h3>
               {job.exhibitedAt ? '스테고케라톱스를 전시했어요' : '스테고케라톱스가 태어났어요'}
@@ -252,7 +259,8 @@ export default function FirstSynthesisPanel({
                 );
               })}
               <p className="hybrid-detail">
-                행복 30 이상 · 허기 80 이하. 합성 후에도 두 원종은 함께 지낼 수 있어요.
+                행복 30 이상 · 허기 80 이하. 합성 후에도 두 원종은 남아요. 결과를 받은 뒤에 방생할
+                수 있어요.
               </p>
             </div>
             <div>

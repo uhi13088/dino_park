@@ -122,6 +122,7 @@ model Park {
   themedExhibition String?
   leaderId String?
   miraConstructionQueue Json?
+  researchReservation Json?
   leaderSelectedAt DateTime?
   earlyParcel Json?
   islandParcelIds String[] @default([])
@@ -465,6 +466,8 @@ model Scout {
   parkId String
   slot Int
   experience Int @default(0)
+  searchLevel Int @default(1)
+  trainingEndsAt DateTime?
   hiredAt DateTime @default(now())
   park Park @relation(fields: [parkId], references: [id], onDelete: Cascade)
   assignments ScoutAssignment[]
@@ -500,6 +503,7 @@ model ScoutAssignment {
   missionId String
   legacyMissionId String?
   reward Json
+  discovery Json?
   startedAt DateTime @default(now())
   completesAt DateTime
   claimedAt DateTime?
@@ -855,6 +859,11 @@ model ExperimentalHybridLineage {
   species          Json
   artworkWidth     Int
   artwork          Bytes?
+  generatedName    String?  @unique
+  characterSheet   Bytes?
+  sheetReadyAt     DateTime?
+  modelGlb         Bytes?
+  modelReadyAt     DateTime?
   artworkState     String   @default("idle")
   artworkAttempts  Int      @default(0)
   artworkToken     String?

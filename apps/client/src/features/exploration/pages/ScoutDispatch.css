@@ -482,3 +482,157 @@
 .scout-board--atlas {
   grid-template-columns: minmax(0, 1fr);
 }
+
+.scout-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  margin: 7px 0;
+  border: 1px solid var(--scout-line);
+  border-radius: 10px;
+  background: #291f16;
+}
+.scout-mode button {
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--scout-muted);
+}
+.scout-mode button[aria-pressed='true'] {
+  color: #402c1d;
+  background: #f3cf87;
+  box-shadow: inset 0 -2px 0 #c39256;
+}
+.scout-discovery,
+.discovery-search,
+.scout-roster__row {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.scout-discovery,
+.discovery-search {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.scout-discovery a,
+.scout-discovery p button {
+  color: var(--scout-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.scout-discovery .scout-brief__actions button {
+  width: 100%;
+}
+.scout-discovery select {
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.discovery-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--scout-muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 8px;
+  margin-bottom: 4px;
+}
+.discovery-candidates {
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+  margin: 0 0 9px;
+  padding: 0;
+}
+.discovery-candidates li {
+  padding: 0 4px;
+  border-top: 1px solid var(--scout-line);
+}
+.discovery-candidates summary,
+.discovery-search summary {
+  cursor: pointer;
+  padding-block: 8px;
+  font-weight: 700;
+}
+.discovery-candidates summary {
+  min-height: 42px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.discovery-candidates summary::before {
+  content: '›';
+  font-size: 16px;
+  color: var(--scout-muted);
+}
+.discovery-candidates details[open] summary::before {
+  transform: rotate(90deg);
+}
+.discovery-candidates summary b {
+  margin-left: auto;
+  color: var(--scout-accent);
+  white-space: nowrap;
+}
+.discovery-candidates .is-target {
+  background: #604429;
+  border-radius: 5px;
+}
+.discovery-candidates p {
+  padding-bottom: 5px;
+  color: var(--scout-muted);
+}
+.discovery-candidates details > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+.discovery-search {
+  padding: 4px 12px;
+  border-top: 1px solid var(--scout-line);
+  color: var(--scout-muted);
+}
+.discovery-search input {
+  padding: 7px 10px;
+  color: var(--scout-ink);
+  background: #291f16;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 7px;
+  border: 1px solid var(--scout-line);
+}
+.discovery-search a {
+  display: grid;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--scout-line);
+}
+.discovery-search strong {
+  color: var(--scout-accent);
+}
+.scout-roster .scout-brief__conditions button {
+  margin-block: 6px;
+}
+
+.scout-discovery .discovery-progress {
+  display: block;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  background: rgb(242 203 119 / 12%);
+  font-weight: 700;
+}
+.discovery-search > button,
+.discovery-search > select {
+  display: block;
+  width: 100%;
+  padding-block: 5px;
+  text-align: left;
+  color: var(--scout-ink);
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.discovery-search > select {
+  background: #493729;
+}
+.scout-brief > details,
+.scout-roster {
+  flex: none;
+}

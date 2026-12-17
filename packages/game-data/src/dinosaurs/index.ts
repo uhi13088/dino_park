@@ -3,6 +3,7 @@
  * 최신 규칙: docs/current/dna-and-collection.md, 종 특징: 구버전 공룡 도감
  */
 import type { DinosaurSpecies } from '@dino-park/shared';
+import { buildFreeSurveySpecies } from './free-survey-species';
 import {
   DinosaurCategory,
   DinosaurOrigin,
@@ -29,10 +30,8 @@ const SPACE_REQUIRED = {
   [DinosaurSize.GIANT]: 6,
 };
 
-/**
- * 전체 공룡 데이터 (83종)
- */
-export const DINOSAUR_DATA: DinosaurSpecies[] = [
+// Keep this order stable. Older eggs carry only their rarity and a deterministic seed.
+export const ORIGINAL_DINOSAUR_DATA: readonly DinosaurSpecies[] = [
   // ============================================
   // 초식 공룡
   // ============================================
@@ -2201,11 +2200,16 @@ export const DINOSAUR_DATA: DinosaurSpecies[] = [
   },
 ];
 
-/**
- * 공룡 ID로 검색
- */
+export const DINOSAUR_DATA: DinosaurSpecies[] = [
+  ...ORIGINAL_DINOSAUR_DATA,
+  ...buildFreeSurveySpecies(HATCH_TIME, SPACE_REQUIRED),
+];
+
+const byId = new Map(DINOSAUR_DATA.map((species) => [species.id, species]));
+if (byId.size !== DINOSAUR_DATA.length) throw new Error('Duplicate dinosaur species ID');
+
 export function getDinosaurById(id: string): DinosaurSpecies | undefined {
-  return DINOSAUR_DATA.find((d) => d.id === id);
+  return byId.get(id);
 }
 
 /**

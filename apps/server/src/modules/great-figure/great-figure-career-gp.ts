@@ -21,6 +21,7 @@ import {
 } from '../story/personal-story-definitions';
 import { FIGURE_ACTIVITY, type FigureActivity } from './great-figure-activity';
 import { completedFigureBuildingLevel } from './great-figure-qualification';
+import { discoverySite } from '../exploration/scout-discovery-id';
 
 const rewards = GREAT_FIGURE_CAREER_GP_REWARDS;
 
@@ -148,7 +149,7 @@ function explorationGrants(reports: readonly PaidScoutReport[], at: Date): Caree
       ? GLACIER_STORY_MISSION
       : spot?.missionIds.includes(report.missionId)
         ? getScoutMission(report.missionId)
-        : undefined;
+        : discoverySite(report.missionId, report.spotId);
     if (!mission) continue;
     grants.push({
       track: 'exploration',

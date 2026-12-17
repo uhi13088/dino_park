@@ -1,5 +1,7 @@
 import {
   BUILDING_DATA,
+  DINOSAUR_RIDE_BUILDING,
+  hasEditableHabitatFence,
   FUEL_DEPOT_TYPE_ID,
   METAL_WORKSHOP_TYPE_ID,
   SECURITY_CENTER_TYPE_ID,
@@ -8,34 +10,13 @@ import {
   BuildingCategory,
   FIRST_HYBRID_HABITAT_ID,
   FIRST_HYBRID_LAB_ID,
-  FIRST_HYBRID_SPECIES_ID,
   PARK_ADMISSION,
-  PARK_DINOSAUR_RIDES,
   type BuildingResponse,
 } from '@dino-park/shared';
-import { buildingIds } from './buildingRasterManifest.json';
-
-const dinosaurArt = [
-  'parasaurolophus',
-  'iguanodon',
-  'triceratops',
-  'stegosaurus',
-  FIRST_HYBRID_SPECIES_ID,
-];
-const placeholder = (id: string) => `/assets/placeholders/${id}.svg`;
-const buildingRaster = (id: string) => `/assets/buildings/${id}.webp`;
-const platformDefault = '/assets/buildings/viewing-platform.webp';
-const platformCovered = '/assets/buildings/viewing-platform-lv5.webp';
-const parasaurolophusFolder = '/assets/dinosaurs/parasaurolophus';
 
 export const entranceGateId = PARK_ADMISSION.entranceTypeId;
 export const isParkEntrance = (typeId: string) => typeId === entranceGateId;
-const openGatePath = '/assets/buildings/entrance-pavilion-bay-open.webp';
-const closedGatePath = '/assets/buildings/entrance-pavilion-bay-closed.webp';
-export const entranceGateThumbnail = (isOpen = false): string =>
-  isOpen ? openGatePath : closedGatePath;
 export type BuildingRaster = { path: string; groundAnchorY?: number };
-const rideStationArtwork = { path: buildingRaster('visitor-tour-train') } satisfies BuildingRaster;
 
 export function getBuildingArtworkSpan({ width, height }: { width: number; height: number }) {
   const tiles = Math.min(width, height);
@@ -50,93 +31,50 @@ export function getBuildingGroundAnchor(width: number, height: number, raster?: 
 
 export const HABITAT_FENCE_UPGRADE_LEVEL = 5;
 export const SAFARI_CARNIVORE_FENCE_HEIGHT = 32;
-export const safariGatePylonArtwork = {
-  path: buildingRaster('safari-security-pylon'),
-  groundAnchorY: 0.9,
-  width: 36,
-};
-const reinforcedHabitatArtwork = new Map<string, BuildingRaster>(
-  [
-    'habitat-grassland',
-    'habitat-forest',
-    'habitat-carnivore',
-    FIRST_HYBRID_HABITAT_ID,
-    'habitat-desert',
-    'habitat-volcanic',
-    'habitat-glacier',
-  ].map((typeId) => [typeId, { path: buildingRaster(`${typeId}-lv5`) }]),
-);
+// Only ship the approved clay design views. A facility without artwork still
+// has its own footprint and label and must not borrow another building's art.
+const designs = import.meta.glob<string>('../assets/images/clay-buildings/*-design.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+export const buildingRasterArtwork = new Map<string, BuildingRaster>();
+for (const { id, category } of [...BUILDING_DATA, DINOSAUR_RIDE_BUILDING]) {
+  if (category === BuildingCategory.DECORATION) continue;
+  const path = designs[`../assets/images/clay-buildings/${id}-design.webp`];
+  if (path) buildingRasterArtwork.set(id, { path });
+}
 
-const existingBuildingArtwork = new Map<string, BuildingRaster>([
-  [entranceGateId, { path: closedGatePath }],
-  [PARK_ADMISSION.platformTypeId, { path: platformDefault }],
-  [FIRST_HYBRID_LAB_ID, { path: buildingRaster(FIRST_HYBRID_LAB_ID), groundAnchorY: 0.644 }],
-  [
-    'production-lumberyard',
-    { path: buildingRaster('production-lumberyard'), groundAnchorY: 0.748 },
-  ],
-  ['production-quarry', { path: buildingRaster('production-quarry'), groundAnchorY: 0.664 }],
-  [METAL_WORKSHOP_TYPE_ID, { path: buildingRaster(METAL_WORKSHOP_TYPE_ID), groundAnchorY: 0.71 }],
-  [FUEL_DEPOT_TYPE_ID, { path: buildingRaster(FUEL_DEPOT_TYPE_ID), groundAnchorY: 0.61 }],
-  ['habitat-carnivore', { path: buildingRaster('habitat-carnivore-electric') }],
-  [
-    SECURITY_CENTER_TYPE_ID,
-    { path: buildingRaster(SECURITY_CENTER_TYPE_ID), groundAnchorY: 0.664 },
-  ],
-]);
+export function getBuildingRasterArtwork(typeId: string) {
+  return buildingRasterArtwork.get(typeId);
+}
 
-const starterHabitats = ['habitat-grassland', FIRST_HYBRID_HABITAT_ID];
-const deliveredRasters = new Set<string>(buildingIds);
-export const buildingRasterArtwork = new Map<string, BuildingRaster>([
-  ...Array.from(existingBuildingArtwork),
-  ...BUILDING_DATA.filter(
-    ({ id, category }) =>
-      category !== BuildingCategory.DECORATION &&
-      !existingBuildingArtwork.has(id) &&
-      deliveredRasters.has(id),
-  ).map(({ id }): [string, BuildingRaster] => [id, { path: buildingRaster(id) }]),
-]);
-
-export const starterHabitatTexturePaths = starterHabitats
-  .filter((id) => buildingRasterArtwork.has(id))
-  .map(buildingRaster);
-
-export const parasaurolophusArtwork = {
-  speciesId: 'parasaurolophus',
-  placeholder: placeholder('parasaurolophus'),
-  idle: `${parasaurolophusFolder}/idle.webp`,
-  walk: [
-    'walk-01.webp',
-    'walk-02.webp',
-    'walk-03.webp',
-    'walk-04.webp',
-    'walk-05.webp',
-    'walk-06.webp',
-  ].map((name) => `${parasaurolophusFolder}/${name}`),
-};
-
-export const dinosaurRasterArtwork = new Map([
-  [parasaurolophusArtwork.speciesId, { path: parasaurolophusArtwork.idle, width: 66 }],
-  ['iguanodon', { path: '/assets/dinosaurs/iguanodon/idle.webp', width: 76 }],
-  ['edmontosaurus', { path: '/assets/dinosaurs/edmontosaurus/idle.webp', width: 90 }],
-  ['triceratops', { path: '/assets/dinosaurs/triceratops/idle.webp', width: 78 }],
-  ['stegosaurus', { path: '/assets/dinosaurs/stegosaurus/idle.webp', width: 96 }],
-  ['tyrannosaurus-rex', { path: '/assets/dinosaurs/tyrannosaurus-rex/idle.webp', width: 112 }],
-  [FIRST_HYBRID_SPECIES_ID, { path: '/assets/dinosaurs/stegoceratops/idle.webp', width: 86 }],
-]);
+export function buildingArtwork(typeId: string) {
+  return getBuildingRasterArtwork(typeId)?.path;
+}
 
 export const parkTexturePaths = [
-  ...[...dinosaurArt, ...starterHabitats].map(placeholder),
-  ...new Set(Array.from(existingBuildingArtwork.values(), ({ path }) => path)),
-  openGatePath,
-  platformCovered,
-];
+  'habitat-grassland',
+  FIRST_HYBRID_HABITAT_ID,
+  'habitat-carnivore',
+  PARK_ADMISSION.platformTypeId,
+  'amenity-bench',
+  FIRST_HYBRID_LAB_ID,
+  'production-lumberyard',
+  'production-quarry',
+  METAL_WORKSHOP_TYPE_ID,
+  FUEL_DEPOT_TYPE_ID,
+  SECURITY_CENTER_TYPE_ID,
+].flatMap((id) => buildingArtwork(id) ?? []);
 
-export const fallbackBuildingArtwork = (typeId: string) =>
-  placeholder(starterHabitats.includes(typeId) ? typeId : 'habitat-grassland');
+export const PARA_SPECIES_ID = 'parasaurolophus';
 
-export const fallbackDinosaurArtwork = (speciesId: string) =>
-  dinosaurArt.includes(speciesId) ? placeholder(speciesId) : parasaurolophusArtwork.placeholder;
+// The approved sheet thumbnails have a white background. They belong in menus,
+// never on the terrain. Vite resolves the URLs without preloading all species.
+const portraits = import.meta.glob<string>(
+  '../../../../docs/assets/reference/tripo/012-083/preview/*.webp',
+  { eager: true, query: '?url', import: 'default' },
+);
 
 export function hybridArtworkUrl(path: string) {
   const apiBase = import.meta.env.VITE_API_URL || '/api';
@@ -145,16 +83,28 @@ export function hybridArtworkUrl(path: string) {
     : path;
 }
 
+// New assets are issued by the game server for one specific lineage. Never
+// let an artwork field point a loader at a different lineage or remote host.
+export function hybridAssetUrl(
+  speciesId: string,
+  kind: 'model' | 'sheet',
+  path?: string,
+): string | undefined {
+  if (!path || !/^hybrid-[a-z0-9-]+$/i.test(speciesId)) return;
+  if (path !== `/api/experimental-hybrids/art/${speciesId}/${kind}`) return;
+  return hybridArtworkUrl(path);
+}
+
 export const dinosaurArtwork = (
   speciesId: string,
   hybrid?: { artwork: { idleUrl: string } | null },
-) =>
+): string | undefined =>
   hybrid?.artwork
     ? hybridArtworkUrl(hybrid.artwork.idleUrl)
-    : (dinosaurRasterArtwork.get(speciesId)?.path ?? fallbackDinosaurArtwork(speciesId));
+    : portraits[`../../../../docs/assets/reference/tripo/012-083/preview/${speciesId}.webp`];
 
 export function hasHabitatFenceUpgrade(typeId: string): boolean {
-  return reinforcedHabitatArtwork.has(typeId);
+  return hasEditableHabitatFence(typeId);
 }
 
 export function getCompletedBuildingArtworkLevel({
@@ -162,24 +112,4 @@ export function getCompletedBuildingArtworkLevel({
   status,
 }: Pick<BuildingResponse, 'level' | 'status'>): number {
   return Math.max(1, level - Number(status.toUpperCase() === 'UPGRADING'));
-}
-
-export function getBuildingRasterArtwork(
-  typeId: string,
-  completedLevel = 1,
-): BuildingRaster | undefined {
-  if (typeId === PARK_DINOSAUR_RIDES.buildingTypeId) return rideStationArtwork;
-  const reinforced =
-    completedLevel >= HABITAT_FENCE_UPGRADE_LEVEL
-      ? reinforcedHabitatArtwork.get(typeId)
-      : undefined;
-  return reinforced ?? buildingRasterArtwork.get(typeId);
-}
-
-export function buildingArtwork(typeId: string, completedLevel = 1, gateOpen = false): string {
-  if (typeId === PARK_ADMISSION.platformTypeId) {
-    return completedLevel >= 5 ? platformCovered : platformDefault;
-  }
-  if (isParkEntrance(typeId)) return entranceGateThumbnail(gateOpen);
-  return getBuildingRasterArtwork(typeId, completedLevel)?.path ?? fallbackBuildingArtwork(typeId);
 }

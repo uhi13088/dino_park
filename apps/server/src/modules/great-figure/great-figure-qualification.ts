@@ -25,6 +25,7 @@ import { completedTechnologyLevels } from '../research/technology-progress';
 import { GLACIER_STORY_MISSION_ID } from '../story/personal-story-definitions';
 import { completedMainStoryScene } from '../story/story-scene-progress';
 import { FIGURE_ACTIVITY } from './great-figure-activity';
+import { discoverySite } from '../exploration/scout-discovery-id';
 
 export { FIGURE_REQUIREMENT_LABELS };
 
@@ -100,7 +101,7 @@ export async function syncFigureQualifications(
       }),
       tx.scoutAssignment.findMany({
         where: { scout: { park: { userId } }, claimedAt: { not: null } },
-        select: { spotId: true, missionId: true },
+        select: { spotId: true, missionId: true, reward: true },
       }),
       tx.exploration.count({ where: { userId, status: 'CLAIMED' } }),
     ]);
@@ -197,10 +198,20 @@ export async function syncFigureQualifications(
     'gf-026': scene('chapter-4', 'ch4-scene-1'),
     'gf-027':
       taught('care-aerial', 1) &&
-      reports.some(({ spotId, missionId }) => {
-        const mission = getScoutMission(missionId);
+      reports.some(({ spotId, missionId, reward }) => {
+        if (!cliffSpots.has(spotId)) return false;
+        const site = discoverySite(missionId, spotId);
+        const mission = site
+          ? site.candidates.find(
+              (c) =>
+                reward &&
+                typeof reward === 'object' &&
+                !Array.isArray(reward) &&
+                reward.type === 'egg' &&
+                reward.speciesId === c.speciesId,
+            )?.mission
+          : getScoutMission(missionId);
         return (
-          cliffSpots.has(spotId) &&
           mission?.reward.type === 'egg' &&
           getDinosaurById(mission.reward.speciesId)?.category === DinosaurCategory.PTEROSAUR
         );

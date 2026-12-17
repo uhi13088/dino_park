@@ -1,0 +1,1122 @@
+{
+  "security": [
+    {
+      "targetLevel": 1,
+      "gold": 8000,
+      "materials": {
+        "wood": 20,
+        "stone": 40
+      },
+      "seconds": 180,
+      "maintenanceCost": 80,
+      "afterFirstHero": false,
+      "minimumDurationSeconds": 0,
+      "capacity": 3,
+      "reductionPercent": 0.0
+    },
+    {
+      "targetLevel": 2,
+      "gold": 6000,
+      "materials": {
+        "wood": 20,
+        "stone": 40
+      },
+      "seconds": 150,
+      "maintenanceCost": 87,
+      "afterFirstHero": false,
+      "minimumDurationSeconds": 0,
+      "capacity": 3,
+      "reductionPercent": 0.5
+    },
+    {
+      "targetLevel": 3,
+      "gold": 8400,
+      "materials": {
+        "wood": 25,
+        "stone": 50
+      },
+      "seconds": 150,
+      "maintenanceCost": 93,
+      "afterFirstHero": false,
+      "minimumDurationSeconds": 0,
+      "capacity": 4,
+      "reductionPercent": 1.0
+    },
+    {
+      "targetLevel": 4,
+      "gold": 11400,
+      "materials": {
+        "wood": 30,
+        "stone": 60
+      },
+      "seconds": 375,
+      "maintenanceCost": 100,
+      "afterFirstHero": false,
+      "minimumDurationSeconds": 0,
+      "capacity": 4,
+      "reductionPercent": 1.5
+    },
+    {
+      "targetLevel": 5,
+      "gold": 15600,
+      "materials": {
+        "wood": 46,
+        "stone": 91,
+        "metal": 23
+      },
+      "seconds": 750,
+      "maintenanceCost": 106,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 2.0
+    },
+    {
+      "targetLevel": 6,
+      "gold": 21000,
+      "materials": {
+        "wood": 52,
+        "stone": 104,
+        "metal": 26
+      },
+      "seconds": 1125,
+      "maintenanceCost": 112,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 2.5
+    },
+    {
+      "targetLevel": 7,
+      "gold": 27600,
+      "materials": {
+        "wood": 59,
+        "stone": 117,
+        "metal": 30
+      },
+      "seconds": 1500,
+      "maintenanceCost": 119,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 3.0
+    },
+    {
+      "targetLevel": 8,
+      "gold": 36000,
+      "materials": {
+        "wood": 65,
+        "stone": 130,
+        "metal": 33
+      },
+      "seconds": 2250,
+      "maintenanceCost": 125,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 3.5
+    },
+    {
+      "targetLevel": 9,
+      "gold": 46800,
+      "materials": {
+        "wood": 72,
+        "stone": 143,
+        "metal": 36
+      },
+      "seconds": 3000,
+      "maintenanceCost": 132,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 4.0
+    },
+    {
+      "targetLevel": 10,
+      "gold": 60000,
+      "materials": {
+        "wood": 96,
+        "stone": 192,
+        "metal": 48
+      },
+      "seconds": 4500,
+      "maintenanceCost": 138,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 4.5
+    },
+    {
+      "targetLevel": 11,
+      "gold": 78000,
+      "materials": {
+        "wood": 104,
+        "stone": 208,
+        "metal": 52
+      },
+      "seconds": 9000,
+      "maintenanceCost": 144,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 5.0
+    },
+    {
+      "targetLevel": 12,
+      "gold": 102000,
+      "materials": {
+        "wood": 112,
+        "stone": 224,
+        "metal": 56
+      },
+      "seconds": 13500,
+      "maintenanceCost": 151,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 9,
+      "reductionPercent": 5.5
+    },
+    {
+      "targetLevel": 13,
+      "gold": 132000,
+      "materials": {
+        "wood": 120,
+        "stone": 240,
+        "metal": 60
+      },
+      "seconds": 27000,
+      "maintenanceCost": 157,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 10,
+      "reductionPercent": 6.0
+    },
+    {
+      "targetLevel": 14,
+      "gold": 168000,
+      "materials": {
+        "wood": 128,
+        "stone": 256,
+        "metal": 64
+      },
+      "seconds": 40500,
+      "maintenanceCost": 164,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 11,
+      "reductionPercent": 6.5
+    },
+    {
+      "targetLevel": 15,
+      "gold": 216000,
+      "materials": {
+        "wood": 162,
+        "stone": 323,
+        "metal": 81
+      },
+      "seconds": 54000,
+      "maintenanceCost": 170,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 12,
+      "reductionPercent": 7.0
+    },
+    {
+      "targetLevel": 16,
+      "gold": 276000,
+      "materials": {
+        "wood": 171,
+        "stone": 342,
+        "metal": 86
+      },
+      "seconds": 81000,
+      "maintenanceCost": 176,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 12,
+      "reductionPercent": 7.5
+    },
+    {
+      "targetLevel": 17,
+      "gold": 348000,
+      "materials": {
+        "wood": 181,
+        "stone": 361,
+        "metal": 91
+      },
+      "seconds": 108000,
+      "maintenanceCost": 183,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 13,
+      "reductionPercent": 8.0
+    },
+    {
+      "targetLevel": 18,
+      "gold": 438000,
+      "materials": {
+        "wood": 190,
+        "stone": 380,
+        "metal": 95
+      },
+      "seconds": 162000,
+      "maintenanceCost": 189,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 14,
+      "reductionPercent": 8.5
+    },
+    {
+      "targetLevel": 19,
+      "gold": 552000,
+      "materials": {
+        "wood": 200,
+        "stone": 399,
+        "metal": 100
+      },
+      "seconds": 216000,
+      "maintenanceCost": 196,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 15,
+      "reductionPercent": 9.0
+    },
+    {
+      "targetLevel": 20,
+      "gold": 696000,
+      "materials": {
+        "wood": 242,
+        "stone": 484,
+        "metal": 121
+      },
+      "seconds": 270000,
+      "maintenanceCost": 202,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 16,
+      "reductionPercent": 9.5
+    },
+    {
+      "targetLevel": 21,
+      "gold": 876000,
+      "materials": {
+        "wood": 253,
+        "stone": 506,
+        "metal": 127
+      },
+      "seconds": 324000,
+      "maintenanceCost": 208,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 16,
+      "reductionPercent": 10.0
+    },
+    {
+      "targetLevel": 22,
+      "gold": 1104000,
+      "materials": {
+        "wood": 264,
+        "stone": 528,
+        "metal": 132
+      },
+      "seconds": 432000,
+      "maintenanceCost": 215,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 17,
+      "reductionPercent": 10.5
+    },
+    {
+      "targetLevel": 23,
+      "gold": 1392000,
+      "materials": {
+        "wood": 275,
+        "stone": 550,
+        "metal": 138
+      },
+      "seconds": 540000,
+      "maintenanceCost": 221,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 18,
+      "reductionPercent": 11.0
+    },
+    {
+      "targetLevel": 24,
+      "gold": 1752000,
+      "materials": {
+        "wood": 286,
+        "stone": 572,
+        "metal": 143
+      },
+      "seconds": 648000,
+      "maintenanceCost": 228,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 19,
+      "reductionPercent": 11.5
+    },
+    {
+      "targetLevel": 25,
+      "gold": 2208000,
+      "materials": {
+        "wood": 338,
+        "stone": 675,
+        "metal": 169
+      },
+      "seconds": 1209600,
+      "maintenanceCost": 234,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 604800,
+      "capacity": 20,
+      "reductionPercent": 12.0
+    }
+  ],
+  "aerial": [
+    {
+      "targetLevel": 1,
+      "gold": 30000,
+      "materials": {
+        "wood": 60,
+        "stone": 60,
+        "metal": 20
+      },
+      "seconds": 900,
+      "maintenanceCost": 150,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 0
+    },
+    {
+      "targetLevel": 2,
+      "gold": 5000,
+      "materials": {
+        "wood": 30,
+        "stone": 20
+      },
+      "seconds": 150,
+      "maintenanceCost": 162,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 1
+    },
+    {
+      "targetLevel": 3,
+      "gold": 7000,
+      "materials": {
+        "wood": 38,
+        "stone": 25
+      },
+      "seconds": 150,
+      "maintenanceCost": 174,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 2
+    },
+    {
+      "targetLevel": 4,
+      "gold": 9500,
+      "materials": {
+        "wood": 45,
+        "stone": 30
+      },
+      "seconds": 375,
+      "maintenanceCost": 186,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 3
+    },
+    {
+      "targetLevel": 5,
+      "gold": 13000,
+      "materials": {
+        "wood": 69,
+        "stone": 46,
+        "metal": 12
+      },
+      "seconds": 750,
+      "maintenanceCost": 198,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 4
+    },
+    {
+      "targetLevel": 6,
+      "gold": 17500,
+      "materials": {
+        "wood": 78,
+        "stone": 52,
+        "metal": 13
+      },
+      "seconds": 1125,
+      "maintenanceCost": 210,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 5
+    },
+    {
+      "targetLevel": 7,
+      "gold": 23000,
+      "materials": {
+        "wood": 88,
+        "stone": 59,
+        "metal": 15
+      },
+      "seconds": 1500,
+      "maintenanceCost": 222,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 6
+    },
+    {
+      "targetLevel": 8,
+      "gold": 30000,
+      "materials": {
+        "wood": 98,
+        "stone": 65,
+        "metal": 17
+      },
+      "seconds": 2250,
+      "maintenanceCost": 234,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 7
+    },
+    {
+      "targetLevel": 9,
+      "gold": 39000,
+      "materials": {
+        "wood": 108,
+        "stone": 72,
+        "metal": 18
+      },
+      "seconds": 3000,
+      "maintenanceCost": 246,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 8
+    },
+    {
+      "targetLevel": 10,
+      "gold": 50000,
+      "materials": {
+        "wood": 144,
+        "stone": 96,
+        "metal": 24
+      },
+      "seconds": 4500,
+      "maintenanceCost": 258,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 9
+    },
+    {
+      "targetLevel": 11,
+      "gold": 65000,
+      "materials": {
+        "wood": 156,
+        "stone": 104,
+        "metal": 26
+      },
+      "seconds": 9000,
+      "maintenanceCost": 270,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 10
+    },
+    {
+      "targetLevel": 12,
+      "gold": 85000,
+      "materials": {
+        "wood": 168,
+        "stone": 112,
+        "metal": 28
+      },
+      "seconds": 13500,
+      "maintenanceCost": 282,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 11
+    },
+    {
+      "targetLevel": 13,
+      "gold": 110000,
+      "materials": {
+        "wood": 180,
+        "stone": 120,
+        "metal": 30
+      },
+      "seconds": 27000,
+      "maintenanceCost": 294,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 12
+    },
+    {
+      "targetLevel": 14,
+      "gold": 140000,
+      "materials": {
+        "wood": 192,
+        "stone": 128,
+        "metal": 32
+      },
+      "seconds": 40500,
+      "maintenanceCost": 306,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 13
+    },
+    {
+      "targetLevel": 15,
+      "gold": 180000,
+      "materials": {
+        "wood": 243,
+        "stone": 162,
+        "metal": 41
+      },
+      "seconds": 54000,
+      "maintenanceCost": 318,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 14
+    },
+    {
+      "targetLevel": 16,
+      "gold": 230000,
+      "materials": {
+        "wood": 257,
+        "stone": 171,
+        "metal": 43
+      },
+      "seconds": 81000,
+      "maintenanceCost": 330,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 15
+    },
+    {
+      "targetLevel": 17,
+      "gold": 290000,
+      "materials": {
+        "wood": 271,
+        "stone": 181,
+        "metal": 46
+      },
+      "seconds": 108000,
+      "maintenanceCost": 342,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 16
+    },
+    {
+      "targetLevel": 18,
+      "gold": 365000,
+      "materials": {
+        "wood": 285,
+        "stone": 190,
+        "metal": 48
+      },
+      "seconds": 162000,
+      "maintenanceCost": 354,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 17
+    },
+    {
+      "targetLevel": 19,
+      "gold": 460000,
+      "materials": {
+        "wood": 300,
+        "stone": 200,
+        "metal": 50
+      },
+      "seconds": 216000,
+      "maintenanceCost": 366,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 18
+    },
+    {
+      "targetLevel": 20,
+      "gold": 580000,
+      "materials": {
+        "wood": 363,
+        "stone": 242,
+        "metal": 61
+      },
+      "seconds": 270000,
+      "maintenanceCost": 378,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 9,
+      "reductionPercent": 19
+    },
+    {
+      "targetLevel": 21,
+      "gold": 730000,
+      "materials": {
+        "wood": 380,
+        "stone": 253,
+        "metal": 64
+      },
+      "seconds": 324000,
+      "maintenanceCost": 390,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 9,
+      "reductionPercent": 20
+    },
+    {
+      "targetLevel": 22,
+      "gold": 920000,
+      "materials": {
+        "wood": 396,
+        "stone": 264,
+        "metal": 66
+      },
+      "seconds": 432000,
+      "maintenanceCost": 402,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 9,
+      "reductionPercent": 21
+    },
+    {
+      "targetLevel": 23,
+      "gold": 1160000,
+      "materials": {
+        "wood": 413,
+        "stone": 275,
+        "metal": 69
+      },
+      "seconds": 540000,
+      "maintenanceCost": 414,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 9,
+      "reductionPercent": 22
+    },
+    {
+      "targetLevel": 24,
+      "gold": 1460000,
+      "materials": {
+        "wood": 429,
+        "stone": 286,
+        "metal": 72
+      },
+      "seconds": 648000,
+      "maintenanceCost": 426,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 9,
+      "reductionPercent": 23
+    },
+    {
+      "targetLevel": 25,
+      "gold": 1840000,
+      "materials": {
+        "wood": 507,
+        "stone": 338,
+        "metal": 85
+      },
+      "seconds": 1209600,
+      "maintenanceCost": 438,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 604800,
+      "capacity": 9,
+      "reductionPercent": 24
+    }
+  ],
+  "marine": [
+    {
+      "targetLevel": 1,
+      "gold": 35000,
+      "materials": {},
+      "seconds": 60,
+      "maintenanceCost": 200,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 4,
+      "reductionPercent": 0
+    },
+    {
+      "targetLevel": 2,
+      "gold": 7000,
+      "materials": {
+        "wood": 60,
+        "stone": 80,
+        "metal": 20
+      },
+      "seconds": 180,
+      "maintenanceCost": 216,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 4,
+      "reductionPercent": 1
+    },
+    {
+      "targetLevel": 3,
+      "gold": 9800,
+      "materials": {
+        "wood": 75,
+        "stone": 100,
+        "metal": 25
+      },
+      "seconds": 180,
+      "maintenanceCost": 232,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 4,
+      "reductionPercent": 2
+    },
+    {
+      "targetLevel": 4,
+      "gold": 13300,
+      "materials": {
+        "wood": 90,
+        "stone": 120,
+        "metal": 30
+      },
+      "seconds": 450,
+      "maintenanceCost": 248,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 4,
+      "reductionPercent": 3
+    },
+    {
+      "targetLevel": 5,
+      "gold": 18200,
+      "materials": {
+        "wood": 137,
+        "stone": 182,
+        "metal": 46
+      },
+      "seconds": 900,
+      "maintenanceCost": 264,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 4
+    },
+    {
+      "targetLevel": 6,
+      "gold": 24500,
+      "materials": {
+        "wood": 156,
+        "stone": 208,
+        "metal": 52
+      },
+      "seconds": 1350,
+      "maintenanceCost": 280,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 5
+    },
+    {
+      "targetLevel": 7,
+      "gold": 32200,
+      "materials": {
+        "wood": 176,
+        "stone": 234,
+        "metal": 59
+      },
+      "seconds": 1800,
+      "maintenanceCost": 296,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 6
+    },
+    {
+      "targetLevel": 8,
+      "gold": 42000,
+      "materials": {
+        "wood": 195,
+        "stone": 260,
+        "metal": 65
+      },
+      "seconds": 2700,
+      "maintenanceCost": 312,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 7
+    },
+    {
+      "targetLevel": 9,
+      "gold": 54600,
+      "materials": {
+        "wood": 215,
+        "stone": 286,
+        "metal": 72
+      },
+      "seconds": 3600,
+      "maintenanceCost": 328,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 5,
+      "reductionPercent": 8
+    },
+    {
+      "targetLevel": 10,
+      "gold": 70000,
+      "materials": {
+        "wood": 288,
+        "stone": 384,
+        "metal": 96
+      },
+      "seconds": 5400,
+      "maintenanceCost": 344,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 9
+    },
+    {
+      "targetLevel": 11,
+      "gold": 91000,
+      "materials": {
+        "wood": 312,
+        "stone": 416,
+        "metal": 104
+      },
+      "seconds": 10800,
+      "maintenanceCost": 360,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 10
+    },
+    {
+      "targetLevel": 12,
+      "gold": 119000,
+      "materials": {
+        "wood": 336,
+        "stone": 448,
+        "metal": 112
+      },
+      "seconds": 16200,
+      "maintenanceCost": 376,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 11
+    },
+    {
+      "targetLevel": 13,
+      "gold": 154000,
+      "materials": {
+        "wood": 360,
+        "stone": 480,
+        "metal": 120
+      },
+      "seconds": 32400,
+      "maintenanceCost": 392,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 12
+    },
+    {
+      "targetLevel": 14,
+      "gold": 196000,
+      "materials": {
+        "wood": 384,
+        "stone": 512,
+        "metal": 128
+      },
+      "seconds": 48600,
+      "maintenanceCost": 408,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 6,
+      "reductionPercent": 13
+    },
+    {
+      "targetLevel": 15,
+      "gold": 252000,
+      "materials": {
+        "wood": 485,
+        "stone": 646,
+        "metal": 162
+      },
+      "seconds": 64800,
+      "maintenanceCost": 424,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 14
+    },
+    {
+      "targetLevel": 16,
+      "gold": 322000,
+      "materials": {
+        "wood": 513,
+        "stone": 684,
+        "metal": 171
+      },
+      "seconds": 97200,
+      "maintenanceCost": 440,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 15
+    },
+    {
+      "targetLevel": 17,
+      "gold": 406000,
+      "materials": {
+        "wood": 542,
+        "stone": 722,
+        "metal": 181
+      },
+      "seconds": 129600,
+      "maintenanceCost": 456,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 16
+    },
+    {
+      "targetLevel": 18,
+      "gold": 511000,
+      "materials": {
+        "wood": 570,
+        "stone": 760,
+        "metal": 190
+      },
+      "seconds": 194400,
+      "maintenanceCost": 472,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 17
+    },
+    {
+      "targetLevel": 19,
+      "gold": 644000,
+      "materials": {
+        "wood": 599,
+        "stone": 798,
+        "metal": 200
+      },
+      "seconds": 259200,
+      "maintenanceCost": 488,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 7,
+      "reductionPercent": 18
+    },
+    {
+      "targetLevel": 20,
+      "gold": 812000,
+      "materials": {
+        "wood": 726,
+        "stone": 968,
+        "metal": 242
+      },
+      "seconds": 324000,
+      "maintenanceCost": 504,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 19
+    },
+    {
+      "targetLevel": 21,
+      "gold": 1022000,
+      "materials": {
+        "wood": 759,
+        "stone": 1012,
+        "metal": 253
+      },
+      "seconds": 388800,
+      "maintenanceCost": 520,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 20
+    },
+    {
+      "targetLevel": 22,
+      "gold": 1288000,
+      "materials": {
+        "wood": 792,
+        "stone": 1056,
+        "metal": 264
+      },
+      "seconds": 518400,
+      "maintenanceCost": 536,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 21
+    },
+    {
+      "targetLevel": 23,
+      "gold": 1624000,
+      "materials": {
+        "wood": 825,
+        "stone": 1100,
+        "metal": 275
+      },
+      "seconds": 648000,
+      "maintenanceCost": 552,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 22
+    },
+    {
+      "targetLevel": 24,
+      "gold": 2044000,
+      "materials": {
+        "wood": 858,
+        "stone": 1144,
+        "metal": 286
+      },
+      "seconds": 777600,
+      "maintenanceCost": 568,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 0,
+      "capacity": 8,
+      "reductionPercent": 23
+    },
+    {
+      "targetLevel": 25,
+      "gold": 2576000,
+      "materials": {
+        "wood": 1013,
+        "stone": 1350,
+        "metal": 338
+      },
+      "seconds": 1814400,
+      "maintenanceCost": 584,
+      "afterFirstHero": true,
+      "minimumDurationSeconds": 604800,
+      "capacity": 9,
+      "reductionPercent": 24
+    }
+  ]
+}

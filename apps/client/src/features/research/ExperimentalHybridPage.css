@@ -130,6 +130,7 @@
 
 .hybrid-lab__field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
   margin-top: 8px;
   font-size: 12px;
@@ -154,6 +155,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.hybrid-lab__parents {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
 }
 
 .hybrid-lab__check {
@@ -342,6 +347,10 @@
 
 .hybrid-lab__result {
   grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.hybrid-lab__result > div:first-child {
+  grid-column: span 2;
 }
 
 .hybrid-lab__result img,

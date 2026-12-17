@@ -198,7 +198,7 @@ Lv.20 이후에는 시설 완공, 기술 연구, 현장 보고서, 유료 전시
 | --- | --- | --- |
 | park-growth-17-facility / 시설 준비 | 입구 게이트 Lv.4 완공 [gate] (Park5 이상 · 연구소 Lv.1 준비) 또는 DNA 연구소 Lv.13 완공 [lab] (Park5 이상 · 연구소 Lv.13 준비) | 16,398 |
 | park-growth-17-research / 연구 적용 | 위험 흔적 판독 Lv.1 완료 [exp-risk-reading] (Park5 이상 · 연구소 Lv.5 준비) 또는 영양 관리 Lv.1 완료 [care-nutrition] (Park5 이상 · 연구소 Lv.5 준비) | 16,398 |
-| park-growth-17-field / 현장 발견 | 플레시오사우루스 지정 알 목표 성공·알 보상 1회 수령 [natural-target-plesiosaurus] (Park5 이상 · 연구소 Lv.5 준비 · 고급 육식 원종 조사 Lv.1) 또는 현장 조사 성공·품질1 DNA 보상 1회 수령 [mission.fossil-valley.outer-terrace-survey.v1] (Park5 이상 · 연구소 Lv.10 준비 · 외곽 탐사로 Lv.1) | 16,398 |
+| park-growth-17-field / 현장 발견 | 플레시오사우루스 지정 알 목표 성공·알 보상 1회 수령 [natural-target-plesiosaurus] (Park5 이상 · 연구소 Lv.5 준비 · 고급 육식 원종 조사 Lv.1) 또는 현장 조사 성공·품질1 DNA 보상 1회 수령 [mission.fossil-valley.outer-terrace-survey.v1] (Park5 이상 · 연구소 Lv.9 준비 · 외곽 탐사로 Lv.1) | 16,398 |
 | park-growth-17-operation / 운영 실적 | 공룡 전시 6곳을 정문에 연결해 안전하게 운영 (Park8 이상 · 연구소 Lv.1 준비) | 16,398 |
 
 ## Park18 → 19
@@ -557,19 +557,19 @@ Lv.20 이후에는 시설 완공, 기술 연구, 현장 보고서, 유료 전시
 
 ```json
 {
-  "docs/current/park-progression.md": "4bc457bbc3d4e2095d12de2072f683ad5ae9053d79cb8f04b8e61346a70e7b5b",
-  "docs/current/balance.md": "b65cebb75d2ca5d5c859533de01003b189d5d2753f7841201f4e5e3644c665c0",
-  "docs/current/research-trees.md": "42708c9cfab317ee0e771fbcfec30688eaf4b733ac19239c79b84e2b1096905e",
-  "docs/current/research-effects.md": "fd8fa0d7d88fd0eb28c6640958a4ec5501412a60cd22fce044e039288b4150eb",
-  "docs/current/buildings.md": "aa6de3c33cd1ef906ce50f89dbd760a15d9eeb5cb20528727f3c5d72a89e85c8",
-  "docs/current/dinosaur-acquisition.md": "c7e62f23c01893a3515d9aba62e9756491c224a48a44230b96ac7d9487977efe",
-  "docs/current/dna-and-collection.md": "f2ccc82da39bc0ef7c04eafb1de209f79035998f8d1255302734ec43dcca0696",
-  "docs/current/story-progression.md": "c7208cfefd8f9c7a79348604b17c12904506242015c010d91c9391b0d34ceb9a",
+  "docs/current/park-progression.md": "beec8b17870d31fa1fc8f5ab42c7d7dd5ae416fcfbc2a0c70414a7ff030e0325",
+  "docs/current/balance.md": "1129199e540837c1aee96e9307860c5789d3d2c9bbfcff780cc08e8c5366ffe9",
+  "docs/current/research-trees.md": "b67b3238a506a8462a8ca0ab8e6498548e5a4a3228855140642cd7570c76cf05",
+  "docs/current/research-effects.md": "b1678ba4f1dd233f228b8498a3002c69226ad1d56ae6c0ebe6dfab9ae4cc80a2",
+  "docs/current/buildings.md": "632ebea6432c4e7f2ca4f18fbd697751c597ec6dfa47474019d0bec8fdafe28e",
+  "docs/current/dinosaur-acquisition.md": "25e58f04f4b0c9165bfb5789ed54f0e70ee02ea8aae8c0ebe9eff9d8ea9f114e",
+  "docs/current/dna-and-collection.md": "854d528af65b85fd5152af0ce0a84b578bbc94786efe84ef87c34df5df690518",
+  "docs/current/story-progression.md": "8f6d66b056b1651ffcd74f750efe1daf13fb2ea16188fdaf3f349b130d3e7f7a",
   "docs/current/story-and-characters.md": "012e2951e24fe63add3cfe3bcb5340a851a9187103e084fc35712ac8a9e1d62b",
-  "packages/shared/src/constants/park.constants.ts": "810554c146d19a08c8ac44c02c692b8f1d06ba18d76694a659da1289b79279e3",
+  "packages/shared/src/constants/park.constants.ts": "48f581b6aeb9c5de5a3f90f85401890ac94f224dbafded6221b215c7ed22c9c8",
   "packages/shared/src/constants/balance.constants.ts": "ff562a3feb620df2778d5bf8443ccefe54853c430344c8cfff8362ae5bc24a6a",
   "docs/models/park_progression_model_v06.py": "bafd4a8337ea20f332f93dc63e757b86a0eb893c84b70f56face71d0387b3c37",
-  "docs/models/research_cost_model_v06.py": "f2584e31eff3e742bcf158b6944ff5af8dd2a86f24a602c83818170d211ac901",
+  "docs/models/research_cost_model_v06.py": "1fa90722457c20835bfb9749fbc0a799ca793d2c6cd48a14038a1faa15fc482e",
   "docs/models/dinosaur_acquisition_model_v06.py": "aa5c24a78f0af20713bfc5470a7c73b3ac7c1b9a69ca09375a6caecfe4f5234a"
 }
 ```

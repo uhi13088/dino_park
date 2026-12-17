@@ -6,6 +6,7 @@ import {
   getRequiredGoldVault,
   getTechnology,
   GOLD_VAULT_ID,
+  habitatTypesForSpecies,
   isMiraBuildingEligible,
   SECURITY_CENTER_TYPE_ID,
 } from '@dino-park/game-data';
@@ -21,6 +22,7 @@ import {
   MAX_PARK_LEVEL,
   ownsParkTile,
   PARK_ADMISSION,
+  PARK_BRANCH,
   PARK_DINOSAUR_RIDES,
   PARK_LEADER_BENEFITS,
   PARK_LEADERS,
@@ -51,6 +53,8 @@ import { useParkRecovery, useParkRecoveryAction } from '@/api/queries/parkRecove
 import { useParkSafari } from '@/api/queries/safari';
 import { useCreateParkRide, useParkRides } from '@/api/queries/parkRides';
 import { Button } from '@/components/ui';
+import { HybridHabitats } from '@/features/dinosaur/components/HybridHabitats';
+import { footprintContains } from '@/game/logic/placement';
 import { getParkEntranceFrame } from '@/game/engine/ParkExterior';
 import type { GameEngineEvents } from '@/game/engine/GameEngine';
 import { createRequestId } from '@/utils/requestId';
@@ -74,11 +78,12 @@ import ParkProjectsPanel from '../components/ParkProjectsPanel';
 import ParkGuideMissions from '../components/ParkGuideMissions';
 import ParkMidgameGrowthPanel from '../components/ParkMidgameGrowthPanel';
 import ExhibitPlacementPreview from '../components/ExhibitPlacementPreview';
-import ParkHud, { ParkIcon, type ParkHudPanel } from '../components/ParkHud';
+import ParkHud, { FirstPlatformAction, ParkIcon, type ParkHudPanel } from '../components/ParkHud';
 import ParkMeadowLink, { firstMeadowHref } from '../components/ParkMeadowLink';
 import ParkEntrancePin from '../components/ParkEntrancePin';
 import ParkHarvestMarkers from '../components/ParkHarvestMarkers';
 import ParkLeaderChoices from '../components/ParkLeaderChoices';
+import ParkBranchMap from '../components/ParkBranchMap';
 import ParkParcelsPanel from '../components/ParkParcelsPanel';
 import ParkRidesPanel from '../components/ParkRidesPanel';
 import ParkRideMarkers from '../components/ParkRideMarkers';
@@ -118,6 +123,7 @@ export default function ParkPage() {
   const growthTrigger = useRef<HTMLButtonElement>(null);
   const shuttleTrigger = useRef<HTMLButtonElement>(null);
   const harborTrigger = useRef<HTMLButtonElement>(null);
+  const operationsDrawer = useRef<HTMLDivElement>(null);
   const shuttlePurchase = useRef<string>();
   const [hudPanel, setHudPanel] = useState<ParkHudPanel | null>(null);
   const [rideBuildingFocus, setRideBuildingFocus] = useState<string>();
@@ -139,6 +145,12 @@ export default function ParkPage() {
   const [resourceOrigin, setResourceOrigin] = useState<string>();
   const [productionFocus, setProductionFocus] = useState<string>();
   const { data: parkData } = useParkMe();
+  const [branchTarget, setBranchTarget] = useState(false);
+  const { data: parcelData, dataUpdatedAt: parcelUpdatedAt } = useParkParcels(
+    showingIsland || hudPanel === 'parcels' || (parkData?.level ?? 0) >= PARK_BRANCH.unlockLevel,
+    true,
+  );
+  const branchSite = parcelData?.branch?.site;
   const { data: safari } = useParkSafari((parkData?.level ?? 0) >= PARK_SAFARI.unlockParkLevel);
   const { data: resources } = useResources();
   const [historyOnly, setHistoryOnly] = useState(false);
@@ -190,6 +202,7 @@ export default function ParkPage() {
     targetTile,
     relocatingFacility,
     confirmPlacement,
+    selectDinosaurHabitat,
     canConfirmPlacement,
     placementIssue,
     checkingDinosaurPlacement,
@@ -205,7 +218,14 @@ export default function ParkPage() {
     dinosaursQuery,
     buildingsQuery,
     operationsQuery,
-  } = useGameEngine(safari, { create: createRide, creating: creatingRide, open: openRides });
+  } = useGameEngine(
+    safari,
+    { create: createRide, creating: creatingRide, open: openRides },
+    branchSite,
+  );
+  useEffect(() => {
+    if (!sidePanel && !activeModal) setBranchTarget(false);
+  }, [sidePanel, activeModal]);
   const [renderMode, setRenderMode] = useState<'2d' | 'loading' | '3d'>('loading');
   const [retryModels, setRetryModels] = useState(0);
   useEffect(() => {
@@ -225,13 +245,13 @@ export default function ParkPage() {
     };
   }, [engine, isReady, retryModels]);
   useEffect(() => {
-    if (renderMode === '3d') engine.set3DEditing(showingIsland);
-  }, [engine, showingIsland, renderMode]);
+    if (isReady) engine.set3DEditing(showingIsland);
+  }, [engine, showingIsland, isReady]);
   const parkCameraBeforeIsland = useRef<ReturnType<typeof engine.getCameraState>>();
   const parcelBounds = operationsQuery.data?.earlyParcel;
   const islandParcelIds = operationsQuery.data?.islandParcelIds ?? parkData?.islandParcelIds;
-  const { data: parcelData } = useParkParcels(showingIsland);
   const islandParcelOffers = parcelData?.islandParcels;
+  const branchOffers = parcelData?.branch?.offers;
   const ownedTiles = useMemo(() => {
     if (!parkData) return undefined;
     return getOwnedParkTiles(parkData.gridSizeX, parkData.gridSizeY, parcelBounds, islandParcelIds)
@@ -313,7 +333,7 @@ export default function ParkPage() {
           ? [
               {
                 bounds: parcel.bounds,
-                available: offer.status === 'available',
+                available: offer.status === 'available' || !!branchOffers?.[offer.id],
                 selected: offer.id === selectedIslandParcelId,
               },
             ]
@@ -321,7 +341,15 @@ export default function ParkPage() {
       }),
     );
     return () => engine.previewIslandParcels([]);
-  }, [engine, hudPanel, isReady, islandParcelOffers, selectedIslandParcelId, showingIsland]);
+  }, [
+    engine,
+    hudPanel,
+    isReady,
+    islandParcelOffers,
+    selectedIslandParcelId,
+    showingIsland,
+    branchOffers,
+  ]);
 
   useEffect(() => {
     if (!isReady || !showingIsland || hudPanel !== 'parcels' || !islandParcelOffers) return;
@@ -542,6 +570,20 @@ export default function ParkPage() {
     setParams,
   ]);
 
+  useEffect(() => {
+    if (hudPanel !== 'operations') engine.releaseArrivalDrawer();
+  }, [engine, hudPanel]);
+
+  const operations = operationsQuery.data;
+  const investmentQuery = useResearch(
+    isAuthenticated &&
+      !error &&
+      hudPanel === 'operations' &&
+      !!operations?.isOpen &&
+      operations.parkLevel >= 20 &&
+      !!operations.goldVault?.admissionPaused,
+  );
+
   if (!isAuthenticated) return <Navigate to="/" replace />;
   if (error)
     return (
@@ -557,13 +599,6 @@ export default function ParkPage() {
   const fenceHabitat = fenceTarget?.habitatId
     ? buildings.find(({ id }) => id === fenceTarget.habitatId)
     : undefined;
-  const operations = operationsQuery.data;
-  const investmentQuery = useResearch(
-    hudPanel === 'operations' &&
-      !!operations?.isOpen &&
-      operations.parkLevel >= 20 &&
-      !!operations.goldVault?.admissionPaused,
-  );
   const liveInvestment =
     investmentQuery.data?.gold === operations?.gold &&
     !investmentQuery.isError &&
@@ -586,12 +621,36 @@ export default function ParkPage() {
   const leaderId = rides.data?.leaderId ?? null;
   const leader = leaderId ? PARK_LEADERS[leaderId] : null;
   const firstHybridExhibited = !!firstSynthesis.data?.job?.exhibitedAt;
-  const dataError =
-    starterError ||
-    dinosaursQuery.error ||
-    buildingsQuery.error ||
-    operationsQuery.error ||
-    firstExpedition.error;
+  const parkError =
+    starterError || dinosaursQuery.error || buildingsQuery.error || operationsQuery.error;
+  const dataError = parkError || firstExpedition.error;
+  const savingOperation =
+    setParkOpen.isPending ||
+    completeBuilding.isPending ||
+    claimHatch.isPending ||
+    recoveryAction.isPending;
+  const refreshNotice = dataError && (
+    <div
+      role="alert"
+      className={`${operations ? 'rounded-lg' : 'park-world__error'} flex items-center justify-between gap-3 bg-red-50 px-3 py-2 text-sm text-red-800`}
+    >
+      <p>
+        {parkError ? '파크' : '탐험'} 정보를 갱신하지 못했어요. {dataError.message}
+      </p>
+      <Button
+        variant="ghost"
+        className="min-h-11 shrink-0 text-sm"
+        onClick={() => {
+          if (starterError && !isPending) claimStarter();
+          for (const query of [dinosaursQuery, buildingsQuery, operationsQuery, firstExpedition]) {
+            if (query.isError && !query.isFetching) void query.refetch();
+          }
+        }}
+      >
+        다시 시도
+      </Button>
+    </div>
+  );
   const openPanel = (type: 'dinosaur_list' | 'building_list' | 'exhibit_list') => {
     cancelPlacement();
     closeModal();
@@ -758,6 +817,13 @@ export default function ParkPage() {
   };
   const buildingPlacement = placementData?.type === 'building';
   const dinosaurPlacement = placementData?.type === 'dinosaur';
+  const placingHybrid = dinosaurPlacement
+    ? dinosaurs.find(({ id }) => id === placementData.id)?.hybrid
+    : undefined;
+  const hybridTypes = habitatTypesForSpecies(placingHybrid?.species);
+  const hybridHabitats = placingHybrid
+    ? buildings.filter((building) => hybridTypes.includes(building.typeId))
+    : [];
   const ridePlacement = buildingPlacement && !!placementData.rideDinosaurId;
   const welfareWarning = welfare?.status === 'warning';
   const welfareBlocked = welfare?.status === 'blocked';
@@ -906,9 +972,9 @@ export default function ParkPage() {
     !!placementBuilding &&
     isMiraBuildingEligible(placementBuilding.id);
   const showGuide =
-    !!firstExpedition.data &&
-    !operations?.isOpen &&
-    (parkData?.level ?? 1) <= 1 &&
+    !!operations &&
+    !operations.isOpen &&
+    level <= 1 &&
     !firstHybridExhibited &&
     !guideDismissed &&
     !sidePanel &&
@@ -1071,7 +1137,9 @@ export default function ParkPage() {
                 ? `${placementBuilding?.nameKo ?? '시설'} 건설`
                 : firstHybridPlacement
                   ? '스테고케라톱스 전시'
-                  : '공룡 배치'}
+                  : placingHybrid
+                    ? '공룡 배치 · 서식지 선택'
+                    : '공룡 배치'}
             </h1>
             <button
               type="button"
@@ -1089,17 +1157,50 @@ export default function ParkPage() {
                 선택 ({targetTile.x}, {targetTile.y})
               </p>
             )}
-            <p className="park-placement__instruction">
-              {resortPlacement
-                ? '완공 뒤 관람길을 정문까지 이으면 숙박을 시작할 수 있어요.'
-                : buildingPlacement
-                  ? '지도에서 시설을 놓을 위치를 고르세요.'
-                  : protectedHybridPlacement
-                    ? '첫 전시 보호 중 · 관람길로 연결된 초식 하이브리드 서식지를 고르세요.'
-                    : firstHybridPlacement
-                      ? '관람길과 연결된 초식 하이브리드 서식지를 고르세요.'
-                      : '지도에서 공룡을 놓을 칸을 고르세요.'}
-            </p>
+            {!placingHybrid && (
+              <p className="park-placement__instruction">
+                {resortPlacement
+                  ? '완공 뒤 관람길을 정문까지 이으면 숙박을 시작할 수 있어요.'
+                  : buildingPlacement
+                    ? '지도에서 시설을 놓을 위치를 고르세요.'
+                    : protectedHybridPlacement
+                      ? '첫 전시 보호 중 · 관람길로 연결된 초식 하이브리드 서식지를 고르세요.'
+                      : firstHybridPlacement
+                        ? '관람길과 연결된 초식 하이브리드 서식지를 고르세요.'
+                        : '지도에서 공룡을 놓을 칸을 고르세요.'}
+              </p>
+            )}
+            {placingHybrid && (
+              <div className="min-w-0">
+                {hybridHabitats.length > 0 ? (
+                  <select
+                    aria-label="전시할 서식지"
+                    className="min-h-11 w-full rounded-lg border border-amber-800/40 bg-amber-50 px-2 text-xs font-semibold"
+                    disabled={!isPlacementReady || isSavingPlacement}
+                    value={
+                      hybridHabitats.find((habitat) => footprintContains(habitat, targetTile))
+                        ?.id ?? ''
+                    }
+                    onChange={(event) => selectDinosaurHabitat(event.target.value)}
+                  >
+                    <option disabled value="">
+                      서식지 선택
+                    </option>
+                    {hybridHabitats.map((habitat) => (
+                      <option key={habitat.id} value={habitat.id}>
+                        {getBuildingById(habitat.typeId)?.nameKo} Lv.{habitat.level} (
+                        {habitat.positionX}, {habitat.positionY})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="park-placement__instruction">
+                    전시할 수 있는 서식지를 먼저 지어 주세요.
+                  </p>
+                )}
+                <HybridHabitats lineage={placingHybrid} />
+              </div>
+            )}
             {placementMaterials.length > 0 && (
               <p className="park-placement__instruction">
                 {placementMaterials
@@ -1147,7 +1248,7 @@ export default function ParkPage() {
                 className="park-placement__welfare"
               >
                 {welfare.issues.map((issue) => (
-                  <li key={`${issue.code}:${issue.speciesId ?? ''}`}>
+                  <li key={`${issue.code}:${issue.dinosaurId ?? issue.speciesId ?? ''}`}>
                     {dinosaurWelfareIssueMessage(issue)}
                   </li>
                 ))}
@@ -1200,6 +1301,7 @@ export default function ParkPage() {
         </section>
       ) : operations && visiblePanel === 'operations' ? (
         <div
+          ref={operationsDrawer}
           className={`park-world__drawer park-world__drawer--operations park-panel-surface${!hudPanel && showGuide ? ' park-world__drawer--opening-guide' : ''}${operationsDetail ? ` park-world__drawer--${operationsDetail}` : ''}`}
         >
           {operationsDetail === 'harbor' && operations.harbor ? (
@@ -1228,7 +1330,7 @@ export default function ParkPage() {
               operations={{ ...operations, shuttle: operations.shuttle }}
               buildings={buildings}
               dinosaurs={dinosaurs}
-              busy={shuttleAction.isPending || !!dataError}
+              busy={shuttleAction.isPending || !!parkError}
               onBuy={async () => {
                 // Retain the request key if the response is lost after the purchase commits.
                 const requestId = (shuttlePurchase.current ??= createRequestId());
@@ -1312,17 +1414,26 @@ export default function ParkPage() {
                 }
               }}
               onClose={() => toggleHudPanel('operations')}
-              busy={
-                setParkOpen.isPending ||
-                completeBuilding.isPending ||
-                claimHatch.isPending ||
-                recoveryAction.isPending ||
-                !!dataError
-              }
+              busy={savingOperation || !!parkError}
+              openBusy={savingOperation || operationsQuery.isError}
+              refreshNotice={refreshNotice}
               onEditFence={() => editFence()}
               onEditRoads={editRoads}
               onOpenChange={(isOpen) => {
-                void setParkOpen.mutateAsync(isOpen).catch(reportFailure);
+                void setParkOpen
+                  .mutateAsync(isOpen)
+                  .then((state) => {
+                    if (
+                      state.isOpen &&
+                      state.totalVisitors === 0 &&
+                      state.harbor?.openingElapsedSeconds !== undefined
+                    ) {
+                      engine.frameFirstBoat(
+                        hudPanel ? (operationsDrawer.current?.offsetWidth ?? 0) : 0,
+                      );
+                    }
+                  })
+                  .catch(reportFailure);
               }}
               onPlaceDinosaur={placeDinosaur}
               onCareDinosaur={(dinosaur) => {
@@ -1344,7 +1455,7 @@ export default function ParkPage() {
                 void completeBuilding.mutateAsync(id).catch(reportFailure);
               }}
               onShowBuildings={() => openPanel('building_list')}
-              firstExpedition={firstExpedition.data}
+              firstExpedition={firstExpedition.isError ? undefined : firstExpedition.data}
               onFirstParcel={
                 leaderId === 'yujin' && !operations.earlyParcel
                   ? () => toggleHudPanel('parcels')
@@ -1398,27 +1509,7 @@ export default function ParkPage() {
           )}
         </div>
       ) : null}
-      {dataError && (
-        <div
-          role="alert"
-          className="park-world__error flex items-center justify-between gap-3 bg-red-50 px-3 py-2 text-sm text-red-800"
-        >
-          <p>파크 정보를 갱신하지 못했어요. {dataError.message}</p>
-          <Button
-            variant="ghost"
-            className="min-h-11 shrink-0 text-sm"
-            onClick={() => {
-              claimStarter();
-              void dinosaursQuery.refetch();
-              void buildingsQuery.refetch();
-              void operationsQuery.refetch();
-              void firstExpedition.refetch();
-            }}
-          >
-            다시 시도
-          </Button>
-        </div>
-      )}
+      {!operations && refreshNotice}
       <div
         ref={containerRef}
         role="region"
@@ -1449,8 +1540,8 @@ export default function ParkPage() {
             return;
           }
           const camera = engine.getCameraState();
-          if (event.key === '+' || event.key === '=') engine.setZoom(camera.zoom * 1.25);
-          else if (event.key === '-') engine.setZoom(camera.zoom * 0.8);
+          if (event.key === '+' || event.key === '=') engine.zoomBy(1.25);
+          else if (event.key === '-') engine.zoomBy(0.8);
           else if (islandPanKeys[event.key]) {
             const [x, y] = islandPanKeys[event.key];
             engine.moveCamera(camera.x + (x * 52) / camera.zoom, camera.y + (y * 52) / camera.zoom);
@@ -1504,6 +1595,28 @@ export default function ParkPage() {
             onOpen={openRides}
           />
         ) : null}
+        {isReady && parcelData?.branch && (
+          <ParkBranchMap
+            engine={engine}
+            mapRef={containerRef}
+            data={parcelData}
+            updatedAt={parcelUpdatedAt}
+            buildings={buildingsQuery.data?.buildings}
+            fenceLayout={operations?.fenceLayout}
+            safari={safari}
+            selectedId={
+              showingIsland && visiblePanel === 'parcels' ? selectedIslandParcelId : undefined
+            }
+            overview={showingIsland}
+            canOpen={!isPlacing && (showMapControls || (showingIsland && !visiblePanel))}
+            onOpen={() => {
+              if (!branchSite) return;
+              setSelectedIslandParcelId(branchSite.parcelIds[0]);
+              if (!showingIsland) openIsland();
+              toggleHudPanel('parcels', true);
+            }}
+          />
+        )}
         {showingIsland && isReady && (
           <ParkIslandOverview
             engine={engine}
@@ -1520,7 +1633,7 @@ export default function ParkPage() {
           <div
             className="park-hud__plate park-hud__zoom"
             role="group"
-            aria-label={showingIsland ? '섬 지도 도구' : '지도 확대와 축소'}
+            aria-label={showingIsland ? '섬 지도 도구' : '파크 지도 도구'}
           >
             {isReady && !showingIsland && renderMode === '2d' && (
               <button
@@ -1537,7 +1650,7 @@ export default function ParkPage() {
               type="button"
               disabled={!isReady}
               aria-label={showingIsland ? '섬 지도 확대' : '지도 확대'}
-              onClick={() => engine.setZoom(engine.getCameraState().zoom * 1.25)}
+              onClick={() => engine.zoomBy(1.25)}
             >
               <ParkIcon name="plus" />
             </button>
@@ -1545,10 +1658,30 @@ export default function ParkPage() {
               type="button"
               disabled={!isReady}
               aria-label={showingIsland ? '섬 지도 축소' : '지도 축소'}
-              onClick={() => engine.setZoom(engine.getCameraState().zoom * 0.8)}
+              onClick={() => engine.zoomBy(0.8)}
             >
               <ParkIcon name="minus" />
             </button>
+            {renderMode === '3d' && showMapControls && !isPlacing && (
+              <>
+                <button
+                  type="button"
+                  aria-label="지도 회전"
+                  title="45° 회전 · 두 손가락으로 비틀거나 Shift를 누르고 좌우로 드래그"
+                  onClick={() => engine.rotateCamera()}
+                >
+                  <ParkIcon name="turn" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="시점 기울이기"
+                  title="시점 기울이기 · 두 손가락으로 함께 위아래로 끌거나 Shift를 누르고 위아래로 드래그"
+                  onClick={() => engine.cycleCameraTilt()}
+                >
+                  <ParkIcon name="tilt" />
+                </button>
+              </>
+            )}
             <button
               ref={islandTrigger}
               type="button"
@@ -1566,6 +1699,7 @@ export default function ParkPage() {
         )}
         {!showingIsland && (
           <ParkPanel
+            preferredTile={branchTarget ? branchSite?.gate : undefined}
             dinosaurs={dinosaurs}
             buildings={buildings}
             operations={operations}
@@ -1603,6 +1737,7 @@ export default function ParkPage() {
         )}
         {editingRoads && operations && !isPlacing && (
           <ParkRoadEditor
+            branchGate={branchSite?.gate}
             engine={engine}
             mapRef={containerRef}
             operations={operations}
@@ -1659,7 +1794,12 @@ export default function ParkPage() {
           isOpen={operations?.isOpen}
           operationAlerts={
             operations
-              ? Number(!operations.canOpen || (operations.isOpen && !!operations.roadSuggestion)) +
+              ? Number(
+                  !operations.canOpen ||
+                    (!operations.isOpen && !operations.firstVisitorsGoal.rewarded) ||
+                    (operations.isOpen && !!operations.roadSuggestion) ||
+                    !!dataError,
+                ) +
                 Number(
                   operations.canOpen &&
                     operations.isOpen &&
@@ -1767,6 +1907,11 @@ export default function ParkPage() {
           <div className="park-hud__quick-items">
             {visiblePanel === 'build' ? (
               <>
+                <FirstPlatformAction
+                  operations={operations}
+                  onShowOperations={() => toggleHudPanel('operations')}
+                  onBuild={startPlatform}
+                />
                 <button type="button" disabled={!operations} onClick={editRoads}>
                   도로
                 </button>
@@ -1776,11 +1921,6 @@ export default function ParkPage() {
                 {firstHybridExhibited && (
                   <button type="button" onClick={() => openPanel('exhibit_list')}>
                     서식지 건설
-                  </button>
-                )}
-                {operations?.firstVisitorsGoal.rewarded && !operations.viewingPlatform && (
-                  <button type="button" onClick={startPlatform}>
-                    관람대 짓기
                   </button>
                 )}
                 <button type="button" onClick={openResources}>
@@ -1806,12 +1946,6 @@ export default function ParkPage() {
                   </button>
                 )}
                 <Link to="/park/safari">사파리 관리</Link>
-                {import.meta.env.DEV && (
-                  <>
-                    <Link to="/park/safari-preview">사파리 시범 관람</Link>
-                    <Link to="/park/3d-preview">스테고사우루스 3D 관람</Link>
-                  </>
-                )}
                 <Link to="/story">스토리</Link>
                 <Link to="/shop">상점</Link>
                 <Link to="/">홈</Link>
@@ -1833,6 +1967,21 @@ export default function ParkPage() {
           onSelectIslandParcel={(id) => {
             setSelectedIslandParcelId(id);
             if (!showingIsland) openIsland();
+          }}
+          onBranchNavigate={(action) => {
+            if (!branchSite) return;
+            if (action === 'paths') editRoads();
+            else {
+              preparePlacement();
+              cancelPlacement();
+              if (action === 'build' || action === 'dinosaurs') {
+                setBranchTarget(true);
+                openPanel(action === 'build' ? 'building_list' : 'dinosaur_list');
+              }
+            }
+            const plot = getIslandParcel(branchSite.parcelIds[0]);
+            const focus = plot?.center ?? branchSite.gate;
+            engine.focusTile(focus.x, focus.y);
           }}
           onBuildHabitat={placeFirstParcelHabitat}
           onConnectRoad={openFirstParcelRoads}

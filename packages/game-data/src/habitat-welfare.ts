@@ -10,7 +10,9 @@ import {
   type DinosaurWelfareTraits,
   type ExperimentalHybridIdentity,
 } from '@dino-park/shared';
+import { experimentalHybridEnvironment, hybridAffinityStress } from './experimental-habitat';
 import { getDinosaurById } from './dinosaurs';
+import { surveyCareTraits } from './dinosaurs/free-survey-species';
 import data from './habitat-welfare.generated.json';
 
 const speciesTraits: Readonly<Partial<Record<string, Partial<DinosaurWelfareTraits>>>> =
@@ -32,7 +34,10 @@ function welfareGroup(species: DinosaurSpecies): DinosaurWelfareTraits['group'] 
 }
 
 function catalogueWelfareTraits(species: DinosaurSpecies): DinosaurWelfareTraits {
-  const overrides = speciesTraits[species.id];
+  const overrides =
+    species.unlockCondition.value === 'free-survey'
+      ? surveyCareTraits(species)
+      : speciesTraits[species.id];
   const group = welfareGroup(species);
   const size = overrides?.size ?? species.size;
   const solitary =
@@ -54,11 +59,31 @@ export function experimentalHybridWelfareTraits(
 ): DinosaurWelfareTraits {
   const left = catalogueWelfareTraits(first);
   const right = catalogueWelfareTraits(second);
-  const predator = left.group === 'carnivore' || right.group === 'carnivore';
+  const size = sizes.indexOf(left.size) >= sizes.indexOf(right.size) ? left.size : right.size;
+  const environments = new Set([
+    experimentalHybridEnvironment(first),
+    experimentalHybridEnvironment(second),
+  ]);
+  const group = environments.has('land')
+    ? left.group === 'herbivore' && right.group === 'herbivore'
+      ? 'managed-herbivore'
+      : 'hybrid-carnivore'
+    : environments.has('flight')
+      ? 'pterosaur'
+      : 'marine';
+  const solitary =
+    group === 'hybrid-carnivore' ||
+    left.policy === 'solitary' ||
+    right.policy === 'solitary' ||
+    (environments.has('water') && size === DinosaurSize.GIANT);
   return {
-    size: sizes.indexOf(left.size) >= sizes.indexOf(right.size) ? left.size : right.size,
-    group: predator ? 'hybrid-carnivore' : 'managed-herbivore',
-    policy: predator ? 'solitary' : 'group',
+    size,
+    group,
+    policy: solitary
+      ? 'solitary'
+      : left.policy === 'same-species' || right.policy === 'same-species'
+        ? 'same-species'
+        : 'group',
     companions: 0,
     sensitivity:
       sensitivities.indexOf(left.sensitivity) >= sensitivities.indexOf(right.sensitivity)
@@ -70,6 +95,8 @@ export function experimentalHybridWelfareTraits(
 export function dinosaurWelfareProfile(
   species: DinosaurSpecies,
   hybrid?: ExperimentalHybridIdentity | null,
+  environment?: DinosaurWelfareEnvironment,
+  dinosaurId?: string,
 ): DinosaurWelfareProfile {
   // Registered lineages keep their inherited traits. Older lineages have parent IDs but no snapshot.
   const parents =
@@ -82,7 +109,22 @@ export function dinosaurWelfareProfile(
     (first && second
       ? experimentalHybridWelfareTraits(first, second)
       : catalogueWelfareTraits(species));
-  return { speciesId: species.id, speciesName: species.nameKo, ...traits };
+  const profile: DinosaurWelfareProfile = {
+    speciesId: species.id,
+    speciesName: species.nameKo,
+    ...traits,
+  };
+  if (hybrid?.species.id === species.id && environment && species.habitat?.length > 1) {
+    profile.group =
+      environment === 'flight'
+        ? 'pterosaur'
+        : environment === 'water'
+          ? 'marine'
+          : 'hybrid-carnivore';
+    profile.affinityStress = hybridAffinityStress(hybrid, environment);
+    if (dinosaurId) profile.dinosaurId = dinosaurId;
+  }
+  return profile;
 }
 
 export function getDinosaurWelfareFlightTier(width: number, height: number) {
@@ -142,16 +184,18 @@ export function assessDinosaurCohabitation({
   if (occupantLimit !== undefined && population.length > occupantLimit)
     return blocked({ code: 'occupant-limit', amount: occupantLimit });
 
-  const speciesCounts = new Map<string, { profile: DinosaurWelfareProfile; count: number }>();
+  const speciesCounts = new Map<string, number>();
+  const profiles: DinosaurWelfareProfile[] = [];
   let minimum = 0;
   let adequate = 0;
   for (const profile of population) {
     const space = getDinosaurWelfareSpace(profile.size, environment);
     minimum += space.minimum;
     adequate += space.adequate;
-    const entry = speciesCounts.get(profile.speciesId);
-    if (entry) entry.count += 1;
-    else speciesCounts.set(profile.speciesId, { profile, count: 1 });
+    const count = speciesCounts.get(profile.speciesId) ?? 0;
+    // Companions are counted by species, but mixed offspring can differ within one lineage.
+    if (!count || profile.affinityStress !== undefined) profiles.push(profile);
+    speciesCounts.set(profile.speciesId, count + 1);
   }
   if (minimum > availableSpace)
     return blocked({ code: 'minimum-space', amount: minimum - availableSpace, environment });
@@ -160,7 +204,18 @@ export function assessDinosaurCohabitation({
   const shortfall = Math.max(0, adequate - availableSpace);
   if (shortfall) issues.push({ code: 'adequate-space', amount: shortfall, environment });
   const spaceStress = Math.ceil((60 * shortfall) / adequate);
-  const occupants = Array.from(speciesCounts.values(), ({ profile, count }) => {
+  const occupants = profiles.map((profile) => {
+    const count = speciesCounts.get(profile.speciesId)!;
+    const affinityStress = profile.affinityStress ?? 0;
+    if (affinityStress)
+      issues.push({
+        code: 'affinity',
+        speciesId: profile.speciesId,
+        dinosaurId: profile.dinosaurId,
+        speciesName: profile.speciesName,
+        amount: affinityStress,
+        environment,
+      });
     const { speciesId, speciesName, sensitivity } = profile;
     const missingCompanions = Math.max(0, profile.companions - (count - 1));
     if (missingCompanions)
@@ -174,7 +229,13 @@ export function assessDinosaurCohabitation({
       speciesId,
       speciesName,
       missingCompanions,
-      targetStress: Math.min(100, spaceStress + Math.min(30, 15 * missingCompanions)),
+      ...(profile.affinityStress !== undefined
+        ? { dinosaurId: profile.dinosaurId, affinityStress }
+        : {}),
+      targetStress: Math.min(
+        100,
+        affinityStress + spaceStress + Math.min(30, 15 * missingCompanions),
+      ),
       sensitivity,
     };
   });
@@ -190,6 +251,8 @@ export function dinosaurWelfareIssueMessage(issue: DinosaurWelfareIssue): string
         ? `수면 ${amount}칸`
         : `${amount}칸`;
   switch (issue.code) {
+    case 'affinity':
+      return `${issue.speciesName ?? '이 공룡'}의 ${issue.environment === 'water' ? '해양' : issue.environment === 'flight' ? '비행' : '육상'} 적응도가 낮아 스트레스가 ${amount}점 높아져요.`;
     case 'group':
       return '이미 사는 공룡과 사육 그룹이 달라요.';
     case 'solitary':
@@ -209,7 +272,7 @@ export function dinosaurWelfareIssueMessage(issue: DinosaurWelfareIssue): string
     case 'giant-limit':
       return amount
         ? `이 익룡 돔에는 특대형 익룡을 ${amount}마리까지 둘 수 있어요.`
-        : '특대형 익룡을 배치하려면 더 큰 돔이 필요해요.';
+        : '거대 익룡은 5단계 돔에 한 마리만 배치할 수 있어요.';
     case 'placement':
       return issue.message ?? '이 위치에는 공룡을 배치할 수 없어요.';
   }

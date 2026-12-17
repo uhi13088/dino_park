@@ -5,7 +5,7 @@ import type {
   ParkOperationsResponse,
   FirstExpeditionStateResponse,
 } from '@dino-park/shared';
-import { BuildingStatus, PARK_ADMISSION } from '@dino-park/shared';
+import { BuildingStatus, PARK_ADMISSION, PARK_HARBOR } from '@dino-park/shared';
 import ParkOperationsPanel from './ParkOperationsPanel';
 import ParkExhibitManagement from './ParkExhibitManagement';
 
@@ -26,7 +26,7 @@ const operations: ParkOperationsResponse = {
   isOpen: false,
   canOpen: true,
   openingRequirements: [],
-  ticketPrice: 20,
+  ticketPrice: 3,
   visitorsPerMinute: 12,
   demandPerMinute: 19.5,
   capacity: 12,
@@ -40,6 +40,24 @@ const operations: ParkOperationsResponse = {
   entrance: { id: 'gate', x: 11, y: 16, width: 4, height: 4, onBoundary: true },
   suggestedEntrance: { x: 11, y: 16 },
   viewingPlatform: null,
+};
+const harbor: NonNullable<ParkOperationsResponse['harbor']> = {
+  openingElapsedSeconds: 0,
+  level: 1,
+  shipSize: 'small',
+  shipCount: 1,
+  seatsPerShip: 108,
+  roundTripSeconds: 180,
+  visitorsPerMinute: 36,
+  upgrade: null,
+};
+const traffic = {
+  at: 0,
+  voyages: [{ departAt: 0, ship: 0, count: 36, processed: 0, intervalMs: 2000 }],
+  visits: [],
+  approaching: 36,
+  waiting: 0,
+  nextTicketAt: 20000,
 };
 function props(overrides: Partial<ParkOperationsResponse> = {}) {
   return {
@@ -188,6 +206,27 @@ describe('park recovery opening', () => {
 });
 
 describe('first park operation goals', () => {
+  it('keeps opening and closing available when only a separate request failed', () => {
+    const callbacks = props({ firstVisitorsGoal: { current: 0, target: 8, rewarded: false } });
+    const panel = {
+      ...callbacks,
+      busy: true,
+      openBusy: false,
+      refreshNotice: <p role="alert">탐험 정보를 갱신하지 못했어요.</p>,
+    };
+    const { rerender } = render(<ParkOperationsPanel {...panel} />);
+    expect(screen.getByText(/첫 손님 0\/8명.*관람대/)).toBeVisible();
+    expect(screen.getByRole('alert')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '파크 개장' }));
+    expect(callbacks.onOpenChange).toHaveBeenCalledWith(true);
+    const opened = { ...callbacks.operations, isOpen: true };
+    rerender(<ParkOperationsPanel {...panel} operations={opened} />);
+    fireEvent.click(screen.getByRole('button', { name: '파크 휴장' }));
+    expect(callbacks.onOpenChange).toHaveBeenCalledWith(false);
+    rerender(<ParkOperationsPanel {...panel} operations={opened} openBusy />);
+    expect(screen.getByRole('button', { name: '파크 휴장' })).toBeDisabled();
+  });
+
   it('routes an unplaced starter to placement and prevents opening before readiness', () => {
     const callbacks = props({ canOpen: false, openingRequirements: ['공룡을 배치해주세요.'] });
     callbacks.dinosaurs = [{ ...dinosaur, isInPark: false }];
@@ -230,6 +269,73 @@ describe('first park operation goals', () => {
     render(<ParkOperationsPanel {...callbacks} />);
     expect(screen.getByRole('button', { name: '입구 옮기기 · 무료' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: '공룡 돌보기' })).not.toBeInTheDocument();
+  });
+
+  it('follows the first boat, walk and queue before showing a confirmed paid entry', () => {
+    const initial = {
+      isOpen: true,
+      harbor: { ...harbor, traffic },
+      occupancy: { current: 0, capacity: 24, visitSeconds: 120 },
+    };
+    const { rerender } = render(<ParkOperationsPanel {...props(initial)} />);
+    const gate = screen.getByRole('group', { name: '정문 현황' });
+    expect(gate).toHaveTextContent('이동 중 36명');
+    expect(gate).toHaveTextContent('정문 대기 0명');
+    expect(screen.getByText(/첫 손님이 배를 타고/)).toBeVisible();
+    rerender(
+      <ParkOperationsPanel
+        {...props({
+          ...initial,
+          harbor: { ...harbor, traffic: { ...traffic, at: PARK_HARBOR.landingMs } },
+        })}
+      />,
+    );
+    expect(screen.getByText(/선착장에서 내려 정문으로 걸어와요/)).toBeVisible();
+    const queue = { ...traffic, at: 15000, approaching: 35, waiting: 1 };
+    rerender(
+      <ParkOperationsPanel {...props({ ...initial, harbor: { ...harbor, traffic: queue } })} />,
+    );
+    expect(gate).toHaveTextContent('정문 대기 1명');
+    expect(gate).toHaveTextContent('파크 안 0 / 24명');
+    expect(screen.getByText(/정문에서 입장 차례를 기다려요/)).toBeVisible();
+    expect(screen.getByText('첫 손님 맞이 · 0/10명')).toBeVisible();
+    rerender(
+      <ParkOperationsPanel
+        {...props({
+          ...initial,
+          harbor: { ...harbor, traffic: { ...queue, at: 20000, waiting: 2, approaching: 33 } },
+          occupancy: { ...initial.occupancy, current: 1 },
+          totalVisitors: 1,
+          totalAdmissionGold: 3,
+          firstVisitorsGoal: { current: 1, target: 10, rewarded: false },
+        })}
+      />,
+    );
+    expect(gate).toHaveTextContent('파크 안 1 / 24명');
+    expect(screen.queryByText(/정문에서 입장 차례를 기다려요/)).not.toBeInTheDocument();
+    expect(screen.getByText('첫 손님 맞이 · 1/10명')).toBeVisible();
+  });
+
+  it('distinguishes a full park from paid admission paused by a full vault', () => {
+    const full = {
+      isOpen: true,
+      viewingPlatform: activePlatform,
+      admission,
+      harbor: { ...harbor, traffic: { ...traffic, at: 139999, approaching: 0, waiting: 12 } },
+      occupancy: { current: 24, capacity: 24, visitSeconds: 120 },
+    };
+    const { rerender } = render(<ParkOperationsPanel {...props(full)} firstHybridExhibited />);
+    const diagnosis = screen.getByRole('region', { name: '입장 진단' });
+    expect(diagnosis).toHaveTextContent('정문 대기 12명');
+    expect(diagnosis).toHaveTextContent('정원이 찼어요. 자리가 나면 차례로 입장해요.');
+    rerender(
+      <ParkOperationsPanel
+        {...props({ ...full, gold: 25000, goldVault: { capacity: 25000, admissionPaused: true } })}
+        firstHybridExhibited
+      />,
+    );
+    expect(diagnosis).toHaveTextContent('금고가 가득 차 유료 입장을 멈췄어요.');
+    expect(diagnosis).not.toHaveTextContent('자리가 나면');
   });
 
   it('waits for actual paid visitors and enough gold before offering construction', () => {
@@ -691,7 +797,7 @@ describe('operating the park after the first hybrid exhibit', () => {
     expect(diagnosis).toHaveTextContent('파크 안 44 / 44명');
     expect(diagnosis).toHaveTextContent('예상 입장 22명/분');
     expect(diagnosis).toHaveTextContent('비접속 예상 8명/분');
-    expect(screen.getByText('접속 3 · 비접속 1골드')).toBeInTheDocument();
+    expect(screen.getByText('3골드')).toBeInTheDocument();
     expect(diagnosis).toHaveTextContent('관람 2분');
     expect(diagnosis).toHaveTextContent('관람을 마친 손님이 나가면 다음 손님을 받아요.');
 

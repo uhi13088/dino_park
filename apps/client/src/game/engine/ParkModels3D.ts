@@ -1,3 +1,4 @@
+import { projectGround } from './ParkCamera';
 import type { Container } from 'pixi.js';
 import {
   AnimationMixer,
@@ -38,6 +39,7 @@ import { ClayGuests, isStarterDeck, getDeckRoute } from './ClayGuests';
 import { connectDeck } from './ClayDeck';
 import type { ParkScenery } from './ParkScenery';
 import { disposeModel } from './disposeModel';
+import { HybridModels3D, type HybridTarget } from './HybridModels3D';
 
 const sources = { gate, meadow, platform, para, boardwalk };
 type Kind = keyof typeof sources;
@@ -136,6 +138,7 @@ export class ParkModels3D {
   private cache: ReturnType<typeof stillView>;
   private detail: (pixels: number) => void;
   private guests: ClayGuests;
+  private hybrids: HybridModels3D;
   private key = new DirectionalLight(0xfff5df, 0.001);
   private floor = new Mesh(
     new PlaneGeometry(2.99, 2.99),
@@ -210,17 +213,9 @@ export class ParkModels3D {
     this.detail = bay.setupPara(assets.get('para')!.scene);
     fixed.add(bay.solid);
     live.add(bay.sea, this.guests.group, floor);
-    scene.add(
-      fixed,
-      live,
-      key,
-      key.target,
-      sun,
-      sun.target,
-      rim,
-      fill,
-      new HemisphereLight(0xf0fbff, 0xffe1cd, 1.23),
-    );
+    const ambient = new HemisphereLight(0xf0fbff, 0xffe1cd, 1.23);
+    this.hybrids = new HybridModels3D(host, [sun, rim, fill, ambient]);
+    scene.add(fixed, live, key, key.target, sun, sun.target, rim, fill, ambient);
     this.cache = stillView(renderer, scene, this.camera, [fixed], [live]);
     const canvas = renderer.domElement;
     canvas.dataset.parkModels = '0';
@@ -278,8 +273,9 @@ export class ParkModels3D {
     }
     this.dirty = true;
   }
-  sync(targets: ModelTarget[]) {
+  sync(targets: ModelTarget[], hybrids: HybridTarget[]) {
     this.syncLayout();
+    this.hybrids.sync(hybrids);
     const ids = new Set(targets.map((t) => t.id));
     for (const [id, actor] of this.actors) {
       if (!ids.has(id)) {
@@ -333,6 +329,7 @@ export class ParkModels3D {
   }
 
   private hide() {
+    this.hybrids.hide();
     if (this.renderer.domElement.hidden) return;
     this.renderer.domElement.hidden = true;
     this.scenery.showClay(false);
@@ -383,7 +380,9 @@ export class ParkModels3D {
       resized ||
       view.x !== this.previousView?.x ||
       view.y !== this.previousView.y ||
-      view.zoom !== this.previousView.zoom;
+      view.zoom !== this.previousView.zoom ||
+      view.yaw !== this.previousView.yaw ||
+      view.depthScale !== this.previousView.depthScale;
     this.elapsed += deltaMs;
     for (const { root, target, mixer } of this.actors.values()) {
       const visible = !target.entity.destroyed && target.entity.visible;
@@ -402,7 +401,12 @@ export class ParkModels3D {
     if (changed || this.dirty) {
       cache.invalidate();
       if (changed) {
-        alignCamera(camera, view, width, height);
+        const pitch = alignCamera(camera, view, width, height);
+        renderer.domElement.dataset.cameraPitch = String(pitch);
+        renderer.domElement.dataset.cameraYaw = String(view.yaw ?? 0);
+        renderer.domElement.dataset.cameraZoom = String(view.zoom);
+        renderer.domElement.dataset.cameraX = String(view.x);
+        renderer.domElement.dataset.cameraY = String(view.y);
         this.previousView = view;
         volume.setFromProjectionMatrix(
           this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -410,7 +414,14 @@ export class ParkModels3D {
       }
       if (this.dirty) this.bake();
       const pixels = width / (2 * camera.right);
+      // Terrain patches carry bounds from the original mountain heights.
+      // Keep lowered patches visible around expanded and remote plots.
+      const graded = !!this.scenery.clayLayout.state.islandParcelIds?.length;
+      if (graded)
+        for (const plane of volume.planes) plane.constant += Math.abs(plane.normal.y) * 12;
       bay.cull(volume, false, pixels);
+      if (graded)
+        for (const plane of volume.planes) plane.constant -= Math.abs(plane.normal.y) * 12;
       this.detail(pixels);
       bay.sea.visible = bay.sea.inView(volume);
     }
@@ -421,10 +432,11 @@ export class ParkModels3D {
     for (const actor of this.actors.values()) {
       const { root, target, mixer } = actor;
       const { id, entity, kind } = target;
+      const point = projectGround(entity.x - view.x, entity.y - view.y, view);
       if (
         !root.visible ||
-        Math.abs(entity.x - view.x) > width / (2 * view.zoom) + 160 ||
-        Math.abs(entity.y - view.y) > height / (2 * view.zoom) + 220
+        Math.abs(point.x) > width / (2 * view.zoom) + 160 ||
+        Math.abs(point.y) > height / (2 * view.zoom) + 220
       )
         continue;
       count++;
@@ -449,6 +461,10 @@ export class ParkModels3D {
     }
     const { boat, sea } = bay;
     this.guests.update(this.scenery, this.clock, volume);
+    // Visual representatives in view, independent of the paid admission counter.
+    const guests = JSON.stringify(this.guests.frame);
+    if (renderer.domElement.dataset.parkGuests !== guests)
+      renderer.domElement.dataset.parkGuests = guests;
     const uniforms = sea.material.uniforms;
     uniforms.clock.value = this.clock;
     if (boat.visible)
@@ -462,6 +478,7 @@ export class ParkModels3D {
     if (!changed && !cache.valid && !cache.disabled) cache.stage(live);
     key.shadow.needsUpdate = floor.visible;
     cache.draw();
+    this.hybrids.draw(camera, width, height, renderer.getPixelRatio(), dt);
     if (renderer.domElement.hidden) {
       this.scenery.showClay(true);
       for (const { target } of this.actors.values()) showOriginal(target, false);
@@ -477,6 +494,8 @@ export class ParkModels3D {
       new Vector2((2 * x) / this.width - 1, 1 - (2 * y) / this.height),
       this.camera,
     );
+    const hybrid = this.hybrids.pick(this.ray);
+    if (hybrid) return hybrid;
     const roots = [...this.actors.values()].filter((a) => a.root.visible).map((a) => a.root);
     let hit: Object3D | null = this.ray.intersectObjects(roots)[0]?.object;
     if (!hit) return;
@@ -490,6 +509,7 @@ export class ParkModels3D {
   }
 
   dispose() {
+    this.hybrids.dispose();
     const { renderer } = this;
     renderer.domElement.removeEventListener('webglcontextlost', this.onFailure);
     renderer.domElement.remove();

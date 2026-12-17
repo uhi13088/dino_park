@@ -1,0 +1,690 @@
+#dino-isle {
+  container-type: inline-size;
+  isolation: isolate;
+  width: 100%;
+  color-scheme: light;
+  font:
+    500 14px/1.45 'Apple SD Gothic Neo',
+    'Pretendard',
+    'Malgun Gothic',
+    system-ui,
+    sans-serif;
+  word-break: keep-all;
+  color: #233531;
+  background: #fff9ec;
+  --ink: #122f3f;
+  --sky: #73daf9;
+  --amber: #ffae5a;
+  --gold: #ffdb84;
+  --edge: #d8c6a2;
+  --teal: #175554;
+  -webkit-tap-highlight-color: transparent;
+}
+#dino-isle,
+#dino-isle * {
+  box-sizing: border-box;
+}
+#dino-isle :is(button, select) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+  cursor: pointer;
+}
+#dino-isle button {
+  border: 0;
+  background: none;
+  padding: 0;
+  appearance: none;
+  font-weight: 750;
+}
+#dino-isle button:focus-visible,
+#dino-isle select:focus-visible {
+  outline: 3px solid #0787ed;
+  outline-offset: 2px;
+  z-index: 7;
+}
+#dino-isle svg {
+  display: block;
+  flex: none;
+}
+#dino-isle .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#dino-isle .mast,
+#dino-isle .brand,
+#dino-isle .modes,
+#dino-isle .deck,
+#dino-isle .key,
+#dino-isle .row,
+#dino-isle .keys {
+  display: flex;
+  align-items: center;
+}
+#dino-isle .mast {
+  background: #0c3146;
+  padding: 10px clamp(10px, 2cqw, 32px);
+  gap: 12px;
+  justify-content: space-between;
+  color: #fff6de;
+  border-bottom: 1px solid #6f9ca752;
+}
+#dino-isle .brand {
+  gap: 9px;
+  white-space: nowrap;
+}
+#dino-isle .brand strong {
+  font-size: clamp(16px, 1.55cqw, 24px);
+  font-weight: 900;
+  letter-spacing: -0.6px;
+}
+#dino-isle .brand span {
+  font-size: clamp(12px, 1.12cqw, 16px);
+  color: #fdd484;
+  font-weight: 700;
+  margin: 3px 0 0 4px;
+  border-left: 1px solid #5b7580;
+  padding-left: 12px;
+  line-height: 1;
+}
+#dino-isle .modes {
+  gap: 2px;
+  background: #061f30;
+  padding: 3px;
+  border-radius: 13px;
+}
+#dino-isle .modes button {
+  padding: 7px clamp(10px, 1.27cqw, 22px);
+  font-size: clamp(12px, 1.14cqw, 16px);
+  border-radius: 10px;
+  color: #c9dce4;
+  white-space: nowrap;
+}
+#dino-isle .modes button:hover {
+  background: #20516a;
+  color: white;
+}
+#dino-isle .modes button[aria-pressed='true'] {
+  background: linear-gradient(#ffe6a1, #ffbe54);
+  color: #462b16;
+  box-shadow:
+    inset 0 -2px 0 #b67c37,
+    0 1px 4px #082230;
+}
+#dino-isle .map-frame {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1816/866;
+  background: #034274;
+  container-type: inline-size;
+}
+#dino-isle .map-world,
+#dino-isle .terrain,
+#dino-isle .marks,
+#dino-isle .labels {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  max-width: none;
+}
+#dino-isle .map-world {
+  transform-origin: 0 0;
+  transition: transform 0.48s cubic-bezier(0.24, 0.79, 0.3, 1);
+}
+#dino-isle .terrain {
+  user-select: none;
+  pointer-events: none;
+  object-fit: fill;
+  border-radius: 0;
+}
+#dino-isle .labels,
+#dino-isle .marks {
+  pointer-events: none;
+}
+#dino-isle .labels > * {
+  position: absolute;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(var(--unzoom, 1));
+  transform-origin: center;
+}
+#dino-isle .pin,
+#dino-isle .spot-pin {
+  background: linear-gradient(180deg, #203e4cfa, #10252dfa);
+  border: 1.4px solid #deeff08c;
+  color: #fff9eb;
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  white-space: nowrap;
+  padding: 0.22em 0.78em 0.25em 0.28em;
+  border-radius: 30px;
+  box-shadow:
+    0 0.17em 0.38em #0f1b1f69,
+    inset 0 -2px #051b2f52;
+  font-size: clamp(11px, 1.32cqw, 24px);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+}
+#dino-isle .pin:hover,
+#dino-isle .spot-pin:hover {
+  filter: brightness(1.18);
+  border-color: white;
+}
+#dino-isle .token {
+  display: inline-grid;
+  place-items: center;
+  width: 1.62em;
+  height: 1.62em;
+  flex: none;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #a6f6ff, #45bfea);
+  color: #103d54;
+  box-shadow: inset 0 0 0 1px #113d5342;
+}
+#dino-isle .token svg {
+  width: 1.28em;
+  height: 1.28em;
+}
+#dino-isle .material .token {
+  background: linear-gradient(140deg, #ffe5a2, #ff994a);
+  color: #6f2f19;
+}
+#dino-isle .start .token,
+#dino-isle .territory .token {
+  background: #5c391d;
+  color: #ffe3a2;
+}
+#dino-isle .start {
+  background: linear-gradient(#fff2b3, #ffbd4a);
+  border-color: #fff4b7;
+  color: #45260e;
+  box-shadow:
+    0 0.19em 0.5em #3522096b,
+    inset 0 -2px #d78c33;
+}
+#dino-isle .territory {
+  background: #fff5ceee;
+  color: #433317;
+  border: 1.4px solid #ffedab;
+  padding: 0.25em 0.76em 0.24em 0.37em;
+}
+#dino-isle .pin small {
+  font-size: 0.8em;
+  margin-left: 0.25em;
+  font-weight: 700;
+}
+#dino-isle .pin.region {
+  border-color: var(--tint);
+  padding: 0.33em 0.71em;
+}
+#dino-isle .region i,
+#dino-isle .chip i {
+  display: block;
+  background: var(--tint);
+  width: 0.76em;
+  height: 0.76em;
+  transform: rotate(45deg);
+  border: 1px solid #2636365c;
+  border-radius: 2px;
+  margin: 0 0.25em;
+}
+#dino-isle .spot-pin {
+  width: clamp(23px, 3.8cqw, 44px);
+  height: clamp(23px, 3.8cqw, 44px);
+  border: 2px solid var(--tone);
+  font-size: clamp(12px, 1.55cqw, 20px);
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+  color: white;
+  letter-spacing: 0;
+}
+#dino-isle .spot-pin[aria-pressed='true'] {
+  color: #092434;
+  background: var(--tone);
+  border-color: white;
+  box-shadow:
+    0 0 0 4px #17363885,
+    0 0 0 6px #fff6;
+}
+#dino-isle .spot-pin:before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+#dino-isle .parcel {
+  pointer-events: all;
+  cursor: pointer;
+}
+#dino-isle .parcel:hover {
+  fill-opacity: 0.83;
+  stroke: white;
+  stroke-width: 2px;
+}
+#dino-isle .labels .road-label {
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: clamp(10px, 1.17cqw, 18px);
+  padding: 0.18em 0.6em;
+  font-weight: 800;
+  background: #0a2c3ee8;
+  color: #fff7de;
+  border-radius: 1em;
+  border: 1px solid #fff1b998;
+  box-shadow: 0 2px 5px #10252d52;
+  transform: translate(-50%, max(8px, 1.45cqw));
+}
+#dino-isle .labels .road-label.above {
+  transform: translate(-50%, calc(-100% - max(8px, 1.45cqw)));
+}
+#dino-isle .below {
+  padding: clamp(10px, 1.35cqw, 21px) clamp(12px, 2cqw, 32px);
+  background: linear-gradient(120deg, #fffbee, #fff5d9);
+  border-top: 3px solid #d6ac65;
+}
+#dino-isle .below:empty {
+  display: none;
+}
+#dino-isle .deck {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#dino-isle .keys {
+  gap: clamp(10px, 1.7cqw, 28px);
+  flex-wrap: wrap;
+}
+#dino-isle .key {
+  gap: 0.36em;
+  font-size: clamp(12px, 1.16cqw, 18px);
+  font-weight: 800;
+}
+#dino-isle .key .token {
+  width: 1.74em;
+  height: 1.74em;
+}
+#dino-isle .row {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#dino-isle .note {
+  font-weight: 600;
+  color: #645b44;
+  font-size: clamp(12px, 1.04cqw, 16px);
+}
+#dino-isle .headline {
+  font-size: clamp(16px, 1.6cqw, 24px);
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  font-weight: 900;
+  color: #193835;
+}
+#dino-isle .num {
+  font-variant-numeric: tabular-nums;
+}
+#dino-isle .hint {
+  font-size: clamp(12px, 1.08cqw, 16px);
+  font-weight: 600;
+  line-height: 1.5;
+  color: #554b38;
+  margin-top: 7px;
+}
+#dino-isle .below select,
+#dino-isle .action {
+  border-radius: 9px;
+  border: 1px solid #bfae85;
+  background: #fffdf4;
+  color: #264e49;
+  max-width: 100%;
+  padding: 7px 10px;
+  font-weight: 750;
+  font-size: clamp(13px, 1.18cqw, 16px);
+  min-height: 37px;
+}
+#dino-isle .choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 11px;
+}
+#dino-isle .choices.picks {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+#dino-isle .chip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  border-radius: 10px;
+  text-align: left;
+  background: #fffcf4;
+  border: 1px solid var(--edge);
+  padding: 8px 9px;
+  color: #3e3827;
+  line-height: 1.25;
+  min-height: 44px;
+  font-size: clamp(12px, 1.13cqw, 16px);
+}
+#dino-isle .chip span {
+  display: block;
+}
+#dino-isle .chip:hover,
+#dino-isle .action:hover {
+  background: #ffedba;
+}
+#dino-isle .chip[aria-pressed='true'] {
+  background: #175450;
+  border-color: #175450;
+  color: #fff9eb;
+}
+#dino-isle .chip strong {
+  font-size: 0.85em;
+  min-width: 1.74em;
+  line-height: 1.74em;
+  background: #eee5c9;
+  color: #4d4329;
+  border-radius: 50%;
+  text-align: center;
+}
+#dino-isle .chip small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.89em;
+  font-weight: 650;
+  margin-top: 3px;
+  opacity: 0.84;
+}
+#dino-isle .chip .stars {
+  letter-spacing: 0.03em;
+  color: #9a5b00;
+  opacity: 1;
+}
+#dino-isle .chip[aria-pressed='true'] .stars {
+  color: var(--gold);
+}
+#dino-isle .read {
+  padding-top: 10px;
+  margin-top: 11px;
+  border-top: 1px solid #deccac;
+  font-size: clamp(13px, 1.18cqw, 17px);
+}
+#dino-isle .read b {
+  color: var(--teal);
+}
+#dino-isle .expansion {
+  display: flex;
+  background: #efe4c8;
+  padding: 3px;
+  border-radius: 12px;
+}
+#dino-isle .expansion button {
+  background: transparent;
+  border-color: transparent;
+}
+#dino-isle .action[aria-pressed='true'] {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff9ed;
+}
+#dino-isle .estimate {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 14px 0;
+  text-align: center;
+  color: #625437;
+  font-size: clamp(12px, 1.06cqw, 16px);
+}
+#dino-isle .estimate div + div {
+  border-left: 1px solid var(--edge);
+}
+#dino-isle .estimate b {
+  display: block;
+  font-size: clamp(14px, 1.5cqw, 22px);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  color: var(--teal);
+}
+#dino-isle .trial-status {
+  padding: clamp(10px, 1.25cqw, 18px);
+  border-radius: 12px;
+  background: #faedcb;
+  border: 1px solid #e0c286;
+}
+#dino-isle .trial-status :is(.row, .deck:last-child) {
+  margin-top: 10px;
+}
+#dino-isle .trial-status .proceed {
+  background: linear-gradient(#ffe196, #ffc35d);
+  border-color: #c88a36;
+  color: #513014;
+  margin-left: auto;
+  min-height: 42px;
+  padding-inline: 16px;
+  box-shadow: inset 0 -2px 0 #cb8634;
+}
+#dino-isle .trial-status .proceed:disabled {
+  background: #ece5d2;
+  color: #72684d;
+  border-color: #cabea0;
+  box-shadow: none;
+  cursor: default;
+}
+#dino-isle .branch-plan details {
+  margin-top: 7px;
+  color: var(--teal);
+  font-size: clamp(13px, 1.18cqw, 17px);
+}
+#dino-isle .branch-plan summary {
+  cursor: pointer;
+  padding-block: 6px;
+  font-weight: 750;
+}
+@container (max-width:420px) {
+  #dino-isle .expansion,
+  #dino-isle [data-select='plot'] {
+    width: 100%;
+  }
+  #dino-isle .expansion .action {
+    flex: 1;
+  }
+  #dino-isle .estimate strong {
+    font-size: 11px;
+  }
+}
+#dino-isle .list-mobile,
+#dino-isle .badge-no {
+  display: none;
+}
+@container (max-width:850px) {
+  #dino-isle .deck {
+    gap: 7px;
+  }
+  #dino-isle .keys {
+    gap: 10px;
+  }
+  #dino-isle .pin {
+    font-size: 12px;
+  }
+  #dino-isle .mast {
+    gap: 5px;
+  }
+  #dino-isle .chip {
+    padding: 7px;
+    gap: 5px;
+  }
+  #dino-isle .brand {
+    gap: 5px;
+  }
+  #dino-isle .brand svg {
+    width: 29px;
+  }
+}
+@container (max-width:680px) {
+  #dino-isle .mast {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 10px 9px;
+  }
+  #dino-isle .brand {
+    margin: auto;
+  }
+  #dino-isle .brand svg {
+    height: 26px;
+  }
+  #dino-isle .modes {
+    width: 100%;
+  }
+  #dino-isle .modes button {
+    flex: 1;
+    padding: 8px 4px;
+  }
+  #dino-isle .brand span {
+    font-size: 13px;
+  }
+  #dino-isle .choices.picks,
+  #dino-isle .choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #dino-isle .list-mobile {
+    display: grid;
+  }
+  #dino-isle .list-mobile .chip {
+    padding: 5px;
+    font-size: 12px;
+  }
+  #dino-isle .pin {
+    font-size: 11px;
+  }
+  #dino-isle .pin small {
+    display: none;
+  }
+  #dino-isle .note {
+    font-size: 11.5px;
+  }
+  #dino-isle .keys {
+    gap: 6px 12px;
+  }
+  #dino-isle .read .row {
+    gap: 6px;
+  }
+  #dino-isle .key {
+    font-size: 11.5px;
+  }
+}
+@container (max-width:535px) {
+  #dino-isle .pin .tag,
+  #dino-isle .pin .token {
+    display: none;
+  }
+  #dino-isle .pin {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    justify-content: center;
+    padding: 0;
+    font-size: 12px;
+  }
+  #dino-isle .discovery.pin {
+    color: #182e3d;
+    background: var(--sky);
+  }
+  #dino-isle .material.pin {
+    color: #421d0e;
+    background: #ffb665;
+  }
+  #dino-isle .badge-no {
+    display: block;
+  }
+  #dino-isle .pin.region i {
+    display: none;
+  }
+  #dino-isle .pin.region {
+    padding: 0;
+    color: var(--tint);
+  }
+  #dino-isle .chip {
+    font-size: 11.75px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #dino-isle .map-world {
+    transition: none;
+  }
+}
+#dino-isle .cove {
+  position: absolute;
+  display: block;
+  max-width: none;
+  margin: 0;
+  object-fit: contain;
+  border-radius: 0;
+  pointer-events: none;
+}
+#dino-isle .dim {
+  color: #fffaea;
+  font-size: clamp(11px, 1.18cqw, 19px);
+  font-weight: 800;
+  border-radius: 7px;
+  background: #102e3ef0;
+  padding: 0.27em 0.7em 0.32em;
+  white-space: nowrap;
+}
+#dino-isle .dim.measure {
+  color: #4f2e0d;
+  background: #ffde88;
+}
+#dino-isle .dim .num {
+  margin-left: 6px;
+  color: #ffe197;
+}
+@container (max-width:580px) {
+  #dino-isle .dim {
+    font-size: 10px;
+  }
+  #dino-isle .dim .num {
+    display: none;
+  }
+  #dino-isle .modes button {
+    font-size: 11.75px;
+    padding: 8px 2px;
+  }
+}
+@container (max-width:370px) {
+  #dino-isle .modes button {
+    font-size: 11px;
+    padding-inline: 1px;
+  }
+  #dino-isle .keys {
+    gap: 6px;
+  }
+}
+
+#dino-isle .parcel-key .token {
+  background: #ffda84;
+  color: #5c391d;
+}
+#dino-isle .total {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.93em;
+}
+@container (max-width:440px) {
+  #dino-isle .total {
+    display: none;
+  }
+}
+
+#dino-isle .eco {
+  display: block;
+  color: #145849;
+  padding-top: 8px;
+  font-weight: 750;
+  font-size: 14px;
+}

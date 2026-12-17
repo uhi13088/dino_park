@@ -155,3 +155,173 @@ describe('Wildwood live guests', () => {
     guests.dispose();
   });
 });
+
+describe('Opening trip on the live 3D canvas', () => {
+  it.each([false, true])(
+    'uses the server trip clock through polling and reload (legacy %s)',
+    (legacy) => {
+      const { scenery, guests, route, tick } = setup(1, legacy);
+      const sync = (openingElapsedSeconds: number) =>
+        scenery.harbor.sync(
+          { ...schedule, openingElapsedSeconds },
+          true,
+          false,
+          [route],
+          12,
+          legacy ? 'legacy' : 'crescent-v2',
+        );
+      sync(0);
+      tick(6500);
+      expect(guests.frame).toMatchObject({
+        ships: 1,
+        landed: 0,
+        gate: 0,
+        inside: 0,
+        exhibit: 0,
+        regular: 0,
+      });
+      sync(5); // a delayed heartbeat must not restart the voyage
+      tick(1000);
+      expect(guests.frame).toMatchObject({ landed: 1, inside: 0 });
+      sync(15);
+      const queued = tick(0);
+      expect(guests.frame).toMatchObject({ gate: 1, inside: 0 });
+      const reload = setup(1, legacy);
+      reload.scenery.harbor.sync(
+        { ...schedule, openingElapsedSeconds: 15 },
+        true,
+        false,
+        [reload.route],
+        12,
+        legacy ? 'legacy' : 'crescent-v2',
+      );
+      const restored = reload.tick(0);
+      expect(restored.x).toBeCloseTo(queued.x);
+      expect(restored.z).toBeCloseTo(queued.z);
+      expect(reload.guests.frame).toEqual(guests.frame);
+      tick(4900);
+      expect(guests.frame).toMatchObject({ gate: 3, inside: 0, exhibit: 0 });
+      tick(200);
+      expect(guests.frame).toMatchObject({ gate: 2, inside: 1, exhibit: 0 });
+      sync(25);
+      tick(100);
+      expect(guests.frame).toMatchObject({ gate: 1, inside: 1, exhibit: 1 });
+      sync(55);
+      tick(0);
+      expect(guests.frame.landed).toBe(0);
+      guests.dispose();
+      reload.guests.dispose();
+    },
+  );
+
+  it('keeps a fractional-rate opening finite and shows one representative', () => {
+    const { scenery, guests, route, tick } = setup();
+    scenery.harbor.sync(
+      { ...schedule, openingElapsedSeconds: 0 },
+      true,
+      false,
+      [route],
+      0.1,
+      'crescent-v2',
+    );
+    tick(20010);
+    expect(guests.frame).toMatchObject({ gate: 0, inside: 1 });
+    tick(5000);
+    expect(guests.frame.exhibit).toBe(1);
+    tick(50000);
+    expect(guests.frame.ships).toBe(0);
+    guests.dispose();
+  });
+});
+
+describe('Server passenger manifests on both map projections', () => {
+  const departure = 1_800_000_000_000;
+  const voyage = { departAt: departure, ship: 0, count: 6, processed: 0, intervalMs: 500 };
+  const visit = {
+    departAt: departure,
+    seat: 0,
+    enteredAt: departure + 20000,
+    leavesAt: departure + 140000,
+    price: 3,
+  };
+  const packet = (age: number, processed = 0) => ({
+    ...schedule,
+    traffic: {
+      at: departure + age,
+      voyages: [{ ...voyage, processed }],
+      visits: processed ? [visit] : [],
+      waiting: 6 - processed,
+      approaching: 0,
+      nextTicketAt: departure + 20000,
+    },
+  });
+  it.each([false, true])('never extrapolates a ticket from a local timer (legacy %s)', (legacy) => {
+    const { scenery, guests, route, tick } = setup(1, legacy);
+    const sync = (age: number, processed = 0) =>
+      scenery.harbor.sync(
+        packet(age, processed),
+        true,
+        false,
+        [route],
+        12,
+        legacy ? 'legacy' : 'crescent-v2',
+      );
+    sync(0);
+    tick(7000);
+    expect(guests.frame).toMatchObject({ ships: 1, landed: 0, inside: 0 });
+    tick(1200);
+    expect(guests.frame.landed).toBe(3);
+    tick(22800);
+    const ferry = scenery.harbor.crossings[0];
+    expect(guests.frame).toMatchObject({ landed: 0, gate: 6, inside: 0, exhibit: 0, regular: 0 });
+    expect(ferry.guests.filter((g) => g.visible)).toHaveLength(6);
+    expect(ferry.passage.every((p) => p.progress > 0 && p.progress < 1)).toBe(true);
+    const first = ferry.guests[0];
+    const queued = { x: first.x, y: first.y };
+    sync(31000, 1);
+    tick(0);
+    expect(ferry.guests).toContain(first);
+    expect(first).toMatchObject(queued);
+    expect(guests.frame.gate).toBe(6);
+    tick(550);
+    expect(guests.frame).toMatchObject({ gate: 5, inside: 1, exhibit: 0, regular: 0 });
+    sync(30000); // stale response cannot put the same rider back into the queue
+    tick(4600);
+    expect(guests.frame).toMatchObject({ gate: 5, inside: 0, exhibit: 1 });
+    sync(141000, 1);
+    tick(0);
+    expect(guests.frame).toMatchObject({ returning: 1, gate: 5, inside: 0 });
+    tick(15000);
+    expect(guests.frame).toMatchObject({ returning: 0, gate: 5 });
+    guests.dispose();
+  });
+  it('does not drop passengers from a two-ship backlog over the old instance limit', () => {
+    const { scenery, guests, route, tick } = setup();
+    const manifest = packet(125000);
+    const full = { ...voyage, count: 144, intervalMs: 100 };
+    manifest.traffic.voyages = [full, { ...full, ship: 1, departAt: departure + 90000 }];
+    scenery.harbor.sync(
+      { ...manifest, shipCount: 2, shipSize: 'large', level: 3 },
+      true,
+      false,
+      [{ ...route, gate: { ...route.gate, lanes: 5 } }],
+      36,
+      'crescent-v2',
+    );
+    tick(0);
+    expect(guests.frame).toMatchObject({ gate: 288, inside: 0, exhibit: 0, regular: 0 });
+    const all = scenery.harbor.crossings.flatMap((f) => f.guests);
+    expect(new Set(all.map((g) => g.x.toFixed(2) + ',' + g.y.toFixed(2))).size).toBe(288);
+    guests.dispose();
+  });
+  it('restores already admitted guests without an active voyage', () => {
+    const { scenery, guests, route, tick } = setup();
+    const manifest = packet(35000, 1);
+    manifest.traffic.voyages = [];
+    manifest.traffic.visits[0] = { ...visit, departAt: 0 };
+    scenery.harbor.sync(manifest, false, true, [route], 0, 'crescent-v2');
+    tick(0);
+    expect(guests.frame).toMatchObject({ gate: 0, exhibit: 1, regular: 0 });
+    guests.dispose();
+  });
+});

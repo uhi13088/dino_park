@@ -294,20 +294,15 @@
   color: #5d8062;
 }
 .codex-art img {
+  max-width: 100%;
+  mix-blend-mode: multiply;
   height: 100%;
   width: auto;
   object-fit: contain;
 }
-.codex-art > svg {
-  width: 70px;
-  height: 70px;
-}
 .codex-art.is-silhouette img {
-  filter: grayscale(1) brightness(0.2);
+  filter: grayscale(1) brightness(0.55) contrast(16);
   opacity: 0.2;
-}
-.codex-art.is-silhouette > svg {
-  opacity: 0.3;
 }
 .codex-card-name {
   font-size: 14px;
@@ -352,10 +347,6 @@
 .codex-detail-portrait .codex-art {
   height: 148px;
   width: 100%;
-}
-.codex-detail-portrait .codex-art > svg {
-  height: 106px;
-  width: 106px;
 }
 .codex-collection-label {
   font-size: 12px;
@@ -605,4 +596,32 @@
   .codex-card {
     transition: none;
   }
+}
+
+.codex-profile-tag {
+  display: block;
+  margin: auto 0;
+  padding: 10px 4px;
+  color: #406047;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+}
+.codex-detail-section h4 {
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.codex-discovery a {
+  display: grid;
+  gap: 3px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--codex-line);
+  font-size: 13px;
+  color: #285e36;
+}
+.codex-discovery a strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

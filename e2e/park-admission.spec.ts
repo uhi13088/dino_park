@@ -1,6 +1,8 @@
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { expect, type Page, type APIRequestContext } from '@playwright/test';
+import { isIsolatedParkConfigured, isolatedParkSetup, test } from './isolated-park';
 import type { ParkOperationsResponse, BuildingResponse, DinosaurResponse } from '@dino-park/shared';
 
+test.skip(!isIsolatedParkConfigured, isolatedParkSetup);
 test.use({ actionTimeout: 15_000 });
 
 const operationsPath = '/api/parks/me/operations';
@@ -60,7 +62,15 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
       }),
     );
   }, user);
-  await page.goto('/park');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const showOperations = async () => {
+    if (!(await button('운영 패널 닫기').isVisible())) {
+      await page.getByRole('button', { name: /^운영(?! 패널)/ }).click();
+    }
+  };
+  // Font CDN availability must not gate paid-admission or save checks.
+  await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
+  await page.goto('/park', { waitUntil: 'domcontentloaded' });
   const map = page.getByRole('region', { name: '파크 지도', exact: true });
   await expect(map).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('파크를 준비하고 있어요…', { exact: true })).toBeHidden({
@@ -74,34 +84,42 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
     isOpen: false,
     totalVisitors: 0,
     totalAdmissionGold: 0,
-    capacity: 12,
+    capacity: 0,
     gold: 10_000,
   });
   expect(initial.entrance?.onBoundary).toBe(true);
   await expect(page.getByRole('button', { name: '파크 개장', exact: true })).toBeDisabled();
 
   await page.getByRole('button', { name: '공룡 배치하기', exact: true }).click();
-  await map.press('Enter');
+  await button('공룡 배치 확정').click();
   await expect(
     page.getByRole('button', { name: '먹이 주기 · 100골드', exact: true }),
   ).toBeVisible();
   await page.getByRole('button', { name: '먹이 주기 · 100골드', exact: true }).click();
   await expect(page.getByRole('button', { name: '배불러요', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '관리 패널 닫기', exact: true }).click();
+  if (await button('운영 패널 닫기').isVisible()) await button('운영 패널 닫기').click();
+  await page.getByRole('button', { name: /^건설(?!자)/ }).click();
+  await page.getByRole('button', { name: /관람대 잠김.*0\/10명/ }).click();
   await expect(page.getByRole('button', { name: '파크 개장', exact: true })).toBeEnabled({
     timeout: 20_000,
   });
   await page.getByRole('button', { name: '파크 개장', exact: true }).click();
   await expect(page.getByRole('button', { name: '파크 휴장', exact: true })).toBeVisible();
-  expect((await operations(page)).visitorsPerMinute).toBe(12);
-  await page.getByRole('button', { name: '전체 보기', exact: true }).click();
+  const sailing = await operations(page);
+  expect(sailing.visitorsPerMinute).toBe(12);
+  expect(sailing.harbor?.openingElapsedSeconds).toBeDefined();
+  expect(sailing.totalVisitors).toBe(0);
+  expect(sailing.totalAdmissionGold).toBe(0);
+  await expect(page.getByText(/첫 손님이 배를 타고/)).toBeVisible();
+  if (await button('전체 보기').isVisible()) await button('전체 보기').click();
 
   await expect(page.getByRole('button', { name: '관람대 짓기', exact: true })).toBeEnabled({
-    timeout: 75_000,
+    timeout: 90_000,
   });
   const unlocked = await operations(page);
   expect(unlocked.totalVisitors).toBeGreaterThanOrEqual(10);
-  expect(unlocked.totalAdmissionGold).toBe(unlocked.totalVisitors * 20);
+  expect(unlocked.totalAdmissionGold).toBe(unlocked.totalVisitors * 3);
   expect(unlocked.gold).toBeGreaterThan(9900);
   expect(unlocked.parkLevel).toBe(2);
   expect(unlocked.firstVisitorsGoal.rewarded).toBe(true);
@@ -109,12 +127,15 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
   await expect(
     page.getByRole('button', { name: '관람대 건설 · 1,500골드', exact: true }),
   ).toBeEnabled();
-  await page.getByRole('button', { name: '취소', exact: true }).click();
+  await button('배치 취소').click();
+  await showOperations();
   expect((await park(page)).buildings).toHaveLength(2);
   // A preview/cancel has no build debit or new structure.
   expect((await operations(page)).gold).toBeGreaterThanOrEqual(unlocked.gold);
   await page.getByRole('button', { name: '관람대 짓기', exact: true }).click();
   await page.getByRole('button', { name: '관람대 건설 · 1,500골드', exact: true }).click();
+  await expect(button('관람대 건설 · 1,500골드')).toBeHidden({ timeout: 20_000 });
+  await showOperations();
   await expect(page.getByRole('heading', { name: /관람대 건설 중/ })).toBeVisible();
   await expect(page.getByRole('button', { name: '완공 확인', exact: true })).toBeDisabled();
   const constructing = await operations(page);
@@ -138,35 +159,45 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
   );
   expect(early.completed).toBe(false);
   await expect
-    .poll(async () => (await operations(page)).capacity, { timeout: 40_000, intervals: [2000] })
-    .toBe(32);
+    .poll(async () => (await operations(page)).viewingPlatform?.status, {
+      timeout: 45_000,
+      intervals: [2000],
+    })
+    .toBe('ACTIVE');
   await expect(
     page.getByRole('heading', { name: '초원에서 두 번째 친구를 찾아요', exact: true }),
   ).toBeVisible({ timeout: 10_000 });
   const completed = await operations(page);
-  expect(completed.visitorsPerMinute).toBeGreaterThan(12);
+  // A viewing platform relieves crowding without opening a second exhibit.
+  expect(completed.capacity).toBe(constructing.capacity);
+  expect(completed.visitorsPerMinute).toBe(12);
   expect(completed.viewingPlatform?.status).toBe('ACTIVE');
-  await page.getByRole('button', { name: '전체 보기', exact: true }).click();
-  await page.screenshot({ path: '.impeccable/review/mobile.png' });
+  await page.screenshot({ path: testInfo.outputPath('park-admission-mobile.png') });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole('button', { name: '전체 보기', exact: true }).click();
-  await page.screenshot({ path: '.impeccable/review/desktop.png' });
-  await page.context().storageState({ path: 'tmp/preview/park-admission-state.json' });
   await page.screenshot({ path: testInfo.outputPath('park-admission-desktop.png') });
   await page.getByRole('button', { name: '파크 휴장', exact: true }).click();
+  await expect(button('파크 개장')).toBeVisible();
   const closed = await operations(page);
   expect(closed.visitorsPerMinute).toBe(0);
-  await page.reload();
+  // Let the close mutation and follow-up reads finish before replacing the page.
+  await page.waitForLoadState('networkidle');
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(map).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('파크를 준비하고 있어요…', { exact: true })).toBeHidden({
+    timeout: 30_000,
+  });
   const saved = await operations(page);
   expect(saved.isOpen).toBe(false);
-  expect(saved.capacity).toBe(32);
+  expect(saved.capacity).toBe(completed.capacity);
   expect(saved.totalVisitors).toBe(closed.totalVisitors);
   expect(
     (await park(page)).buildings.filter(
       (building) => building.typeId === 'visitor-viewing-platform',
     ),
   ).toHaveLength(1);
+  // Keep the QA API routes in place until the reloaded game has stopped fetching.
+  await page.waitForLoadState('networkidle');
+  await page.close();
   expect(errors).toEqual([]);
 });
 
@@ -190,12 +221,12 @@ test('admission rejects invalid opening and preserves existing entrance placemen
   }
   const move = await request.patch('/api/parks/me/entrance', {
     headers,
-    data: { positionX: 0, positionY: 13 },
+    data: { positionX: 11, positionY: 16 },
   });
   expect(move.ok()).toBeTruthy();
   const moved = (await move.json()).data;
   expect(moved.gold).toBe(before.gold);
-  expect(moved.entrance).toMatchObject({ x: 0, y: 13, onBoundary: true });
+  expect(moved.entrance).toMatchObject({ x: 11, y: 16, onBoundary: true });
   const again = (await (await request.get(operationsPath, { headers })).json()).data;
   expect(again.totalAdmissionGold).toBe(0);
   expect(again.totalVisitors).toBe(0);

@@ -180,12 +180,21 @@ def exhibit_capacity(occupied_zones):
 def source_catalog():
     provenance = {}
     for package in ["game-data", "shared"]:
-        path = ROOT / "packages" / package / "dist/index.js.map"
-        source_map = json.loads(path.read_text())
-        for name, content in zip(source_map["sources"], source_map["sourcesContent"]):
-            target = (path.parent / (source_map.get("sourceRoot") or "") / name).resolve()
-            assert target.read_text() == content, f"Stale package build: {target}"
-        provenance[package] = {"matching_sources": len(source_map["sources"])}
+        # Split tsup builds put the TypeScript sources in the ESM chunk maps.
+        # The CommonJS entry map may contain only the generated index.js URL.
+        dist = ROOT / "packages" / package / "dist"
+        paths = [dist / "index.js.map"]
+        if not all(json.loads(paths[0].read_text()).get("sourcesContent") or [None]):
+            paths = sorted(dist.glob("*.mjs.map"))
+        checked = set()
+        for path in paths:
+            source_map = json.loads(path.read_text())
+            for name, content in zip(source_map["sources"], source_map["sourcesContent"], strict=True):
+                target = (path.parent / (source_map.get("sourceRoot") or "") / name).resolve()
+                assert target.read_text() == content, f"Stale package build: {target}"
+                checked.add(target)
+        assert checked, f"No source content for {package}"
+        provenance[package] = {"matching_sources": len(checked)}
     script = ("const d=require('./packages/game-data/dist/index.js'); "
               "const {PARK_ADMISSION: admission,MAX_EXPLORATION_ENERGY: capacity,ENERGY_RECHARGE_MINUTES: rechargeMinutes}=require('./packages/shared/dist/index.js'); "
               "const scoutSeconds=Object.fromEntries(d.SCOUT_MISSIONS.map(({id,seconds})=>[id,seconds])); "

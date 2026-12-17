@@ -110,7 +110,7 @@ export default function ExhibitPlacementPreview({
         {isHabitat && estimate?.welfare?.status === 'warning' && (
           <ul className="park-placement__welfare">
             {estimate.welfare.issues.map((issue) => (
-              <li key={`${issue.code}:${issue.speciesId ?? ''}`}>
+              <li key={`${issue.code}:${issue.dinosaurId ?? issue.speciesId ?? ''}`}>
                 {dinosaurWelfareIssueMessage(issue)}
               </li>
             ))}

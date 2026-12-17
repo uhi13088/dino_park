@@ -84,6 +84,35 @@ function fixture() {
 }
 
 describe('one experimental hybrid material survey', () => {
+  it('binds guidance to the survey selection while keeping mutation cells out of basic trips', async () => {
+    const { preview, order, quote, w } = fixture();
+    const original = preview();
+    quote.selection.guidance = { environment: 'flight', quality: MaterialQuality.MIDDLE };
+    const guided = preview();
+    expect(guided.trips).toEqual(original.trips);
+    expect(guided.signature).not.toEqual(original.signature);
+    quote.selection.guidance.environment = 'water';
+    await expect(order(guided.signature)).rejects.toThrow('견적');
+    await order();
+    expect(surveyStatus(w, start).hybridSurvey?.selection.guidance).toEqual(
+      quote.selection.guidance,
+    );
+    const cellsOnly = fixture();
+    cellsOnly.quote.ingredients = [
+      { ...quote.ingredients[0], material: ResearchMaterial.MUTATION_CELL, amount: 1 },
+    ];
+    expect(cellsOnly.preview()).toMatchObject({
+      trips: [],
+      blockedReason: expect.stringContaining('변이 분화구'),
+    });
+  });
+
+  it('rejects a material survey while the selected scout is in training', async () => {
+    const { w, preview, order } = fixture();
+    w.park.scouts[0].trainingEndsAt = new Date(start.getTime() + 60000);
+    expect(preview().blockedReason).toContain('훈련');
+    await expect(order()).rejects.toThrow('훈련');
+  });
   it.each([...PARK_LEADER_IDS])('uses real repeat terms and caps even with %s', (leader) => {
     const { w, quote, preview } = fixture();
     w.park.leaderId = leader;
@@ -97,6 +126,31 @@ describe('one experimental hybrid material survey', () => {
     expect(preview().trips).toHaveLength(7);
     expect(preview().remaining).toHaveLength(1);
   });
+  it.each([1, 2, 3])(
+    'keeps DNA surveys available with precision collection Lv.%i',
+    async (rank) => {
+      const { w, quote, tx, preview, order } = fixture();
+      w.labLevel = 15;
+      w.research.set('exp-collection', rank);
+      quote.ingredients = [quote.ingredients[0]];
+      const plan = preview();
+      expect(plan.blockedReason).toBeUndefined();
+      expect(plan.trips.map((trip) => trip.amount)).toEqual([4, 4, 4, 4, 4]);
+      expect(plan.remaining).toEqual([]);
+      await order();
+      await advanceSurvey(tx, w, after(300));
+      expect(w.assignments).toHaveLength(5);
+      for (const report of w.assignments) {
+        expect(report.reward).toEqual({
+          type: 'materials',
+          items: [
+            { material: DNA, quality: MaterialQuality.MIDDLE, amount: 4 },
+            { material: DNA, quality: MaterialQuality.LOW, amount: rank },
+          ],
+        });
+      }
+    },
+  );
   it('reprices the missing amount after failure and rejects stale confirmation', async () => {
     const { quote, preview, order, w } = fixture();
     const before = preview();

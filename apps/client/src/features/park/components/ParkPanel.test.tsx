@@ -320,7 +320,7 @@ it('keeps a dinosaur in place when removal fails and updates the occupied exhibi
   client.clear();
 });
 
-it('starts the quoted habitat upgrade and shows its new fence only after completion', async () => {
+it('uses the approved habitat portrait and reports the new level only after completion', async () => {
   vi.spyOn(tokenManager, 'isAuthenticated').mockReturnValue(false);
   const client = new QueryClient();
   const habitat: BuildingResponse = {
@@ -353,7 +353,7 @@ it('starts the quoted habitat upgrade and shows its new fence only after complet
   );
   const { container, rerender } = render(pane(habitat));
   const art = () => container.querySelector('img');
-  expect(art()).toHaveAttribute('src', '/assets/buildings/habitat-carnivore-electric.webp');
+  expect(art()).toHaveAttribute('src', expect.stringContaining('habitat-carnivore-design.webp'));
   expect(screen.getByText(`${quote.gold.toLocaleString('ko-KR')}골드`)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Lv.5 강화' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('공사를 먼저 마쳐주세요');
@@ -361,7 +361,7 @@ it('starts the quoted habitat upgrade and shows its new fence only after complet
   expect(post).toHaveBeenNthCalledWith(2, '/buildings/carnivore/upgrade', { targetLevel: 5 });
 
   rerender(pane(upgrading));
-  expect(art()).toHaveAttribute('src', '/assets/buildings/habitat-carnivore-electric.webp');
+  expect(art()).toHaveAttribute('src', expect.stringContaining('habitat-carnivore-design.webp'));
   expect(screen.getByText('Lv.4', { exact: true })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Lv.5 강화' })).not.toBeInTheDocument();
 
@@ -369,15 +369,15 @@ it('starts the quoted habitat upgrade and shows its new fence only after complet
     useUIStore.getState().closeModal();
     useUIStore.getState().openSidePanel('building_list');
   });
-  expect(art()).toHaveAttribute('src', '/assets/buildings/habitat-carnivore-electric.webp');
+  expect(art()).toHaveAttribute('src', expect.stringContaining('habitat-carnivore-design.webp'));
   rerender(pane(completed));
-  expect(art()).toHaveAttribute('src', '/assets/buildings/habitat-carnivore-lv5.webp');
+  expect(art()).toHaveAttribute('src', expect.stringContaining('habitat-carnivore-design.webp'));
 
   act(() => {
     useUIStore.getState().closeSidePanel();
     useUIStore.getState().openModal('building_detail', { buildingId: habitat.id });
   });
-  expect(art()).toHaveAttribute('src', '/assets/buildings/habitat-carnivore-lv5.webp');
+  expect(art()).toHaveAttribute('src', expect.stringContaining('habitat-carnivore-design.webp'));
   expect(screen.getByRole('button', { name: 'Lv.6 강화' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '시설 옮기기' })).toBeEnabled();
   client.clear();
@@ -464,5 +464,46 @@ it('claims a ready fuel batch at the depot once the tank has room', async () => 
   expect(post).toHaveBeenCalledWith('/resources/production/fuel-job/claim');
   expect(screen.getByRole('status', { name: '연료 5개 획득' })).toHaveTextContent('+5');
   expect(useUIStore.getState().toasts).toEqual([]);
+  client.clear();
+});
+
+it('separates aquarium surface expansion from facility levels for marine hybrids', () => {
+  vi.spyOn(tokenManager, 'isAuthenticated').mockReturnValue(false);
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const pool: BuildingResponse = {
+    id: 'pool',
+    typeId: 'habitat-marine-aquarium',
+    level: 1,
+    status: BuildingStatus.ACTIVE,
+    positionX: 1,
+    positionY: 1,
+    assignedGreatFigureId: null,
+    habitatTiles: [{ x: 4, y: 0 }],
+  };
+  client.setQueryData(['resources'], {
+    gold: 8000,
+    inventory: ['wood', 'metal', 'stone'].map((material) => ({ material, amount: 100 })),
+  });
+  useUIStore.getState().openModal('building_detail', { buildingId: pool.id });
+  const expand = vi.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ParkPanel
+          dinosaurs={[]}
+          buildings={[pool]}
+          operations={{ parkLevel: 20 } as ParkOperationsResponse}
+          onShowResources={() => {}}
+          onExpandHabitat={expand}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText(/수면 17칸 · 관리 한도 4마리/)).toBeVisible();
+  expect(screen.getByText(/7,000골드 · 목재 60개 · 석재 80개 · 금속 20개/)).toBeVisible();
+  expect(screen.getByRole('button', { name: '해양관 Lv.2 강화' })).toBeEnabled();
+  expect(screen.queryByText('울타리 편집')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '서식지 확장' }));
+  expect(expand).toHaveBeenCalledWith(pool.id);
   client.clear();
 });

@@ -20,7 +20,7 @@ import { ResourcesService } from '../resources/resources.service';
 import {
   activeAt,
   admissionResearch,
-  admissionSnapshot,
+  admissionAtTile,
   clippedHabitatTiles,
   contains,
   currentDinosaurState,
@@ -218,7 +218,10 @@ export class ParkHabitatEnrichmentService {
         (dino) => dino.isInPark && contains(habitat, { x: dino.positionX, y: dino.positionY }),
       )
       .map((dino) => ({ ...dino, ...currentDinosaurState(dino, at, park) }));
-    const stops = admissionSnapshot(park, at).access.get(habitat.id) ?? [];
+    const stops =
+      admissionAtTile(park, at, { x: habitat.positionX, y: habitat.positionY }).access.get(
+        habitat.id,
+      ) ?? [];
     const relief = support(teamOf(park), 'stress', {
       habitatId: habitat.id,
       typeId: habitat.typeId,

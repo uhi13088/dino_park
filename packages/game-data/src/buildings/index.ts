@@ -25,7 +25,13 @@ import {
   RESEARCH_LAB_ID,
   RESEARCH_STORAGE_ID,
 } from '../research/progression';
-import { SECURITY_CENTER_LEVEL_ONE_STATS, SECURITY_CENTER_TYPE_ID } from './security-center';
+import {
+  AVIARY_ID,
+  MARINE_AQUARIUM_TYPE_ID,
+  exhibitFacilityPlan,
+  SECURITY_CENTER_LEVEL_ONE_STATS,
+  SECURITY_CENTER_TYPE_ID,
+} from './security-center';
 import { MAX_VIEWING_PLATFORM_LEVEL, VIEWING_PLATFORM_BASE_STATS } from './viewing-platform';
 import {
   PARK_ENTRANCE_LEVELS,
@@ -37,7 +43,8 @@ export * from './security-center';
 export * from './viewing-platform';
 export * from './park-entrance';
 
-export const MARINE_AQUARIUM_TYPE_ID = 'habitat-marine-aquarium';
+const initialAviary = exhibitFacilityPlan(AVIARY_ID, 1)!;
+const initialAquarium = exhibitFacilityPlan(MARINE_AQUARIUM_TYPE_ID, 1)!;
 
 // Keep the original upgrade scale and refund basis for saves without a construction receipt.
 export const ORIGINAL_CONSTRUCTION_GOLD: Readonly<Partial<Record<string, number>>> = {
@@ -137,42 +144,45 @@ const DINOSAUR_HABITATS: BuildingType[] = [
     description: '스테고케라톱스처럼 온순한 하이브리드를 안전하게 전시하는 서식지입니다.',
   },
   {
-    id: 'habitat-pterosaur-dome',
+    id: AVIARY_ID,
     name: 'Pterosaur Dome',
+    constructionTime: initialAviary.seconds,
     nameKo: '익룡 돔',
     category: BuildingCategory.DINOSAUR,
     maxLevel: 25,
     baseStats: {
-      capacity: 5,
+      capacity: initialAviary.capacity,
       revenue: 0,
-      maintenanceCost: 150,
+      maintenanceCost: initialAviary.maintenanceCost,
       space: 16,
     },
     size: SIZE.XL,
     unlockCondition: {
       research: { technologyId: 'care-aerial', level: 1 },
       parkLevel: 15,
-      cost: { gold: 30000 },
+      requiresFirstHero: true,
+      cost: { gold: initialAviary.gold, materials: initialAviary.materials },
     },
     description: '거대한 유리 돔 구조의 익룡 서식지. 높은 횃대와 비행 공간이 있습니다.',
   },
   {
     id: MARINE_AQUARIUM_TYPE_ID,
     name: 'Marine Aquarium',
+    constructionTime: initialAquarium.seconds,
     nameKo: '해양관',
     category: BuildingCategory.DINOSAUR,
     maxLevel: 25,
     baseStats: {
-      capacity: 4,
+      capacity: initialAquarium.capacity,
       revenue: 0,
-      maintenanceCost: 200,
+      maintenanceCost: initialAquarium.maintenanceCost,
       space: 16,
     },
     size: SIZE.XL,
     unlockCondition: {
       parkLevel: 20,
       research: { technologyId: MARINE_CARE_RESEARCH_ID, level: 1 },
-      cost: { gold: 35000 },
+      cost: { gold: initialAquarium.gold },
     },
     description: '거대한 유리 수조가 있는 해양 생물 서식지. 수중 관람 구역이 포함됩니다.',
   },
@@ -953,7 +963,7 @@ const OPERATION_FACILITIES: BuildingType[] = [
     name: 'Security Center',
     nameKo: '보안센터',
     category: BuildingCategory.OPERATION,
-    maxLevel: 20,
+    maxLevel: 25,
     baseStats: {
       capacity: 0,
       revenue: 0,

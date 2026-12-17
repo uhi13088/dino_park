@@ -23,10 +23,10 @@ Tripo Studio의 **3D Workspace → Multi-view**에서 공룡 한 종을 고르�
 | --- | --- | --- | --- |
 | `01-front.png` | `02-left.png` | `03-back.png` | `04-right.png` |
 
-| 공룡 | 제작 기준 | 캐릭터 시트 | ImageGen 제작 프롬프트 |
-| --- | --- | --- | --- |
-| 스테고사우루스 | [승인 원화](../stegosaurus-character-direction.webp) | [네 방향 보기](stegosaurus/sheet.png) | [프롬프트](stegosaurus/prompt.txt) |
-| 파라사우롤로푸스 | [파크 대기 원화](../../../../apps/client/src/assets/images/dinosaurs/herbivore/parasaurolophus/idle-source.png) | [네 방향 보기](parasaurolophus/sheet.png) | [프롬프트](parasaurolophus/prompt.txt) |
-| 티라노사우루스 | [파크 대기 원화](../../../../apps/client/src/assets/images/dinosaurs/carnivore/tyrannosaurus-rex/idle-source.png) | [네 방향 보기](tyrannosaurus-rex/sheet.png) | [프롬프트](tyrannosaurus-rex/prompt.txt) |
+| 공룡 | 캐릭터 시트 | ImageGen 제작 프롬프트 |
+| --- | --- | --- |
+| 스테고사우루스 | [네 방향 보기](stegosaurus/sheet.png) | [프롬프트](stegosaurus/prompt.txt) |
+| 파라사우롤로푸스 | [네 방향 보기](parasaurolophus/sheet.png) | [프롬프트](parasaurolophus/prompt.txt) |
+| 티라노사우루스 | [네 방향 보기](tyrannosaurus-rex/sheet.png) | [프롬프트](tyrannosaurus-rex/prompt.txt) |
 
 세 종 모두 기존 원화에서 보이지 않던 면을 추정해 그렸다. 3D 생성 후에는 스테고사우루스의 엇갈린 등판과 네 개의 꼬리 가시, 파라사우롤로푸스의 볏 아래 빈 공간, 티라노사우루스의 두 손가락과 몸통 사이의 틈을 회전해서 확인한다.

@@ -174,6 +174,9 @@ export class ParkScenery {
   private route: Tile[] = [];
   private groups = new Map<string | null, VisitorGroup>();
   private seconds = 0;
+  private firstVisit?: ParkHarbor['firstVisit'];
+  private joinedAt = new WeakMap<PIXI.Graphics, number>();
+  private nextWalkIn = 0;
   private worldKey = '';
   private exteriorKey = '';
   private boundaryKey = '';
@@ -254,6 +257,7 @@ export class ParkScenery {
     state: ParkOperationsResponse,
     layout: ParkIslandLayout = state.islandLayout ?? 'legacy',
   ): void {
+    const wasOpen = this.clayLayout?.state.isOpen;
     this.clayLayout = { width, height, state };
     this.shuttles.sync(state.shuttle);
     const land = state.earlyParcel;
@@ -318,6 +322,7 @@ export class ParkScenery {
       this.drawViewingPavers(viewingPaths);
     }
     const visibleGroups = new Set<string | null>();
+    const live = state.harbor?.traffic !== undefined;
     let hasExhibitRoutes = false;
     for (const exhibit of exhibits) {
       const { id, visitorPath, visitors, crowdingPercent } = exhibit;
@@ -326,11 +331,14 @@ export class ParkScenery {
       if (!visitorPath.length || visitors <= 0) continue;
       const count = Math.min(12, Math.ceil(visitors / 3));
       const waiting = Math.round((count * crowdingPercent) / 100);
-      this.syncGroup(id, visitorPath, count, waiting, exhibit);
+      // The manifest already contains every guest. Keep only the crowding
+      // signal for a live exhibit, not another set of representative walkers.
+      if (live && !waiting) continue;
+      this.syncGroup(id, visitorPath, live ? 0 : count, waiting, exhibit);
       visibleGroups.add(id);
     }
 
-    if (!state.roadsAuthored && !hasExhibitRoutes && this.route.length > 1) {
+    if (!live && !state.roadsAuthored && !hasExhibitRoutes && this.route.length > 1) {
       const visitorsOnMap = state.occupancy
         ? Math.ceil(state.occupancy.current / 4)
         : state.isOpen && state.visitorsPerMinute > 0
@@ -348,17 +356,24 @@ export class ParkScenery {
       group.marker?.destroy();
       this.groups.delete(id);
     }
-    this.syncIceCreamVisitors(state.iceCream);
+    this.syncIceCreamVisitors(live ? undefined : state.iceCream);
     const harborCanUnload =
       state.isOpen &&
       state.visitorsPerMinute > 0 &&
       entrance?.connected !== false &&
       !state.goldVault?.admissionPaused;
+    // The timestamp from the server survives a refresh. Older snapshots can
+    // still identify an observed empty opening without replaying occupied parks.
+    const opening =
+      state.harbor &&
+      state.harbor.openingElapsedSeconds === undefined &&
+      state.occupancy?.current === 0 &&
+      (wasOpen === false || (wasOpen === undefined && state.totalVisitors === 0));
     this.harbor.sync(
-      state.harbor,
+      opening ? { ...state.harbor!, openingElapsedSeconds: 0 } : state.harbor,
       harborCanUnload,
       !harborCanUnload && (state.occupancy?.current ?? 0) > 0,
-      this.getHarborVisitRoutes(exhibits, !state.roadsAuthored),
+      this.getHarborVisitRoutes(exhibits, !state.roadsAuthored, live ? state : undefined),
       state.visitorsPerMinute,
       layout,
     );
@@ -394,6 +409,7 @@ export class ParkScenery {
   private getHarborVisitRoutes(
     exhibits: readonly Exhibit[],
     allowLegacyRoute: boolean,
+    live?: ParkOperationsResponse,
   ): HarborGuestRoute[] {
     if (!this.harborTrail.length) return [];
     const departureTrail = projectHarborTrail(this.harborTrail);
@@ -408,24 +424,44 @@ export class ParkScenery {
         y: (frame.end.y - frame.start.y) / (frame.to - frame.from),
       },
     };
-    const connect = (arrival: readonly Tile[], departure: readonly Tile[]) => {
+    const connect = (
+      arrival: readonly Tile[],
+      departure: readonly Tile[],
+      destination?: HarborGuestRoute['destination'],
+    ) => {
       routes.push({
         arrival: [...arrivalTrail, ...projectPath(arrival)],
         departure: [...projectPath(departure), ...departureTrail],
         ...(gate ? { gate } : {}),
+        ...(live && destination ? { destination } : {}),
       });
     };
     for (const exhibit of exhibits) {
+      const destination = { id: exhibit.id, visitors: exhibit.visitors ?? 0 };
       const viewing = exhibit.viewingRoutes?.[0];
       if (viewing?.arrivalPath.length && viewing.departurePath.length) {
-        connect([...viewing.arrivalPath, ...viewing.viewingPath], viewing.departurePath);
+        connect(
+          [...viewing.arrivalPath, ...viewing.viewingPath],
+          viewing.departurePath,
+          destination,
+        );
       } else if (exhibit.visitorPath?.length) {
-        connect(exhibit.visitorPath, [...exhibit.visitorPath].reverse());
+        connect(exhibit.visitorPath, [...exhibit.visitorPath].reverse(), destination);
       }
     }
     if (!routes.length && allowLegacyRoute && this.route.length > 1) {
       connect(this.route, [...this.route].reverse());
     }
+    const shop = live?.iceCream;
+    if (shop?.connected && shop.currentGuests && shop.path.length) {
+      connect(shop.path, [...shop.path].reverse(), {
+        id: shop.buildingId,
+        visitors: shop.currentGuests,
+        shop: true,
+      });
+    }
+    // A disconnected viewing road must not erase a queue already at the gate.
+    if (live && !routes.length && gate) connect([], []);
     return routes;
   }
 
@@ -489,32 +525,92 @@ export class ParkScenery {
   update(deltaMs: number): void {
     this.shuttles.update(deltaMs);
     this.harbor.update(deltaMs);
+    if (this.harbor.hasManifest) {
+      this.visitors.visible = false;
+      this.crowdMarkers.visible = true;
+      for (const [id, group] of this.groups) {
+        if (group.marker) group.marker.visible = !!id && this.harbor.isViewing(id);
+      }
+      return;
+    }
+    const opening = this.harbor.firstVisit;
+    if (opening !== this.firstVisit) {
+      this.firstVisit = opening;
+      if (opening) {
+        this.joinedAt = new WeakMap();
+        this.nextWalkIn = 0;
+      }
+    }
+    const arrived = !opening || opening.elapsed >= opening.arrivesAt;
+    this.visitors.visible = this.crowdMarkers.visible = arrived;
+    this.iceCreamVisitors.visible = arrived;
     if (this.groups.size === 0 || (this.reducedMotion && deltaMs > 0)) return;
     if (!this.reducedMotion) this.seconds += deltaMs / 1000;
-    for (const [id, { route, walkers, waiting, viewing }] of this.groups) {
+    // The first ferry's passengers already walk the full visit. Only render
+    // the remaining representatives, staggered from the gate, in both views.
+    let reserved = opening?.representatives ?? 0;
+    for (const [id, { route, walkers, waiting, viewing, marker }] of this.groups) {
+      if (marker) marker.visible = true;
       const distance = route.length - 1;
       const stationaryViewers = id === null ? 0 : Math.ceil((walkers.length - waiting) / 2);
       const standing = distance === 0 ? walkers.length : waiting + stationaryViewers;
       for (let i = 0; i < walkers.length; i++) {
         const graphic = walkers[i];
+        let joined = this.joinedAt.get(graphic);
+        if (opening && joined === undefined) {
+          if (!arrived || reserved > 0 || this.seconds < this.nextWalkIn) {
+            if (reserved > 0) reserved--;
+            graphic.visible = false;
+            continue;
+          }
+          joined = this.seconds;
+          this.joinedAt.set(graphic, joined);
+          this.nextWalkIn = joined + 0.9;
+        }
+        graphic.visible = true;
+        let walkingTime: number | undefined;
+        if (joined !== undefined && this.entranceFrame) {
+          const from = this.entranceFrame.center;
+          const to = i >= waiting ? (viewing[0]?.steps[0]?.from ?? route[0]) : route[0];
+          const threshold = Math.hypot(to.x - from.x, to.y - from.y) / 55;
+          const age = this.seconds - joined;
+          if (age < threshold) {
+            graphic.position.set(
+              from.x + (to.x - from.x) * (age / threshold),
+              from.y + (to.y - from.y) * (age / threshold),
+            );
+            continue;
+          }
+          walkingTime = age - threshold;
+        }
         if (i < waiting) {
           // A short line forms on the approach rather than on the habitat itself.
-          const position = Math.max(0, distance - Math.floor(i / 2) * 0.36);
+          const position = Math.min(
+            walkingTime ?? Infinity,
+            Math.max(0, distance - Math.floor(i / 2) * 0.36),
+          );
           this.positionVisitor(graphic, route, position, i % 2 ? -5 : 5, 0);
         } else if (viewing.length) {
-          this.positionViewingVisitor(graphic, viewing, i - waiting, walkers.length - waiting);
+          this.positionViewingVisitor(
+            graphic,
+            viewing,
+            i - waiting,
+            walkers.length - waiting,
+            walkingTime,
+          );
         } else if (i < standing) {
           const viewer = i - waiting;
           this.positionVisitor(
             graphic,
             route,
-            distance,
+            Math.min(distance, walkingTime ?? Infinity),
             ((viewer % 4) - 1.5) * 8,
             Math.floor(viewer / 4) * 5 - 5,
           );
         } else {
           const phase = (i - standing) / (walkers.length - standing);
-          const progress = (this.seconds / 2 + phase * distance * 2) % (distance * 2);
+          const progress =
+            (walkingTime ?? this.seconds / 2 + phase * distance * 2) % (distance * 2);
           const position = progress <= distance ? progress : distance * 2 - progress;
           this.positionVisitor(graphic, route, position, id !== null && i % 2 ? 4 : 0, 0);
         }
@@ -527,6 +623,7 @@ export class ParkScenery {
     walks: readonly ViewingWalk[],
     index: number,
     count: number,
+    walkingTime?: number,
   ): void {
     const offset = index === 0 ? 0 : index % 2 === 0 ? -3 : 3;
     if (this.reducedMotion) {
@@ -539,7 +636,8 @@ export class ParkScenery {
     }
 
     const duration = walks.reduce((sum, walk) => sum + walk.duration, 0);
-    let time = (this.seconds + walks[0].arrival + (index * duration) / count) % duration;
+    let time =
+      (walkingTime ?? this.seconds + walks[0].arrival + (index * duration) / count) % duration;
     let visit = walks[0];
     for (const walk of walks) {
       visit = walk;

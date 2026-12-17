@@ -43,6 +43,22 @@
   background: #d5ead2;
   color: #285b27;
 }
+.park-operations__traffic {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  color: var(--park-panel-muted, #526951);
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.park-operations__traffic strong {
+  color: var(--park-panel-ink, #234c32);
+}
+.park-operations__traffic p {
+  flex-basis: 100%;
+}
 .park-operations__numbers {
   display: flex;
   gap: 24px;

@@ -256,7 +256,8 @@ export default function RepeatSynthesisPanel({ growthReturnPath }: { growthRetur
                 );
               })}
               <p className="hybrid-detail">
-                행복 30 이상 · 허기 80 이하. 합성 후에도 원종은 남아요.
+                행복 30 이상 · 허기 80 이하. 합성에 실패해도 두 원종은 남아요. 결과를 받은 뒤에
+                방생할 수 있어요.
               </p>
             </div>
           </div>

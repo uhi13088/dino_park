@@ -3,14 +3,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PropsWithChildren } from 'react';
 import type { ParkOperationsResponse } from '@dino-park/shared';
-import { api } from '../client';
-import { queryKeys, useSetParkOpen } from './index';
+import { api, tokenManager } from '../client';
+import { queryKeys, useParkOperations, useSetParkOpen } from './index';
 
 const opened: ParkOperationsResponse = {
   isOpen: true,
   canOpen: true,
   openingRequirements: [],
-  ticketPrice: 20,
+  ticketPrice: 3,
   visitorsPerMinute: 12,
   demandPerMinute: 19.5,
   capacity: 12,
@@ -26,7 +26,63 @@ const opened: ParkOperationsResponse = {
   viewingPlatform: null,
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('park operations polling', () => {
+  it.each([
+    { delay: -10, interval: 1000 },
+    { delay: 2250, interval: 2250 },
+    { delay: 8800, interval: 5000 },
+    { delay: null, interval: 5000 },
+  ])('polls after $interval ms for a $delay ms ticket delay', async ({ delay, interval }) => {
+    vi.useFakeTimers();
+    vi.spyOn(tokenManager, 'isAuthenticated').mockReturnValue(true);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const at = 10000;
+    queryClient.setQueryData(queryKeys.currency(), { gold: opened.gold });
+    queryClient.setQueryData<ParkOperationsResponse>(queryKeys.parkOperations(), {
+      ...opened,
+      harbor: {
+        level: 1,
+        shipSize: 'small',
+        shipCount: 1,
+        seatsPerShip: 108,
+        roundTripSeconds: 180,
+        visitorsPerMinute: 36,
+        upgrade: null,
+        traffic: {
+          at,
+          nextTicketAt: delay === null ? null : at + delay,
+          waiting: 1,
+          approaching: 0,
+          voyages: [],
+          visits: [],
+        },
+      },
+    });
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ ...opened, gold: 9901 });
+    const { unmount } = renderHook(() => useParkOperations(), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(interval - 1);
+    });
+    expect(get).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(queryKeys.currency())).toEqual({ gold: 9900 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(get).toHaveBeenCalledOnce();
+    expect(queryClient.getQueryData(queryKeys.currency())).toEqual({ gold: 9901 });
+    unmount();
+    queryClient.clear();
+  });
+});
 
 describe('park operation mutations', () => {
   it('cancels an older heartbeat before opening and keeps the confirmed server balance', async () => {

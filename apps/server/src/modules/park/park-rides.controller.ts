@@ -10,7 +10,12 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import { PARK_LEADER_IDS, type ParkFirstParcelOfferId, type ParkLeaderId } from '@dino-park/shared';
+import {
+  type ParkBranchRequest,
+  PARK_LEADER_IDS,
+  type ParkFirstParcelOfferId,
+  type ParkLeaderId,
+} from '@dino-park/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ParkRidesService } from './park-rides.service';
@@ -49,6 +54,15 @@ class PurchaseIslandParcelDto {
   @IsString() @MinLength(1) @MaxLength(96) parcelId!: string;
 }
 
+class BranchDto extends PurchaseIslandParcelDto implements ParkBranchRequest {
+  @IsIn(['buy', 'build', 'assign', 'open', 'close']) action!: ParkBranchRequest['action'];
+  @IsInt() @Min(0) revision!: number;
+  @IsInt() @Min(0) quotedGold!: number;
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['jeep', 'bus'])
+  vehicle?: ParkBranchRequest['vehicle'];
+}
+
 @ApiTags('parks')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -67,6 +81,11 @@ export class ParkRidesController {
   @Post('parcels/starter')
   purchaseStarterParcel(@CurrentUser('id') userId: string, @Body() dto: PurchaseFirstParcelDto) {
     return this.parcels.purchaseStarter(userId, dto);
+  }
+
+  @Post('parcels/branch')
+  changeBranch(@CurrentUser('id') userId: string, @Body() dto: BranchDto) {
+    return this.parcels.changeBranch(userId, dto);
   }
 
   @Post('parcels/island')

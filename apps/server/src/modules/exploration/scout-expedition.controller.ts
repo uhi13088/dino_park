@@ -1,14 +1,37 @@
 import { CollectionDto } from '../park/park-collection';
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { HybridQuoteDto } from '../experimental-hybrid/experimental-hybrid.controller';
-import { IsUUID, Length, IsInt, IsNotEmpty, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsUUID,
+  Length,
+  IsInt,
+  IsNotEmpty,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ScoutExpeditionService } from './scout-expedition.service';
 
-class DispatchScoutDto {
+class TrainScoutDto {
+  @IsString() @IsNotEmpty() @MaxLength(96) scoutId!: string;
+  @IsInt() @Min(2) @Max(3) targetLevel!: number;
+}
+
+class ScoutDiscoveryDto {
   @IsString() @IsNotEmpty() @MaxLength(96) scoutId!: string;
   @IsString() @IsNotEmpty() @MaxLength(120) spotId!: string;
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  focusSpeciesId?: string;
+}
+
+class DispatchScoutDto extends ScoutDiscoveryDto {
   @IsString() @IsNotEmpty() @MaxLength(120) missionId!: string;
 }
 
@@ -61,6 +84,15 @@ export class ScoutExpeditionController {
 
   @Post('hire') hire(@CurrentUser('id') userId: string, @Body() dto: HireScoutDto) {
     return this.service.hire(userId, dto.slot);
+  }
+
+  @Post('train') train(@CurrentUser('id') userId: string, @Body() dto: TrainScoutDto) {
+    return this.service.train(userId, dto);
+  }
+
+  @Post('discovery/estimate')
+  discoveryEstimate(@CurrentUser('id') userId: string, @Body() dto: ScoutDiscoveryDto) {
+    return this.service.estimateDiscovery(userId, dto);
   }
 
   @Post('dispatch') dispatch(@CurrentUser('id') userId: string, @Body() dto: DispatchScoutDto) {

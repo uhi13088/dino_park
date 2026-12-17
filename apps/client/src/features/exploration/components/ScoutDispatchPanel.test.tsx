@@ -1,15 +1,25 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SCOUT_MISSIONS, SCOUT_REGIONS } from '@dino-park/game-data';
-import type { ScoutExpeditionState } from '@dino-park/shared';
+import {
+  SCOUT_MISSIONS,
+  SCOUT_REGIONS,
+  freeSurveyOdds,
+  getFreeSurveySpot,
+} from '@dino-park/game-data';
+import type {
+  ScoutExpeditionState,
+  ScoutDiscoveryRequest,
+  ScoutDiscoveryEstimate,
+} from '@dino-park/shared';
 import ScoutDispatchPanel from './ScoutDispatchPanel';
 
 vi.mock('@/api/queries/parkRecovery', () => ({ useParkRecovery: () => ({}) }));
 
-const mocks = vi.hoisted(() => ({ query: vi.fn(), mutate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), mutate: vi.fn(), estimate: vi.fn() }));
 vi.mock('@/api/queries/scoutExpedition', () => ({
   useScoutExpedition: mocks.query,
+  useDiscoveryEstimate: mocks.estimate,
   useScoutAction: () => ({ isPending: false, mutate: mocks.mutate }),
 }));
 
@@ -41,6 +51,7 @@ function openMap(
   requestedMission?: string,
   stage?: string,
   requestedSpot?: string,
+  requestedCandidate?: string,
 ) {
   mocks.query.mockReturnValue({ data: { ...initial, ...state }, dataUpdatedAt: Date.now() });
   render(
@@ -48,6 +59,7 @@ function openMap(
       <ScoutDispatchPanel
         requestedMission={requestedMission}
         requestedSpot={requestedSpot}
+        requestedCandidate={requestedCandidate}
         stage={stage}
         growthReturnPath={stage ? `/park?panel=growth&stage=${stage}` : undefined}
       />
@@ -334,5 +346,197 @@ describe('scout dispatch map', () => {
     );
 
     expect(screen.getByRole('status').textContent?.includes('성장 목표 반영')).toBe(tracked);
+  });
+});
+
+const canyon = 'submarine-canyon';
+const freeMission = 'discovery:' + canyon;
+function showCanyonQuote({ scoutId, spotId, focusSpeciesId }: ScoutDiscoveryRequest) {
+  const spot = getFreeSurveySpot(spotId)!;
+  const odds = freeSurveyOdds(spotId, 3, 3, [], focusSpeciesId);
+  const data: ScoutDiscoveryEstimate = {
+    scoutId,
+    spotId,
+    focusSpeciesId,
+    researchLevel: 3,
+    canFocus: true,
+    gold: spot.gold,
+    fuel: spot.fuel,
+    seconds: focusSpeciesId ? 5280 : 4200,
+    candidates: spot.candidates.map(({ speciesId, weight }, index) => ({
+      speciesId,
+      baseBasisPoints: weight,
+      basisPoints: odds[index],
+    })),
+  };
+  return { data };
+}
+
+describe('free discovery surveys', () => {
+  const scout = { ...initial.scouts[0], searchLevel: 3 };
+  it('shows the common and species unlock conditions separately for a designated target', () => {
+    openMap({}, 'gene-target-coelophysis');
+    expect(screen.getByText('해금 조건')).toBeVisible();
+    expect(screen.getByText('공통 진행 · 첫 스테고케라톱스 수령')).toBeVisible();
+    expect(screen.getByText('이 종의 연구 · 일반 육식 원종 조사 Lv.2')).toBeVisible();
+    expect(mocks.estimate).not.toHaveBeenCalled();
+  });
+  it('opens a candidate from the codex, shows the actual estimated rates, and pays for one focused trip', () => {
+    mocks.estimate.mockImplementation(showCanyonQuote);
+    openMap({ scouts: [scout] }, freeMission, undefined, canyon, 'helicoprion');
+    expect(screen.getByRole('heading', { name: '해저 협곡' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '자유 조사' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const list = screen.getByRole('list', { name: '자유 조사 발견 후보' });
+    const first = within(list).getAllByRole('listitem')[0];
+    expect(first).toHaveTextContent('헬리코프리온');
+    expect(first).toHaveTextContent('1.5%');
+    expect(within(first).getByRole('link', { name: '헬리코프리온 도감' })).toHaveAttribute(
+      'href',
+      '/dinosaur?species=helicoprion',
+    );
+    expect(screen.getByText('1시간 10분')).toBeVisible();
+    fireEvent.change(screen.getByRole('combobox', { name: /집중 추적/ }), {
+      target: { value: 'helicoprion' },
+    });
+    expect(first).toHaveTextContent('10%');
+    expect(screen.getByText('1시간 28분')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '자유 조사 파견' }));
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      {
+        kind: 'dispatch',
+        request: {
+          scoutId: scout.id,
+          spotId: canyon,
+          missionId: freeMission,
+          focusSpeciesId: 'helicoprion',
+        },
+      },
+      expect.anything(),
+    );
+  });
+  it('excludes locked candidates from tracking and refuses payment for an empty result', () => {
+    const { data } = showCanyonQuote({ scoutId: scout.id, spotId: canyon });
+    mocks.estimate.mockReturnValue({
+      data: {
+        ...data,
+        candidates: data.candidates.map((c) => ({
+          ...c,
+          basisPoints: 0,
+          baseBasisPoints: 0,
+          blockedReason: '탐색력 Lv.3이 필요해요.',
+        })),
+      },
+    });
+    openMap({}, freeMission, undefined, canyon);
+    expect(screen.getByText('현재 발견 가능한 종이 없어요.')).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: /집중 추적/ })).toBeNull();
+    expect(screen.getByRole('button', { name: '자유 조사 파견' })).toBeDisabled();
+    expect(screen.getAllByText('0%')).toHaveLength(10);
+    fireEvent.click(screen.getByRole('button', { name: '지정 조사' }));
+    expect(screen.getByText('틸로사우루스 알 1개')).toBeVisible();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+  it('books the next survey against the correct active assignment', () => {
+    mocks.estimate.mockImplementation(showCanyonQuote);
+    openMap({
+      scouts: [
+        {
+          ...scout,
+          assignment: {
+            id: 'paid',
+            spotId: canyon,
+            missionId: freeMission,
+            readyAt: '2026-11-22T12:05:00Z',
+            reward: { type: 'report', title: '자유 조사' },
+            discovery: { candidates: [{ speciesId: 'tylosaurus', basisPoints: 10000 }] },
+          },
+        },
+      ],
+    });
+    expect(screen.getByText('해저 협곡 · 자유 조사')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '다음 파견 예약' }));
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      {
+        kind: 'reserve',
+        request: {
+          scoutId: scout.id,
+          spotId: canyon,
+          missionId: freeMission,
+          afterAssignmentId: 'paid',
+        },
+      },
+      expect.anything(),
+    );
+  });
+  it('shows the actual awarded egg and links to the hatching queue and species entry', () => {
+    openMap({
+      lastReport: {
+        id: 'paid',
+        spotId: canyon,
+        missionId: freeMission,
+        readyAt: initial.serverNow,
+        reward: { type: 'egg', speciesId: 'helicoprion', hatchSeconds: 14400 },
+        discovery: {
+          focusSpeciesId: 'helicoprion',
+          candidates: [{ speciesId: 'helicoprion', basisPoints: 1000 }],
+        },
+      },
+    });
+    const report = screen.getByRole('status');
+    expect(report).toHaveTextContent('헬리코프리온 알 1개');
+    expect(within(report).getByRole('link', { name: '도감' })).toHaveAttribute(
+      'href',
+      '/dinosaur?species=helicoprion',
+    );
+    expect(within(report).getByRole('link', { name: '부화 확인' })).toHaveAttribute(
+      'href',
+      '#expedition-hatching',
+    );
+  });
+  it('locates a new species by its English name and sends training for the selected scout', () => {
+    openMap({
+      scouts: [
+        {
+          ...initial.scouts[0],
+          training: { targetLevel: 2, labLevel: 5, gold: 2000, seconds: 1800 },
+        },
+      ],
+    });
+    fireEvent.click(screen.getByText('공룡 이름으로 스팟 찾기'));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Helicoprion' } });
+    expect(screen.getByRole('link', { name: /헬리코프리온 · 깊은 바다/ })).toHaveAttribute(
+      'href',
+      '/exploration?mission=discovery%3Asubmarine-canyon&spot=submarine-canyon&candidate=helicoprion',
+    );
+    fireEvent.click(screen.getByText('탐색력 훈련 · Lv.1 → Lv.2'));
+    expect(screen.getByText('DNA 연구소 Lv.5 · 2,000골드 · 30분')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '정찰대원 훈련 시작' }));
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      { kind: 'train', request: { scoutId: scout.id, targetLevel: 2 } },
+      expect.anything(),
+    );
+  });
+  it('removes scouts in training from designated dispatch', () => {
+    openMap({
+      scouts: [
+        {
+          ...initial.scouts[0],
+          training: {
+            targetLevel: 2,
+            labLevel: 5,
+            gold: 2000,
+            seconds: 1800,
+            endsAt: '2026-11-22T12:30:00Z',
+          },
+        },
+      ],
+      missions: { 'first-iguanodon-v1': {} },
+    });
+    expect(screen.getByRole('button', { name: '탐험가 파견' })).toBeDisabled();
+    expect(screen.getByText(/Lv.2 훈련/)).toBeVisible();
   });
 });

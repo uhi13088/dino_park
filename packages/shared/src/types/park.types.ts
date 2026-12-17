@@ -14,12 +14,41 @@ export interface UpgradeParkHarborRequest {
   targetLevel: ParkHarborUpgradeLevel;
 }
 
+/** Ship and seat together identify a passenger until their visit ends. Times are server Unix ms. */
+export interface ParkVoyage {
+  departAt: number;
+  ship: number;
+  count: number;
+  processed: number;
+  intervalMs: number;
+}
+
+export interface ParkGateVisit {
+  departAt: number;
+  seat: number;
+  enteredAt: number;
+  leavesAt: number;
+  price: number;
+}
+
+export interface ParkGateTraffic {
+  at: number;
+  voyages: ParkVoyage[];
+  visits: ParkGateVisit[];
+  waiting: number;
+  approaching: number;
+  nextTicketAt: number | null;
+}
+
 export interface ParkHarborResponse {
+  traffic?: ParkGateTraffic;
   level: ParkHarborLevel;
   shipSize: 'small' | 'large';
   shipCount: number;
   seatsPerShip: number;
   roundTripSeconds: number;
+  /** Elapsed time since the park opened, supplied only during its first minute. */
+  openingElapsedSeconds?: number;
   visitorsPerMinute: number;
   upgrade: {
     targetLevel: ParkHarborUpgradeLevel;

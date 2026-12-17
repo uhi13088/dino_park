@@ -217,6 +217,7 @@ export default function ExplorationPage() {
           <ScoutDispatchPanel
             requestedMission={requestedMission}
             requestedSpot={requestedSpot}
+            requestedCandidate={params.get('candidate')}
             stage={requestedStage}
             canSynthesize={canSynthesize}
             canRepeat={canRepeat}

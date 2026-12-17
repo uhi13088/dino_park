@@ -17,6 +17,7 @@ import { getExpeditionEnergy } from '../exploration/expedition-state';
 import { scoutAbilities, scoutMissionBlock } from '../exploration/scout-mission.rules';
 import { loadScoutWorld } from '../exploration/scout-world';
 import { admissionSnapshot, type AdmissionDinosaur } from './park-admission.logic';
+import { setFirstSailing } from './park-harbor.logic';
 import { ParkOperationsService } from './park-operations.service';
 import {
   STARTER_RECOVERY_FEED_FLAG,
@@ -264,6 +265,7 @@ export class ParkRecoveryService {
         where: { id: park.id },
         data: {
           recoveryOpening: opening,
+          harborService: setFirstSailing(park.harborService, null),
           ...(park.recoveryLoan !== null && {
             recoveryLoan: closeRecoveryRepayment(park.recoveryLoan),
           }),
@@ -324,6 +326,7 @@ export class ParkRecoveryService {
         where: { id: park.id },
         data: {
           recoveryOpening: Prisma.DbNull,
+          harborService: setFirstSailing(park.harborService, at),
           isOpen: true,
           visitorRemainder: 0,
           visitorDepartures: [],

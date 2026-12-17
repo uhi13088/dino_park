@@ -4,7 +4,14 @@ import { earnSupport } from '../great-figure/support-work';
 import { effectOf, researchAt, groupCareLimits } from '@dino-park/game-data';
 import { ResourcesService } from '../resources/resources.service';
 import { keeperRoundAt, readHabitatEnrichment } from '../park/park-habitat-enrichment.logic';
-import { giantPastureLevel, habitatMatchesSpecies } from '@dino-park/game-data';
+import {
+  AVIARY_ID,
+  MARINE_AQUARIUM_TYPE_ID,
+  MARINE_CARE_RESEARCH_ID,
+  giantPastureLevel,
+  habitatMatchesSpecies,
+  minimumHabitatLevel,
+} from '@dino-park/game-data';
 import { recordParkActions } from '../park/late-guide-progress';
 import {
   Injectable,
@@ -32,7 +39,6 @@ import {
   STARTER_PARK,
   getBuildingById,
   getChapterById,
-  getSynthesisRecipe,
   readExperimentalHybridIdentity,
   resolveDinosaurSpecies,
 } from '@dino-park/game-data';
@@ -54,6 +60,8 @@ import { priorCareActivitiesBeforeRelease } from '../great-figure/great-figure-c
 import { syncFigureQualifications } from '../great-figure/great-figure-qualification';
 import {
   activeAt,
+  admissionAtTile,
+  completedOperatingLevel,
   admissionResearch,
   giantPastureIssue,
   admissionSnapshot,
@@ -81,7 +89,11 @@ import {
   projectExhibitCrowd,
   projectedExhibitDinosaur,
 } from '../park/exhibit-placement.logic';
-import { safariContainsDinosaur, safariReservedTiles } from '../park/park-safari-state';
+import {
+  readSafariState,
+  safariContainsDinosaur,
+  safariReservedTiles,
+} from '../park/park-safari-state';
 import { habitatFenceCuts, parkFenceCutTiles } from '../park/park-fence-state';
 import { worldEnrichment } from '../park/park-habitat-enrichment.logic';
 import {
@@ -172,6 +184,30 @@ export function assessPlacement(
   const habitat = habitatAt(world.buildings, tile);
   if (habitat && worldEnrichment(habitat).some(({ x, y }) => x === tile.x && y === tile.y))
     return blockedDinosaurPlacement('환경 오브젝트가 없는 칸을 골라주세요.');
+  const species = resolveDinosaurSpecies(dinosaur);
+  if (
+    !hybrid &&
+    (species?.category === DinosaurCategory.PTEROSAUR ||
+      species?.category === DinosaurCategory.MARINE)
+  ) {
+    const marine = species.category === DinosaurCategory.MARINE;
+    const facility = marine ? '해양관' : '익룡 돔';
+    if (habitat?.typeId !== (marine ? MARINE_AQUARIUM_TYPE_ID : AVIARY_ID))
+      return blockedDinosaurPlacement(`${facility} 안에 배치해주세요.`);
+    const levels = researchAt(world.technologyResearch, at);
+    if (!levels.get(marine ? MARINE_CARE_RESEARCH_ID : 'care-aerial'))
+      return blockedDinosaurPlacement(
+        `${marine ? '해양 생물' : '익룡'} 사육 Lv.1 연구를 먼저 완료하세요.`,
+      );
+    const required = minimumHabitatLevel(species, habitat.typeId);
+    if (!required || completedOperatingLevel(habitat, at) < required) {
+      return blockedDinosaurPlacement(
+        required
+          ? `${facility} 시설 Lv.${required} 이상이 필요해요.`
+          : `이 종과 맞는 ${facility}을 선택해주세요.`,
+      );
+    }
+  }
   const issue =
     parkFencePlacementIssue(world.fenceLayout, habitat, tile) ??
     buildingPlacementObstacle(world.buildings, tile) ??
@@ -483,9 +519,19 @@ export class DinosaurService {
     let exhibited: PersistedDinosaur[] = [];
     let targetStress: number | undefined;
     if (willBeInPark) {
+      const safariIds = park.safariLayout
+        ? readSafariState(park.safariLayout).layout.zones.carnivore.dinosaurIds
+        : [];
       const [parkBuildings, dinosaurs] = await Promise.all([
         tx.building.findMany({ where: { parkId: park.id } }),
-        tx.dinosaur.findMany({ where: { parkId: park.id, isInPark: true } }),
+        tx.dinosaur.findMany({
+          where: {
+            parkId: park.id,
+            ...(safariIds.length
+              ? { OR: [{ isInPark: true }, { id: { in: safariIds } }] }
+              : { isInPark: true }),
+          },
+        }),
       ]);
       buildings = parkBuildings;
       exhibited = dinosaurs;
@@ -497,8 +543,10 @@ export class DinosaurService {
       );
       const issue = welfareBlockReason(welfare);
       if (issue) throw new BadRequestException(issue);
-      targetStress = welfare?.occupants.find(
-        ({ speciesId }) => speciesId === dinosaur.speciesId,
+      targetStress = welfare?.occupants.find((occupant) =>
+        occupant.dinosaurId
+          ? occupant.dinosaurId === dinosaurId
+          : occupant.speciesId === dinosaur.speciesId,
       )?.targetStress;
     }
     // Resume the care clock from this placement without counting the wait as a feeding.
@@ -1020,7 +1068,7 @@ export class DinosaurService {
     if (!dinosaur) throw new NotFoundException('보유한 공룡을 찾을 수 없어요.');
     const at = Date.now();
     const world = { ...park, recoveryOpening: null };
-    const before = admissionSnapshot(world, at);
+    const before = admissionAtTile(world, at, tile);
     const welfare = isParkTile(tile, world)
       ? assessPlacement(world, dinosaur, tile, at)
       : blockedDinosaurPlacement('파크 안의 잔디 칸을 선택해주세요.');
@@ -1030,7 +1078,7 @@ export class DinosaurService {
     const dinosaurs = park.dinosaurs.map((other) =>
       other.id === dinosaurId ? projectedExhibitDinosaur(dinosaur, park, tile, at) : other,
     );
-    const after = admissionSnapshot({ ...world, dinosaurs }, at);
+    const after = admissionAtTile({ ...world, dinosaurs }, at, tile);
     const habitat = habitatAt(park.buildings, tile);
     let explanation: string | null = null;
     if (!after.exhibitedDinosaurIds.includes(dinosaurId)) {
@@ -1170,29 +1218,17 @@ export class DinosaurService {
         throw new BadRequestException('복구 전시의 공룡은 일반 운영을 재개한 뒤 옮길 수 있어요.');
       if (safariContainsDinosaur(stillOwned.park?.safariLayout, dinosaurId))
         throw new BadRequestException('사파리에서 이 공룡을 대기로 옮긴 뒤 방생해주세요.');
-      const category = resolveDinosaurSpecies(stillOwned)?.category;
-      if (category && category !== DinosaurCategory.HERBIVORE)
-        await syncFigureQualifications(tx, userId);
-      if (
-        getSynthesisRecipe(FIRST_HYBRID_SPECIES_ID)?.parentSpeciesIds.includes(stillOwned.speciesId)
-      ) {
-        const where = {
-          parkId: stillOwned.parkId,
-          claimedAt: null,
-          parentIds: { has: dinosaurId },
-        };
-        const [first, repeat] = await Promise.all([
-          tx.firstSynthesisJob.findFirst({ where, select: { parkId: true } }),
-          tx.repeatSynthesisJob.findFirst({ where, select: { parkId: true } }),
-        ]);
-        if (first || repeat)
-          throw new BadRequestException('합성 결과를 수령한 뒤 원종을 방생할 수 있어요.');
-      }
-      const experiment = await tx.experimentalHybridJob.findFirst({
-        where: { parkId: stillOwned.parkId, claimedAt: null, parentIds: { has: dinosaurId } },
-        select: { id: true },
-      });
-      if (experiment)
+      const where = {
+        parkId: stillOwned.parkId,
+        claimedAt: null,
+        parentIds: { has: dinosaurId },
+      };
+      const [first, repeat, experiment] = await Promise.all([
+        tx.firstSynthesisJob.findFirst({ where, select: { parkId: true } }),
+        tx.repeatSynthesisJob.findFirst({ where, select: { parkId: true } }),
+        tx.experimentalHybridJob.findFirst({ where, select: { parkId: true } }),
+      ]);
+      if (first || repeat || experiment)
         throw new BadRequestException('합성 결과를 수령한 뒤 원종을 방생할 수 있어요.');
       if (stillOwned.speciesId === FIRST_HYBRID_SPECIES_ID) {
         const synthesis = await tx.firstSynthesisJob.findFirst({
@@ -1202,6 +1238,9 @@ export class DinosaurService {
         if (synthesis)
           throw new BadRequestException('첫 전시를 마친 뒤 이 공룡을 방생할 수 있어요.');
       }
+      const category = resolveDinosaurSpecies(stillOwned)?.category;
+      if (category && category !== DinosaurCategory.HERBIVORE)
+        await syncFigureQualifications(tx, userId);
       await tx.dinosaurCollection.upsert({
         where: { parkId_speciesId: { parkId: dinosaur.parkId, speciesId: dinosaur.speciesId } },
         create: {

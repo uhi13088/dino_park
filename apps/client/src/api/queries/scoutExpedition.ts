@@ -4,7 +4,10 @@ import type {
   ExperimentalHybridStart,
   HireScoutRequest,
   ReserveScoutRequest,
+  ScoutDiscoveryEstimate,
+  ScoutDiscoveryRequest,
   ScoutExpeditionState,
+  TrainScoutRequest,
 } from '@dino-park/shared';
 import { api, tokenManager } from '../client';
 import { queryKeys } from './index';
@@ -19,6 +22,7 @@ export type ScoutAction =
   | { kind: 'survey'; request: ExperimentalHybridStart & { signature: string; scoutId: string } }
   | { kind: 'survey-claim' | 'survey-cancel'; id: string }
   | { kind: 'hire'; request: HireScoutRequest }
+  | { kind: 'train'; request: TrainScoutRequest }
   | { kind: 'dispatch'; request: DispatchScoutRequest }
   | { kind: 'reserve'; request: ReserveScoutRequest }
   | { kind: 'claim'; id: string };
@@ -31,6 +35,18 @@ export function useScoutExpedition(enabled = true) {
     staleTime: 2500,
     refetchOnMount: 'always',
     refetchInterval: 12000,
+  });
+}
+
+export function useDiscoveryEstimate(request: ScoutDiscoveryRequest | undefined) {
+  return useQuery({
+    queryKey: [...scoutKey, 'discovery', request],
+    enabled: !!request && tokenManager.isAuthenticated(),
+    queryFn: ({ signal }) =>
+      api.post<ScoutDiscoveryEstimate>(endpoint + '/discovery/estimate', request, { signal }),
+    staleTime: 0,
+    refetchInterval: 12000,
+    retry: false,
   });
 }
 
@@ -50,6 +66,8 @@ export function useScoutAction() {
         );
       if (action.kind === 'hire')
         return api.post<ScoutExpeditionState>(`${endpoint}/hire`, action.request);
+      if (action.kind === 'train')
+        return api.post<ScoutExpeditionState>(`${endpoint}/train`, action.request);
       if (action.kind === 'dispatch')
         return api.post<ScoutExpeditionState>(`${endpoint}/dispatch`, action.request);
       if (action.kind === 'reserve')
@@ -63,6 +81,7 @@ export function useScoutAction() {
       for (const key of [queryKeys.currency(), queryKeys.parkRecovery(), resourcesQueryKey])
         void client.invalidateQueries({ queryKey: key });
       for (const key of [
+        [...scoutKey, 'discovery'],
         ['experimental-hybrids'],
         ['experimental-hybrid-quote'],
         ['survey-estimate'],
@@ -70,6 +89,7 @@ export function useScoutAction() {
         void client.invalidateQueries({ queryKey: key });
       if (action.kind === 'claim' || action.kind === 'survey-claim') {
         for (const key of [
+          queryKeys.dinosaurCodex(),
           queryKeys.firstExpedition(),
           queryKeys.hatching,
           queryKeys.explorationList(),

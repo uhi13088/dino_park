@@ -96,6 +96,7 @@ def catalog_data():
     script = ("const g=require('./packages/game-data/dist/index.js');"
               "const s=require('./packages/shared/dist/index.js');"
               "process.stdout.write(JSON.stringify({recipes:g.SYNTHESIS_RECIPES,rules:g.SYNTHESIS_RULES,"
+              "giantPermits:Object.fromEntries(g.DINOSAUR_DATA.map(d=>[d.id,g.giantPermit(d)])),"
               "materials:s.ResearchMaterial,qualities:s.MaterialQuality,initialGrid:s.INITIAL_GRID_SIZE}));")
     extra = json.loads(subprocess.check_output(["node", "-e", script], cwd=ROOT, text=True))
     return {**catalog, **extra}, provenance
@@ -199,13 +200,13 @@ LIVE_EFFECTS = {
     "care-giant":[
         "초대형 초식공룡을 전시할 수 있다. 넓힌 초원 안에 가로와 세로가 네 칸씩 이어지는 빈자리가 필요하다.",
         "초대형 육식공룡도 전시할 수 있다. 종에 맞는 서식지와 넉넉한 공간을 준비한다.",
-        "초대형 익룡과 해양 생물, 하이브리드도 전시할 수 있다. 필요한 환경 연구와 서식지 크기는 종마다 다르다.",
+        "초대형 익룡과 해양 생물, 하이브리드도 전시할 수 있다. 초대형 익룡은 익룡 돔 5단계에 한 마리까지 들어간다.",
     ],
     **{key:[permission,"이 환경에 전시한 공룡의 유지비를 추가로 5% 절약한다.","이 환경에 전시한 공룡의 유지비를 추가로 10% 절약한다."] for key,permission in {
         "care-desert":"사막 서식지를 지어 오우라노사우루스와 코엘로피시스를 전시할 수 있다.",
         "care-glacier":"빙하 서식지를 지어 에드몬토사우루스, 파키케팔로사우루스, 유타랩터를 전시할 수 있다.",
         "care-volcanic":"화산 서식지를 지어 케라토사우루스, 마준가사우루스, 카르노타우루스, 아크로칸토사우루스를 전시할 수 있다.",
-        "care-aerial":"익룡 돔을 지을 수 있다. 초대형 익룡을 전시하려면 거대종 사육 Lv.3도 필요하다.",
+        "care-aerial":"익룡 돔을 지을 수 있다. 초대형 익룡을 전시하려면 돔을 5단계로 넓히고 거대종 사육 Lv.3을 완료한다.",
         "care-marine":"해양관을 지을 수 있다. 초대형 해양 생물을 전시하려면 거대종 사육 Lv.3도 필요하다.",
     }.items()},
 
@@ -229,7 +230,7 @@ LIVE_EFFECTS = {
     "ops-land": ["섬 부지 매입비 "+str(4*i)+"% 절약" for i in range(1,6)],
     "ops-comfort": "관람길 편의시설이 동시에 받는 손님 {v}% 증가",
     "ops-exhibitions": ["초식 친구들 전시를 열면 관람 수요 3% 증가", "거인의 발자국 전시를 열면 관람 수요 6% 증가", "두 테마 중 운영 중인 전시의 관람 수요 10% 증가"],
-    "ops-offline": "비접속 입장 비율 {v}%p 증가",
+    "ops-offline": "비접속 입장 비율에 {v}%p 가산 후 3으로 나눔 (최대 평소의 ⅓)",
     "ops-procurement":"일반 자재 구입 단가 {v}% 할인",
     "ops-flow":"평균 관람 시간 {v}초",
     "ops-view-facilities":"관람대 최대 {v}곳 건설",
@@ -254,7 +255,28 @@ LIVE_EFFECTS = {
     "gene-synthesis-budget":"반복·실험 합성 골드 {v}% 절약",
     "gene-culture":"반복·실험 합성 시간 {v}% 단축",
 }
+@lru_cache(None)
+def target_names():
+    # Terrestrial targets in the technology table and additional coastal and
+    # cliff missions all unlock through the same research ranks.
+    houses = marked_table((ROOT / 'docs/current/buildings.md').read_text(), 'housing', 'species')
+    names = {h['id']: h['name'] for h in houses}
+    targets = {}
+    for node_id, definition in STRUCTURED.items():
+        if definition['kind'] == 'natural_species_mission_unlock':
+            for row in definition['levels']:
+                targets[node_id, row['level']] = [names[k] for k in row['contract']['new_unlocks']]
+    extra = marked_table((ROOT / 'docs/current/dinosaur-acquisition.md').read_text(), 'acquisition', 'extra-natural-targets')
+    for item in extra:
+        node_id, level = item['required_research'].split(':')
+        targets[node_id, int(level)].append(names[item['species']])
+    return targets
+
+
 def player_effect(node_id, row):
+    if REGISTRY.get(node_id, {}).get('kind') == 'natural_species_mission_unlock':
+        names = target_names()[node_id, row['level']]
+        return '지정 조사에 ' + '·'.join(names) + ' 추가. 해당 스팟에 파견해 선택한 종의 알 1개를 받는다.'
     template=LIVE_EFFECTS.get(node_id)
     if isinstance(template,list):
         return template[row["level"]-1]

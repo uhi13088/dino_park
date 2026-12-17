@@ -163,7 +163,7 @@ describe('park projects after level 50', () => {
     });
     expect(quote(62500)).toMatchObject({
       label: '연구소 Lv.12 강화',
-      reason: expect.stringContaining('48,000'),
+      reason: expect.stringContaining('47,000'),
     });
   });
 

@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { minimumHabitatLevel } from '@dino-park/game-data';
 import {
   FIRST_HYBRID_HABITAT_ID,
   FIRST_HYBRID_SPECIES_ID,
@@ -9,9 +10,11 @@ import {
 } from '@dino-park/shared';
 import {
   activeAt,
-  admissionSnapshot,
+  admissionAtTile,
+  type admissionSnapshot,
   contains,
   dinosaurCareCheckpoint,
+  giantPastureIssue,
   type AdmissionWorld,
   type Tile,
 } from '../park/park-admission.logic';
@@ -28,13 +31,10 @@ export function experimentalPlacementIssue(
   tile: Tile,
   at: number,
 ): string | null {
-  const habitat = world.buildings.find(
-    (building) =>
-      contains(building, tile) &&
-      hybrid.species.habitat.includes(building.typeId.replace(/^habitat-/, '')),
-  );
-  if (!habitat || !activeAt(habitat, at)) return '공룡에 맞는 완공된 서식지 안에 배치해주세요.';
-  return null;
+  const habitat = habitatAt(world.buildings, tile);
+  if (!habitat || !minimumHabitatLevel(hybrid.species, habitat.typeId) || !activeAt(habitat, at))
+    return '공룡에 맞는 완공된 서식지 안에 배치해주세요.';
+  return giantPastureIssue(world, hybrid.species, habitat, at);
 }
 
 export function hybridPlacementIssue(world: AdmissionWorld, tile: Tile, at: number): string | null {
@@ -42,8 +42,8 @@ export function hybridPlacementIssue(world: AdmissionWorld, tile: Tile, at: numb
     (building) => building.typeId === FIRST_HYBRID_HABITAT_ID && contains(building, tile),
   );
   if (!habitat || !activeAt(habitat, at)) return '완공된 초식 하이브리드 서식지 안에 배치해주세요.';
-  if (!world.isOpen) return '파크를 개장한 뒤 관람객에게 소개해주세요.';
-  const snapshot = admissionSnapshot(world, at);
+  const snapshot = admissionAtTile(world, at, tile);
+  if (!world.isOpen && !snapshot.isBranch) return '파크를 개장한 뒤 관람객에게 소개해주세요.';
   if (!snapshot.connectedPlatformIds.length || !snapshot.connectedHabitatIds.includes(habitat.id))
     return '입구에서 관람대와 서식지까지 길을 이어주세요.';
   return null;
@@ -72,7 +72,8 @@ export function previewHybridExhibit(
   )
     throw new NotFoundException('보유 중인 스테고케라톱스 두 마리를 찾을 수 없어요.');
 
-  const before = rates(admissionSnapshot(world, at));
+  const destination = { x: current.positionX, y: current.positionY };
+  const before = rates(admissionAtTile(world, at, destination));
   const unavailable = (reason: string, proposed: HybridExhibitRate | null = null) => ({
     preview: { current: before, proposed, unavailableReason: reason },
     destination: null,
@@ -81,7 +82,6 @@ export function previewHybridExhibit(
   if (candidate.isInPark)
     return unavailable('두 개체가 모두 전시 중이에요. 현재 배치에서는 입장 예상이 같아요.', before);
 
-  const destination = { x: current.positionX, y: current.positionY };
   const habitat = habitatAt(world.buildings, destination);
   const withdrawn = world.dinosaurs.map((dinosaur) =>
     dinosaur.id === currentId ? { ...dinosaur, isInPark: false } : dinosaur,
@@ -122,7 +122,7 @@ export function previewHybridExhibit(
   return {
     preview: {
       current: before,
-      proposed: rates(admissionSnapshot({ ...world, dinosaurs }, at)),
+      proposed: rates(admissionAtTile({ ...world, dinosaurs }, at, destination)),
       unavailableReason: null,
     },
     destination,

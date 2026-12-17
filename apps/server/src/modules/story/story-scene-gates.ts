@@ -5,7 +5,6 @@ import {
   getTechnology,
   MARINE_AQUARIUM_TYPE_ID,
   MARINE_CARE_RESEARCH_ID,
-  SECURITY_CENTER_LEVEL_ONE_STATS,
   SECURITY_CENTER_TYPE_ID,
 } from '@dino-park/game-data';
 import { DinosaurCategory, DinosaurSize } from '@dino-park/shared';
@@ -14,7 +13,9 @@ import {
   activeAt,
   admissionSnapshot,
   contains,
-  dinosaurExhibitRiskPoints,
+  parkExhibitRiskPoints,
+  parkSecurity,
+  aviaryLimits,
   type AdmissionWorld,
 } from '../park/park-admission.logic';
 import {
@@ -48,22 +49,17 @@ function securityAvailable(world: AdmissionWorld, at: number) {
   );
 }
 
-function exceedsSecurity(world: AdmissionWorld, snapshot: Snapshot, at: number) {
-  const visible = new Set(snapshot.exhibitedDinosaurIds);
-  const required = world.dinosaurs.reduce(
-    (points, dinosaur) =>
-      points + (visible.has(dinosaur.id) ? dinosaurExhibitRiskPoints(dinosaur) : 0),
-    0,
-  );
-  return (
-    required > (securityAvailable(world, at) ? SECURITY_CENTER_LEVEL_ONE_STATS.riskCapacity : 0)
-  );
+function exceedsSecurity(world: AdmissionWorld, at: number) {
+  return parkExhibitRiskPoints(world, at) > (parkSecurity(world.buildings, at)?.riskCapacity ?? 0);
 }
 
 function safeExhibits(world: AdmissionWorld, snapshot: Snapshot, at: number) {
   return world.buildings.flatMap((building) => {
     const exhibit = snapshot.exhibits.get(building.id);
-    const capacity = getBuildingById(building.typeId)?.baseStats.capacity ?? 0;
+    const capacity =
+      aviaryLimits(building, at)?.animalLimit ??
+      getBuildingById(building.typeId)?.baseStats.capacity ??
+      0;
     if (!exhibit) return [];
     const occupants = world.dinosaurs.filter(
       (dinosaur) =>
@@ -87,7 +83,7 @@ export function qualifyingMarineExhibitIds(world: AdmissionWorld, snapshot: Snap
     ({ technologyId, level = 1, completesAt }) =>
       technologyId === MARINE_STORY_RESEARCH_ID && level >= 1 && completesAt.getTime() <= at,
   );
-  if (!researchComplete || !snapshot.admittingVisitors || exceedsSecurity(world, snapshot, at))
+  if (!researchComplete || !snapshot.admittingVisitors || exceedsSecurity(world, at))
     return new Set<string>();
 
   return new Set(
@@ -102,13 +98,19 @@ export function qualifyingMarineExhibitIds(world: AdmissionWorld, snapshot: Snap
   );
 }
 
+export function safeConnectedExhibitIds(world: AdmissionWorld, snapshot: Snapshot, at: number) {
+  if (exceedsSecurity(world, at)) return new Set<string>();
+  return new Set(safeExhibits(world, snapshot, at).map(({ building }) => building.id));
+}
+
 export function qualifyingPersonalExhibitIds(
   world: AdmissionWorld,
   snapshot: Snapshot,
   at: number,
 ) {
-  if (!snapshot.admittingVisitors || exceedsSecurity(world, snapshot, at)) return new Set<string>();
-  return new Set(safeExhibits(world, snapshot, at).map(({ building }) => building.id));
+  return snapshot.admittingVisitors
+    ? safeConnectedExhibitIds(world, snapshot, at)
+    : new Set<string>();
 }
 
 export function selectedLegacyExhibit(effects: unknown): string | null {
@@ -319,10 +321,7 @@ async function operationsRequirement(
       kind: 'operations',
       message: '입구에서 관람대와 공룡을 전시한 서식지까지 관람길을 이으세요.',
     };
-  if (
-    safeExhibits(park, snapshot, at).length < snapshot.exhibits.size ||
-    exceedsSecurity(park, snapshot, at)
-  )
+  if (safeExhibits(park, snapshot, at).length < snapshot.exhibits.size || exceedsSecurity(park, at))
     return { kind: 'operations', message: '현재 전시의 서식지 수용량과 보안 점수를 확인하세요.' };
   return undefined;
 }

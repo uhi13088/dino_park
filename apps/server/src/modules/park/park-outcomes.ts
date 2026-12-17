@@ -16,6 +16,7 @@ import { habitatFenceCuts } from './park-fence-state';
 import {
   platformAssignments,
   admissionDiagnosis,
+  exhibitArrivalSeconds,
   currentDinosaurState,
   buildingExtraTiles,
   type AdmissionWorld,
@@ -221,6 +222,20 @@ export class OutcomeLedger {
     if (n === target) this.award(key, at, label, facility);
     return n;
   }
+  recordExhibitArrival(id: string, species: string[], at: number) {
+    const j = this.data;
+    const keys = ['exhibit:' + id, ...species.map((s) => 'species:' + s)];
+    let granted = false;
+    for (const key of keys) {
+      if (j.earned[key] !== undefined) continue;
+      const n = (j.counts[key] = (j.counts[key] ?? 0) + 1);
+      if (n === 30) {
+        if (!granted) this.award(key, at, '새 전시·공룡 관람 30명');
+        else j.earned[key] = -1;
+        granted = true;
+      }
+    }
+  }
   service(use: FacilityUse) {
     const district = this.stations.get(use.building);
     if (!district) return;
@@ -268,7 +283,7 @@ export class OutcomeLedger {
     this.destinations = exhibits.map((e) => ({
       id: e.id,
       weight: sum ? e.interest / sum : 1 / exhibits.length,
-      delay: Math.max(1, snap.visitorPaths.get(e.id)?.length ?? 1) * 2000,
+      delay: exhibitArrivalSeconds(snap, e.id) * 1000,
     }));
     const open = room && snap.admittingVisitors && !snap.isRecovery;
     if (!open) {
@@ -529,17 +544,7 @@ export class OutcomeLedger {
         list.push(v.at);
         this.arrivalsAt.set(id, list);
       }
-      const keys = ['exhibit:' + id, ...area.roster.split(',').map((s) => 'species:' + s)];
-      let granted = false;
-      for (const key of keys) {
-        if (j.earned[key] !== undefined) continue;
-        const n = (j.counts[key] = (j.counts[key] ?? 0) + 1);
-        if (n === 30) {
-          if (!granted) this.award(key, v.at, '새 전시·공룡 관람 30명');
-          else j.earned[key] = -1;
-          granted = true;
-        }
-      }
+      this.recordExhibitArrival(id, area.roster.split(','), v.at);
       const expanded = this.openings.get(id);
       if (
         expanded &&

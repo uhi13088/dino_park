@@ -147,6 +147,10 @@
   filter: drop-shadow(0 3px 2px rgb(81 55 26 / 22%));
 }
 
+.park-context__details:only-child {
+  grid-column: 1 / -1;
+}
+
 .park-context__details {
   display: grid;
   gap: 5px;

@@ -617,3 +617,214 @@ describe('visitor road walk', () => {
     expect(samples.slice(lastStop).some((point) => between(point, roadNext, roadStart))).toBe(true);
   });
 });
+
+describe('Crescent Bay empty-park opening', () => {
+  const path = Array.from({ length: 6 }, (_, i) => ({ x: 3, y: 15 - i }));
+  function open(elapsed: number | undefined, current: number): ParkOperationsResponse {
+    return {
+      ...closedPark,
+      isOpen: true,
+      visitorsPerMinute: 12,
+      totalVisitors: current,
+      entrance: { ...entrance, x: 1, y: 16, width: 4, height: 4, side: 'bottom', connected: true },
+      islandLayout: 'crescent-v2',
+      occupancy: { current, capacity: 24, visitSeconds: 120 },
+      harbor: { ...harbor, openingElapsedSeconds: elapsed },
+      pathTiles: path,
+      admission: {
+        gatePerMinute: 16,
+        exhibitPerMinute: 12,
+        exhibitCount: 1,
+        bottlenecks: [],
+        entranceResearchCompleted: false,
+        exhibitedDinosaurIds: ['para'],
+        platformImpact: null,
+        exhibits: [
+          {
+            id: 'meadow',
+            dinosaurIds: ['para'],
+            visitorPath: path,
+            visitors: current,
+            crowdingPercent: 40,
+            satisfactionPercent: 75,
+          },
+        ],
+      },
+    };
+  }
+
+  it('reserves the first visitors for the ferry and starts additional walkers at the gate one by one', () => {
+    const scene = new ParkScenery();
+    const visible = () => scene.visitors.children.filter((g) => g.visible);
+    scene.sync(20, 20, open(0, 0));
+    for (const t of [5, 10, 15, 20]) {
+      scene.sync(20, 20, open(t, t === 20 ? 1 : 0));
+      expect(visible()).toHaveLength(0);
+      expect(scene.crowdMarkers.visible).toBe(false);
+    }
+    scene.sync(20, 20, open(25, 2));
+    expect(scene.harbor.crossings[0].passage[0].stage).toBe('exhibit');
+    expect(visible()).toHaveLength(0);
+    expect(scene.crowdMarkers.visible).toBe(true);
+    scene.sync(20, 20, open(26, 24));
+    expect(visible()).toHaveLength(1);
+    const gate = scene.entranceFrame!.center;
+    expect(visible()[0]).toMatchObject(gate);
+    scene.update(450);
+    expect(visible()).toHaveLength(1);
+    expect(visible()[0].x).not.toBe(gate.x);
+    scene.update(500);
+    expect(visible()).toHaveLength(2);
+    expect(visible()[1]).toMatchObject(gate);
+    scene.sync(20, 20, open(30, 24));
+    expect(visible().length).toBeLessThanOrEqual(3);
+    scene.update(50000);
+    scene.sync(20, 20, open(undefined, 24));
+    expect(scene.harbor.crossings[0].voyage).toBeNull();
+    expect(scene.visitors.visible).toBe(true);
+  });
+
+  it('restores occupied parks and only replays the arrival after an empty reopening', () => {
+    const scene = new ParkScenery();
+    scene.sync(20, 20, open(undefined, 12));
+    expect(scene.visitors.children.filter((g) => g.visible)).toHaveLength(4);
+    scene.sync(20, 20, { ...open(undefined, 8), isOpen: false, visitorsPerMinute: 0 });
+    expect(scene.visitors.children.filter((g) => g.visible)).toHaveLength(3);
+    scene.sync(20, 20, open(undefined, 8));
+    expect(scene.harbor.firstVisit).toBeUndefined();
+    scene.sync(20, 20, { ...open(undefined, 0), isOpen: false, visitorsPerMinute: 0 });
+    scene.sync(20, 20, { ...open(0, 0), totalVisitors: 80 });
+    expect(scene.harbor.firstVisit?.elapsed).toBe(0);
+    expect(scene.visitors.visible).toBe(false);
+    scene.update(10000);
+    expect(scene.harbor.crossings[0].guests[0].visible).toBe(true);
+    scene.sync(20, 20, { ...open(undefined, 0), isOpen: false, visitorsPerMinute: 0 });
+    expect(scene.harbor.crossings[0].guests[0].visible).toBe(false);
+    scene.sync(20, 20, open(0, 0));
+    expect(scene.harbor.crossings[0].sailing).toBe(-1);
+  });
+
+  it('uses the static server count without waiting for motion when movement is disabled', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    try {
+      const scene = new ParkScenery();
+      scene.sync(20, 20, open(0, 0));
+      expect(scene.visitors.children).toHaveLength(0);
+      scene.sync(20, 20, open(25, 2));
+      expect(scene.visitors.children.filter((g) => g.visible)).toHaveLength(1);
+      expect(scene.harbor.crossings[0].guests.every((g) => !g.visible)).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('Manifest-based park crowds', () => {
+  const path = Array.from({ length: 6 }, (_, i) => ({ x: 3, y: 15 - i }));
+  const stamp = 1_800_000_000_000;
+  const visit = {
+    departAt: stamp,
+    seat: 0,
+    enteredAt: stamp + 20000,
+    leavesAt: stamp + 140000,
+    price: 3,
+  };
+  const state: ParkOperationsResponse = {
+    ...closedPark,
+    isOpen: true,
+    visitorsPerMinute: 12,
+    entrance: { ...entrance, x: 1, y: 16, width: 4, height: 4, side: 'bottom', connected: true },
+    islandLayout: 'crescent-v2',
+    harbor: {
+      ...harbor,
+      traffic: {
+        at: stamp + 20000,
+        voyages: [{ departAt: stamp, count: 4, ship: 0, processed: 0, intervalMs: 500 }],
+        visits: [],
+        waiting: 4,
+        approaching: 0,
+        nextTicketAt: stamp + 21000,
+      },
+    },
+    pathTiles: path,
+    admission: {
+      gatePerMinute: 16,
+      exhibitPerMinute: 12,
+      exhibitCount: 1,
+      bottlenecks: [],
+      entranceResearchCompleted: false,
+      exhibitedDinosaurIds: ['para'],
+      platformImpact: null,
+      exhibits: [
+        {
+          id: 'meadow',
+          dinosaurIds: ['para'],
+          visitorPath: path,
+          visitors: 24,
+          crowdingPercent: 50,
+          satisfactionPercent: 70,
+        },
+      ],
+    },
+  };
+  it('uses actual visits once, hides the marker until arrival and preserves the queue on disconnection', () => {
+    const scene = new ParkScenery();
+    scene.sync(20, 20, state);
+    expect(scene.visitors.children).toHaveLength(0);
+    expect(scene.crowdMarkers.children[0].visible).toBe(false);
+    expect(scene.harbor.crossings[0].guests).toHaveLength(4);
+    const traffic = state.harbor!.traffic!;
+    const ticketed = {
+      ...state,
+      harbor: {
+        ...harbor,
+        traffic: {
+          ...traffic,
+          at: stamp + 21000,
+          visits: [visit],
+          voyages: [{ ...traffic.voyages[0], processed: 1 }],
+        },
+      },
+    };
+    scene.sync(20, 20, ticketed);
+    scene.update(8000);
+    expect(scene.visitors.children).toHaveLength(0);
+    expect(scene.harbor.crossings[0].guests).toHaveLength(4);
+    expect(scene.crowdMarkers.children[0].visible).toBe(true);
+    scene.sync(20, 20, {
+      ...ticketed,
+      roadsAuthored: true,
+      pathTiles: [],
+      visitorsPerMinute: 0,
+      admission: undefined,
+    });
+    const ferry = scene.harbor.crossings[0];
+    expect(ferry.passage.filter((p) => p.stage === 'gate')).toHaveLength(3);
+    expect(ferry.passage.filter((p) => p.stage === 'exhibit')).toHaveLength(1);
+    scene.sync(20, 20, { ...state, harbor });
+    expect(scene.visitors.children).toHaveLength(8);
+    expect(scene.visitors.visible).toBe(true);
+  });
+  it('keeps a reduced-motion queue still and admits only the confirmed seat', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    try {
+      const scene = new ParkScenery();
+      scene.sync(20, 20, state);
+      const [ferry] = scene.harbor.crossings;
+      const locations = ferry.guests.map((g) => [g.x, g.y]);
+      scene.update(35000);
+      expect(ferry.guests.map((g) => [g.x, g.y])).toEqual(locations);
+      scene.sync(20, 20, {
+        ...state,
+        harbor: {
+          ...harbor,
+          traffic: { ...state.harbor!.traffic!, at: stamp + 40000, visits: [visit] },
+        },
+      });
+      expect(ferry.guests).toHaveLength(4);
+      expect(ferry.passage.filter((p) => p.stage === 'exhibit')).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

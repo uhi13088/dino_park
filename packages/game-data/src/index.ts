@@ -37,6 +37,7 @@ export * from './expedition';
 export * from './production';
 
 export * from './experimental-hybrid';
+export * from './experimental-habitat';
 export * from './habitat-welfare';
 export * from './park-projects';
 export * from './habitat-compatibility';

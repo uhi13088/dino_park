@@ -22,6 +22,8 @@ OUTPUT = ROOT / "docs/current/research-effect-tables.md"
 SOURCES = [
     ROOT / "docs/current/research-effects.md",
     ROOT / "docs/current/dna-and-collection.md",
+    ROOT / "docs/current/dinosaur-acquisition.md",
+    ROOT / "docs/current/buildings.md",
     ROOT / "docs/current/research-trees.md",
     ROOT / "docs/current/balance.md",
     ROOT / "docs/models/research_effect_model_v06.py",
@@ -277,6 +279,8 @@ def render(model):
                 effect = labels.text(model.player_effect(node_id,row))
                 if node_id in model.LIVE_EFFECTS:
                     new_names="—"
+                if definition["kind"] == "natural_species_mission_unlock":
+                    new_names = " · ".join(model.target_names()[node_id, row["level"]])
                 if node_id == "exp-evidence-validation":
                     effect = re.sub(r"서로 연결된 판단\d+구간, ", "", effect)
                 rows.append([f"Lv.{row['level']}", effect, new_names, "단계별 총효과" if node_id in model.LIVE_EFFECTS else level_limits(node_id, row, model, labels)])

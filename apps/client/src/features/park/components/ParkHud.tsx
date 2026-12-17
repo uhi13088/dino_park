@@ -4,6 +4,7 @@ import {
   PARK_LEADERS,
   type EarlyResourceMaterial,
   type ParkLeaderId,
+  type ParkOperationsResponse,
   type ResourcesResponse,
 } from '@dino-park/shared';
 import type { ReactNode } from 'react';
@@ -48,6 +49,8 @@ const icons: Record<string, ReactNode> = {
       <circle cx="19" cy="12" r="1" fill="currentColor" />
     </>
   ),
+  turn: <path d="M20 10a8 8 0 1 0-.6 7M20 4v6h-6" strokeWidth="2" />,
+  tilt: <path d="m8 6 4-4 4 4M8 18l4 4 4-4M2 12l10-3.5L22 12l-10 3.5Z" strokeWidth="2" />,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
@@ -147,6 +150,34 @@ const materialNames: Record<EarlyResourceMaterial, string> = {
   metal: '금속',
 };
 const number = new Intl.NumberFormat('ko-KR');
+
+export function FirstPlatformAction({
+  operations,
+  onShowOperations,
+  onBuild,
+}: {
+  operations?: Pick<ParkOperationsResponse, 'firstVisitorsGoal' | 'viewingPlatform'>;
+  onShowOperations: () => void;
+  onBuild: () => void;
+}) {
+  if (!operations || operations.viewingPlatform) return null;
+  const { current, target, rewarded } = operations.firstVisitorsGoal;
+  if (rewarded) {
+    return (
+      <button type="button" onClick={onBuild}>
+        관람대 짓기
+      </button>
+    );
+  }
+  return (
+    <button type="button" onClick={onShowOperations}>
+      관람대 잠김{' '}
+      <small className="park-hud__unlock">
+        손님 {current}/{target}명 · 운영 보기
+      </small>
+    </button>
+  );
+}
 
 interface Props {
   leaderId?: ParkLeaderId | null;

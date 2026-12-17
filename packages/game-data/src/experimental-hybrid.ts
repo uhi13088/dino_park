@@ -1,4 +1,9 @@
 import {
+  canPairExperimentalHybridParents,
+  experimentalHybridEnvironment,
+  inheritedHybridHabitats,
+} from './experimental-habitat';
+import {
   effectOf,
   reduceCost,
   getResearchFacilityUpgrade,
@@ -54,11 +59,7 @@ export type ExperimentalHybridDesign = {
 };
 
 export function canUseExperimentalHybridParent(species: DinosaurSpecies): boolean {
-  return (
-    (species.origin ?? DinosaurOrigin.NATURAL) === DinosaurOrigin.NATURAL &&
-    (species.category === DinosaurCategory.HERBIVORE ||
-      species.category === DinosaurCategory.CARNIVORE)
-  );
+  return !!experimentalHybridEnvironment(species);
 }
 
 export function synthesisTerms(
@@ -99,12 +100,7 @@ export function getExperimentalHybridDesign(
   levels: ReadonlyMap<string, number> = new Map(),
   labLevel = 1,
 ): ExperimentalHybridDesign | null {
-  if (
-    speciesA.id === speciesB.id ||
-    !canUseExperimentalHybridParent(speciesA) ||
-    !canUseExperimentalHybridParent(speciesB)
-  )
-    return null;
+  if (!canPairExperimentalHybridParents(speciesA, speciesB)) return null;
   const parents = [speciesA, speciesB].sort((a, b) => a.id.localeCompare(b.id));
   const legendary = tier === Rarity.LEGENDARY;
   if (
@@ -117,13 +113,19 @@ export function getExperimentalHybridDesign(
   const sizes = parents.map(({ size }) => sizeOrder.indexOf(size));
   const largest = Math.max(...sizes);
   const size = sizeOrder[largest];
-  const predator = parents.some((parent) => parent.category === DinosaurCategory.CARNIVORE);
+  const habitat = inheritedHybridHabitats(parents);
+  const predator = habitat.includes('carnivore');
+  const category = parents.every((p) => p.category === DinosaurCategory.PTEROSAUR)
+    ? DinosaurCategory.PTEROSAUR
+    : parents.every((p) => p.category === DinosaurCategory.MARINE)
+      ? DinosaurCategory.MARINE
+      : DinosaurCategory.HYBRID;
   const sizeGap = Math.max(...sizes) - Math.min(...sizes) >= 2;
   const rarityCost = parents.reduce((sum, { rarity }) => sum + rarityPoints[rarity], 0);
   const quality = legendary ? MaterialQuality.HIGH : MaterialQuality.MIDDLE;
   const reasons = [
     rarityCost ? `부모 희귀도 · DNA 샘플 +${rarityCost}` : '일반·고급 원종 · 기본 DNA 수량',
-    predator ? '육식 계통 · 합성 촉매 +1' : '초식 계통 · 기본 촉매 수량',
+    predator ? '육식 서식지 계통 · 합성 촉매 +1' : '기본 촉매 수량',
   ];
   if (sizeGap) reasons.push('부모 체형 차이 · 합성 촉매 +1');
   if (size === DinosaurSize.GIANT) reasons.push('거대 체형 · 배양액 +1');
@@ -149,7 +151,7 @@ export function getExperimentalHybridDesign(
       name: parents.map((parent) => parent.name).join(' × '),
       nameKo,
       rarity: tier,
-      category: DinosaurCategory.HYBRID,
+      category,
       origin: DinosaurOrigin.HYBRID,
       size,
       welfare: experimentalHybridWelfareTraits(speciesA, speciesB),
@@ -159,7 +161,7 @@ export function getExperimentalHybridDesign(
         maintenanceCost,
         space: Math.max(...parents.map((parent) => parent.stats.space)),
       },
-      habitat: predator ? ['carnivore'] : ['hybrid-zone'],
+      habitat,
       hatchTime: 0,
       unlockCondition: {
         type: 'dna',
