@@ -18,13 +18,9 @@ import type { Prisma, ScoutAssignment } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { ParkOperationsService } from '../park/park-operations.service';
 import { GLACIER_STORY_MISSION_ID } from '../story/personal-story-definitions';
+import { travelTerms } from './hybrid-survey';
 import { ScoutExpeditionService } from './scout-expedition.service';
-import {
-  scoutAbilities,
-  scoutLeaderDurationReduction,
-  scoutMissionBlock,
-  scoutRewardForDispatch,
-} from './scout-mission.rules';
+import { scoutAbilities, scoutMissionBlock, scoutRewardForDispatch } from './scout-mission.rules';
 import { FIRST_EXPEDITION_RECEIPT_STEPS, IGUANODON_CARE_RECEIPT } from './expedition-state';
 import { grantScoutExpeditionReward } from './scout-reward';
 import * as scoutReward from './scout-reward';
@@ -318,6 +314,36 @@ describe('scout fuel by destination', () => {
     });
   });
 
+  it('discounts Leo free and queued focused surveys once and removes the transfer cap from Lv.20', async () => {
+    const { service, state } = setup(10);
+    maxResearch(state);
+    state.park.scouts[0].searchLevel = 3;
+    state.park.leaderId = 'leo';
+    state.transferHistory = [{ scoutId: 'scout', spotId: 'park-meadow' }];
+    state.park.level = 19;
+    expect(await service.estimateDiscovery('user', canyon)).toMatchObject({
+      gold: 2000,
+      seconds: 3024,
+    });
+    state.park.level = 20;
+    expect(await service.estimateDiscovery('user', canyon)).toMatchObject({
+      gold: 1840,
+      fuel: 5,
+      seconds: 3024,
+    });
+    const sent = await service.dispatch('user', canyon);
+    const active = sent.scouts[0].assignment!;
+    expect(Date.parse(active.readyAt) - now.getTime()).toBe(3024000);
+    expect(await service.estimateDiscovery('user', focus)).toMatchObject({
+      gold: 2000,
+      seconds: 3802,
+    });
+    await service.reserve('user', { ...focus, afterAssignmentId: active.id });
+    const second = state.assignments[1];
+    expect(second.completesAt.getTime() - second.startedAt.getTime()).toBe(3802000);
+    expect(state.currency.gold).toBe(6160);
+  });
+
   it('freezes the hidden egg and paid distribution, including a prepaid focused reservation, through offline return', async () => {
     const { service, state, tx, advance } = setup(10);
     maxResearch(state);
@@ -559,17 +585,19 @@ describe('scout fuel by destination', () => {
 });
 
 describe('scout mission prerequisites', () => {
-  it('reduces only first optional natural egg searches for Leo', () => {
+  it('shortens Leo starter, parent, repeat and material work once for every trip', () => {
     const state = world();
-    const optional = getScoutMission('gene-target-gallimimus')!;
+    const scout = { id: 'scout', experience: 0 };
+    const quote = (id: string) => travelTerms(state, getScoutMission(id)!, 'park-meadow', scout);
+    expect(quote(FIRST_EXPEDITION.id)).toEqual({ seconds: 180, gold: 100 });
     state.park.leaderId = 'leo';
-    expect(scoutLeaderDurationReduction(state, optional)).toBe(10);
-    expect(scoutLeaderDurationReduction(state, first)).toBe(0);
+    expect(quote(FIRST_EXPEDITION.id)).toEqual({ seconds: 162, gold: 100 });
+    expect(quote('trike').seconds).toBe(1080);
     state.registered.add('gallimimus');
-    expect(scoutLeaderDurationReduction(state, optional)).toBe(0);
-    state.registered.clear();
-    state.claimed.add(optional.id);
-    expect(scoutLeaderDurationReduction(state, optional)).toBe(0);
+    state.claimed.add('gene-target-gallimimus');
+    for (const id of ['gene-target-gallimimus', 'return-target-triceratops', 'culture']) {
+      expect(quote(id).seconds).toBe(Math.ceil(getScoutMission(id)!.seconds * 0.9));
+    }
   });
 
   it('protects the first egg from old and active scout routes', () => {
@@ -631,7 +659,8 @@ describe('scout completion receipts', () => {
       hatchingQueue: { create: jest.fn() },
       user: { updateMany: jest.fn() },
       driveRun: { create: jest.fn(async () => ({ id: 'drive' })) },
-      resourceInventory: { upsert: jest.fn() },
+      resourceInventory: { upsert: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      storyFlag: { createMany: jest.fn() },
     };
     return { tx, prisma: tx as unknown as Prisma.TransactionClient };
   }
@@ -704,6 +733,7 @@ describe('scout completion receipts', () => {
         { material: ResearchMaterial.DNA, quality: MaterialQuality.LOW, amount: 2 },
       ],
     };
+    tx.resourceInventory.findMany.mockResolvedValue(reward.items);
     await grantScoutExpeditionReward(
       prisma,
       'owner',
@@ -728,6 +758,19 @@ describe('scout completion receipts', () => {
       }),
     );
     expect(tx.resourceInventory.upsert).toHaveBeenCalledTimes(2);
+    expect(tx.storyFlag.createMany).toHaveBeenCalledWith({
+      skipDuplicates: true,
+      data: [
+        {
+          userId: 'owner',
+          flagId: 'policy:two-qualities',
+          value: {
+            material: ResearchMaterial.DNA,
+            qualities: [MaterialQuality.MIDDLE, MaterialQuality.LOW],
+          },
+        },
+      ],
+    });
     expect(tx.resourceInventory.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         update: { amount: { increment: 10 } },

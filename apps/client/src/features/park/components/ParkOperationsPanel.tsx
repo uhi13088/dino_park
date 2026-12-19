@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode, type Ref } from 'react';
 import {
   calculateMiraBuildingGold,
+  calculateMiraBuildingSeconds,
   ENTRANCE_RESEARCH,
   FIRST_EXPEDITION,
   getBuildingById,
@@ -14,6 +15,7 @@ import {
   type DinosaurResponse,
   type ParkLeaderId,
   type ParkOperationsResponse,
+  type StaffJob,
   type ParkInvestmentAdvice,
   type FirstExpeditionStateResponse,
   type ParkRecoveryResponse,
@@ -21,6 +23,7 @@ import {
 import { Button } from '@/components/ui';
 import { ParkIcon } from './ParkHud';
 import PlatformAdmissionPreview from './PlatformAdmissionPreview';
+import StaffAdvice from './StaffAdvice';
 import './ParkOperations.css';
 
 const platformType = getBuildingById(PARK_ADMISSION.platformTypeId)!;
@@ -53,8 +56,10 @@ interface Props {
     targetLevel: number | null;
     cost: { gold: number };
   } | null;
+  policies?: ReactNode;
   routine?: ReactNode;
   guideMissions?: ReactNode;
+  storyLink?: ReactNode;
   operations: ParkOperationsResponse;
   leaderId?: ParkLeaderId | null;
   dinosaurs: DinosaurResponse[];
@@ -83,6 +88,7 @@ interface Props {
   onShowShuttle?: () => void;
   onShowHarbor?: () => void;
   onShowIceCream?: () => void;
+  onShowStaff?: (job?: StaffJob) => void;
   onManageDemand?: () => void;
   onManageEntrance?: () => void;
   onManageExhibits?: () => void;
@@ -105,8 +111,10 @@ export default function ParkOperationsPanel({
   onInvestment,
   platformBudget,
   platformQuote,
+  policies,
   routine,
   guideMissions,
+  storyLink,
   operations,
   leaderId,
   dinosaurs,
@@ -135,6 +143,7 @@ export default function ParkOperationsPanel({
   onShowShuttle,
   onShowHarbor,
   onShowIceCream,
+  onShowStaff,
   onManageDemand,
   onManageEntrance,
   onManageExhibits,
@@ -316,6 +325,12 @@ export default function ParkOperationsPanel({
   );
   const goldShortage = Math.max(0, platformCost - operations.gold);
   const goal = operations.firstVisitorsGoal;
+  const firstPlacement =
+    operations.parkLevel === 1 &&
+    waiting?.speciesId === 'parasaurolophus' &&
+    operations.totalVisitors === 0 &&
+    !operations.isOpen;
+  const showOpeningRequirements = hasOpeningRequirements && !admission && !firstPlacement;
   let title = '손님을 맞이할 준비를 해요';
   let detail = '입구와 관람길이 준비되면 파크를 개장할 수 있어요.';
   let action: React.ReactNode = null;
@@ -330,7 +345,9 @@ export default function ParkOperationsPanel({
     );
   } else if (waiting) {
     title = '첫 공룡의 집을 정해주세요';
-    detail = `${waiting.nickname || '공룡'}를 배치하고 먹이를 주세요.`;
+    detail = firstPlacement
+      ? '파라를 초원 서식지에 놓고 배치를 확정한 뒤 먹이를 주세요.'
+      : `${waiting.nickname || '공룡'}를 배치하고 먹이를 주세요.`;
     action = (
       <Button className="park-operations__primary" onClick={() => onPlaceDinosaur(waiting)}>
         공룡 배치하기
@@ -385,7 +402,7 @@ export default function ParkOperationsPanel({
       action = exploreButton('귀환 보고서 보기');
     } else if (first.stage === 'egg') {
       title = '첫 알을 부화시켜봐요';
-      detail = `별도 부화장을 사지 않아도 기본 슬롯에서 ${FIRST_EXPEDITION.hatchSeconds}초 동안 부화할 수 있어요.`;
+      detail = `별도 부화장을 사지 않아도 기본 슬롯에서 ${first.egg?.remainingSeconds ?? FIRST_EXPEDITION.hatchSeconds}초 동안 부화할 수 있어요.`;
       action = exploreButton('알 부화하러 가기');
     } else if (first.stage === 'hatching') {
       const remaining = first.egg?.completesAt
@@ -485,12 +502,12 @@ export default function ParkOperationsPanel({
     title = recovering ? '첫 관람대를 지어요' : '입장료로 첫 관람대를 지어요';
     detail =
       covered > 0
-        ? `은행 결제 ${covered.toLocaleString('ko-KR')}골드 · 건설 ${platformType.constructionTime}초`
+        ? `은행 결제 ${covered.toLocaleString('ko-KR')}골드 · 건설 ${calculateMiraBuildingSeconds(platformType.id, { leaderId, level: operations.parkLevel }, platformType.constructionTime ?? 0)}초`
         : goldShortage > 0
           ? recovering
             ? '복구 안내에 나온 작업부터 진행해주세요.'
             : `${platformCost.toLocaleString()}골드 중 ${goldShortage.toLocaleString()}골드를 더 모으면 지을 수 있어요.`
-          : `${platformCost.toLocaleString()}골드 · 건설 ${platformType.constructionTime}초 · 가까운 전시의 관람 환경 개선`;
+          : `${platformCost.toLocaleString()}골드 · 건설 ${calculateMiraBuildingSeconds(platformType.id, { leaderId, level: operations.parkLevel }, platformType.constructionTime ?? 0)}초 · 가까운 전시의 관람 환경 개선`;
     action = (
       <Button
         className="park-operations__primary"
@@ -676,7 +693,7 @@ export default function ParkOperationsPanel({
         {!recoveryAvailable &&
           !(recovering && recovery.canResume) &&
           !(optionalHint && dismissed === title) &&
-          (title || (hasOpeningRequirements && !admission)) && (
+          (title || showOpeningRequirements) && (
             <div className="park-operations__goal">
               <div>
                 {title && (
@@ -691,10 +708,16 @@ export default function ParkOperationsPanel({
                         이번 안내 접기
                       </button>
                     )}
-                    {detail && <p>{detail}</p>}
+                    {detail && (
+                      <p
+                        id={firstPlacement && !admission ? 'park-opening-requirements' : undefined}
+                      >
+                        {detail}
+                      </p>
+                    )}
                   </>
                 )}
-                {hasOpeningRequirements && !admission && (
+                {showOpeningRequirements && (
                   <p id="park-opening-requirements" className="park-operations__requirements">
                     {operations.openingRequirements.join(' · ')}
                   </p>
@@ -704,6 +727,16 @@ export default function ParkOperationsPanel({
             </div>
           )}
         {refreshNotice}
+        {!recovering && !recoveryAvailable && storyLink}
+        {policies}
+        {!recovering && onShowStaff && !!operations.staffTeams?.length && (
+          <StaffAdvice
+            teams={operations.staffTeams}
+            advice={operations.staffAdvice}
+            busy={busy}
+            onOpen={onShowStaff}
+          />
+        )}
         {!admission && gateStatus}
         {!recovering && operations.canOpen && routine}
         <dl className="park-operations__numbers">
@@ -724,7 +757,7 @@ export default function ParkOperationsPanel({
             <dd>{operations.totalAdmissionGold.toLocaleString()}골드</dd>
           </div>
         </dl>
-        {recovery && (recovering || recoveryAvailable || recoveryAdvice) && (
+        {recovery && (recovering || recoveryAvailable || (recoveryAdvice && !firstPlacement)) && (
           <section
             className="park-operations__goal park-operations__recovery"
             aria-label="복구 개장"
@@ -835,6 +868,12 @@ export default function ParkOperationsPanel({
                   operations.isOpen &&
                   !fullVault &&
                   ' · 관람을 마친 손님이 나가면 다음 손님을 받아요.'}
+              </p>
+            )}
+            {admission.exhibits.some((exhibit) => exhibit.guideSeats) && (
+              <p className="park-operations__visit-duration">
+                소라 · 전시 {admission.exhibits.filter((exhibit) => exhibit.guideSeats).length}곳에
+                관람 자리 2석씩 추가
               </p>
             )}
             {!!admission.redirectedVisitors && (
@@ -1078,6 +1117,9 @@ export default function ParkOperationsPanel({
           {recovering
             ? '복구 기간 유지비 지원'
             : `유지비 ${operations.hourlyMaintenance.toLocaleString()}골드/시간`}
+          {!recovering &&
+            !!operations.staffHourlyGold &&
+            ` · 급여 ${operations.staffHourlyGold.toLocaleString('ko-KR')}골드 포함`}
         </p>
       </div>
     </section>

@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api } from '@/api/client';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -97,6 +99,17 @@ const admission: NonNullable<ParkOperationsResponse['admission']> = {
   },
 };
 afterEach(() => vi.useRealTimers());
+
+it('shows wages as a share of total upkeep while staff are on payroll', () => {
+  const { rerender } = render(
+    <ParkOperationsPanel
+      {...props({ parkLevel: 10, hourlyMaintenance: 230.5, staffHourlyGold: 9 })}
+    />,
+  );
+  expect(screen.getByText(/유지비 230.5골드\/시간 · 급여 9골드 포함/)).toBeVisible();
+  rerender(<ParkOperationsPanel {...props({ parkLevel: 10, staffHourlyGold: 0 })} />);
+  expect(screen.queryByText(/급여/)).toBeNull();
+});
 
 describe('park recovery opening', () => {
   it('offers free recovery from a blocked park and prevents duplicate clicks while saving', () => {
@@ -885,6 +898,8 @@ describe('exhibit management', () => {
                 dinosaurIds: ['para'],
                 crowdingPercent: 25,
                 satisfactionPercent: 69,
+                carePenaltyPercent: 6,
+                careSavingsPerHour: 8.5,
               },
             ],
           },
@@ -916,6 +931,8 @@ describe('exhibit management', () => {
     );
     const habitats = screen.getByRole('list', { name: '보유 서식지' });
     expect(habitats).toHaveTextContent('초원 서식지 (8, 8)파라혼잡도 25% · 만족도 69%');
+    expect(habitats).toHaveTextContent('허기·행복도 영향 −6%p · 먹이를 주거나 교감해 보세요.');
+    expect(habitats).toHaveTextContent('돌봄으로 유지비 시간당 8.5골드 절약');
     expect(habitats).toHaveTextContent('숲 서식지 (4, 4)건설 중');
     fireEvent.click(screen.getByRole('button', { name: '공룡 배치 관리' }));
     fireEvent.click(screen.getByRole('button', { name: '초원 서식지 건설 위치 선택' }));
@@ -1004,4 +1021,77 @@ describe('금고 한도에 도달한 파크의 선택 투자', () => {
     expect(screen.getByText(investment.title + ' 보기')).toBeInTheDocument();
     expect(p.onInvestment).not.toHaveBeenCalled();
   });
+});
+
+it('waits for server advice and lets the player review or dismiss it without hiring', async () => {
+  const onShowStaff = vi.fn();
+  const staffing = {
+    count: 1,
+    recommended: 0,
+    priority: 35,
+    reason: '담당할 공룡이 없어요.',
+    currentEffect: '중형 5마리 분량',
+    addEffect: null,
+    removeEffect: '공룡 돌봄에 영향이 없어요.',
+  };
+  const staffTeams: NonNullable<ParkOperationsResponse['staffTeams']> = [
+    {
+      job: 'keeper',
+      label: '사육사',
+      hourlyGold: 5,
+      prepaidCount: 0,
+      revision: 4,
+      staffing,
+    },
+    {
+      job: 'cleaner',
+      label: '미화원',
+      hourlyGold: 4,
+      prepaidCount: 0,
+      revision: 9,
+      staffing: {
+        ...staffing,
+        priority: 90,
+        reason: '최근 2시간에 쓰레기가 12개 생겼어요.',
+        recommended: 2,
+        currentEffect: '120분마다 청소',
+        addEffect: '60분마다 청소',
+        removeEffect: '청소 중단',
+      },
+    },
+  ];
+
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ ok: true });
+  const client = new QueryClient();
+  const view = (staffAdvice?: ParkOperationsResponse['staffAdvice'], teams = staffTeams) => (
+    <QueryClientProvider client={client}>
+      <ParkOperationsPanel
+        {...props({ parkLevel: 20, staffTeams: teams, staffAdvice })}
+        onShowStaff={onShowStaff}
+      />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view());
+  const panel = within(screen.getByRole('region', { name: '직원 관리' }));
+  expect(panel.queryByText(/전문가/)).toBeNull();
+  fireEvent.click(panel.getByRole('button', { name: /직원 관리/ }));
+  expect(onShowStaff).toHaveBeenCalledWith();
+  rerender(view('keeper'));
+  expect(panel.getByText(/사육사 한 명을 줄이는/)).toBeVisible();
+  expect(panel.queryByText(/관광 전문가/)).toBeNull();
+  rerender(view('cleaner'));
+  expect(panel.getByText('관광 전문가')).toBeVisible();
+  expect(panel.getByText(/최근 2시간에 쓰레기/)).toBeVisible();
+  expect(panel.queryByText(/사육 전문가/)).toBeNull();
+  expect(panel.queryByRole('button', { name: /고용/ })).toBeNull();
+  fireEvent.click(panel.getByRole('button', { name: '미화원 관리' }));
+  expect(onShowStaff).toHaveBeenLastCalledWith('cleaner');
+  expect(post).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(panel.getByRole('button', { name: '나중에' })));
+  expect(post).toHaveBeenCalledWith('/parks/me/staff/advice/dismiss', { job: 'cleaner' });
+  rerender(view(null));
+  expect(panel.queryByText(/전문가/)).toBeNull();
+  rerender(view(null, []));
+  expect(screen.queryByRole('region', { name: '직원 관리' })).toBeNull();
+  client.clear();
 });

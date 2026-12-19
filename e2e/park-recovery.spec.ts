@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import type { LoginResponse, ParkRecoveryResponse, ScoutExpeditionState } from '@dino-park/shared';
 import { isIsolatedParkConfigured, isolatedParkSetup, test } from './isolated-park';
+import { selectTestLeader } from './park-entry-api';
 
 test.skip(!isIsolatedParkConfigured, isolatedParkSetup);
 
@@ -20,6 +21,7 @@ test('zero gold and no animals can repay a recovery loan after normal reopening'
     (await (await request.get('/api/parks/me/recovery', { headers })).json()).data;
 
   try {
+    await selectTestLeader(request, headers);
     expect((await post('/parks/me/starter')).ok()).toBeTruthy();
     // Prepare only the failed save. Later costs and repaid gold use the real economy.
     await database.dinosaur.deleteMany({ where: { parkId: park.id } });
@@ -235,6 +237,7 @@ test('a stored egg is preferred but an unusable habitat allows a temporary relie
   const { user, park, accessToken } = (await login.json()).data as LoginResponse;
   const headers = { Authorization: `Bearer ${accessToken}` };
   try {
+    await selectTestLeader(request, headers);
     expect((await request.post('/api/parks/me/starter', { headers })).ok()).toBeTruthy();
     await database.dinosaur.deleteMany({ where: { parkId: park.id } });
     await database.currency.update({ where: { userId: user.id }, data: { gold: 0 } });

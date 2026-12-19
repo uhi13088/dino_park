@@ -3,17 +3,23 @@ import { FIRST_EXPEDITION, getDinosaurById } from '@dino-park/game-data';
 import type { ScoutReward } from '@dino-park/shared';
 import type { Prisma, ScoutAssignment } from '@prisma/client';
 import { FIRST_EXPEDITION_RECEIPT_STEPS } from './expedition-state';
+import { preserveQualityEvidence } from '../park/policy-care-inventory';
 
 export async function grantScoutExpeditionReward(
   tx: Prisma.TransactionClient,
   userId: string,
   parkId: string,
-  assignment: Pick<ScoutAssignment, 'missionId' | 'legacyMissionId' | 'startedAt' | 'completesAt'>,
+  assignment: Pick<ScoutAssignment, 'missionId' | 'legacyMissionId' | 'startedAt' | 'completesAt'> &
+    Partial<Pick<ScoutAssignment, 'id' | 'spotId'>>,
   reward: ScoutReward,
   now: Date,
 ) {
   // The scout assignment is the sole receipt for a personal story report.
   if (reward.type === 'report') return;
+  const origin =
+    assignment.id && assignment.spotId
+      ? { sourceSpot: assignment.spotId, assignmentId: assignment.id }
+      : {};
   if (reward.type === 'egg' && assignment.legacyMissionId === FIRST_EXPEDITION.id) {
     const previous = await tx.exploration.findUnique({
       where: { userId_missionId: { userId, missionId: FIRST_EXPEDITION.id } },
@@ -27,6 +33,7 @@ export async function grantScoutExpeditionReward(
       startedAt: assignment.startedAt,
       completedAt: assignment.completesAt,
       rewards: {
+        ...origin,
         egg: { type: 'common', speciesId: reward.speciesId, hatchTime: reward.hatchSeconds },
       },
     };
@@ -66,7 +73,10 @@ export async function grantScoutExpeditionReward(
       seed: 0,
       required: 0,
       status: 'CLAIMED',
-      reward: reward.type === 'materials' ? { type: 'material', ...reward.items[0] } : reward,
+      reward:
+        reward.type === 'materials'
+          ? { type: 'material', ...reward.items[0] }
+          : { ...reward, ...origin },
       createdAt: assignment.startedAt,
       sectorStartedAt: assignment.startedAt,
       claimedAt: now,
@@ -95,4 +105,13 @@ export async function grantScoutExpeditionReward(
       update: { amount: { increment: amount } },
     });
   }
+  const changed = await tx.resourceInventory.findMany({
+    where: {
+      parkId,
+      material: { in: reward.items.map((item) => item.material) },
+      amount: { gt: 0 },
+    },
+    select: { material: true, quality: true, amount: true },
+  });
+  await preserveQualityEvidence(tx, userId, changed);
 }

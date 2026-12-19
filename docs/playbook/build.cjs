@@ -4,7 +4,7 @@ const fs = require('node:fs'),
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 process.chdir(path.resolve(__dirname, '../..'));
-const { game: data, personnel, technologies, scoutTargets, rides } = require('./catalog-data.cjs');
+const { game: data, policySlots, personnel, technologies, scoutTargets, rides } = require('./catalog-data.cjs');
 const extractDocs = require('./markdown.cjs');
 const read = (f) => fs.readFileSync(f, 'utf8');
 const json = (f) => JSON.parse(read(f));
@@ -227,12 +227,15 @@ async function build() {
   const islandBay = copy(proposal + 'island-masterplan/crescent.png', 'art/island-crescent.png');
   fs.writeFileSync(dest('island-plan.html'), islandPlan.page(islandArt, islandBay));
   require('../proposals/ecosystem/build.cjs').publish(dest, islandArt, islandBay);
-  for (const f of ['book', 'explore', 'gold', 'wood', 'stone', 'metal', 'figures', 'build'])
-    copy(game + 'ui/park-hud/' + f + '.webp', 'art/' + f + '.webp');
+  const hud = (id) => copy(game + 'ui/park-hud/' + id + '.webp', 'art/' + id + '.webp');
+  for (const f of ['book', 'explore', 'gold', 'wood', 'stone', 'metal', 'figures', 'build']) hud(f);
+  for (const leader of leaders) leader.preview = hud(leader.id);
   for (const name of ['live-park.png', 'live-gate.png'])
     copy('docs/handoff/2026-12-16-clay-3d/screens/' + name, 'art/' + name);
+  const levelProposal = require('../proposals/leader-specialties/levels.cjs');
+  fs.writeFileSync(dest('park-levels.html'), levelProposal(leaders, rows, policySlots));
   const guide = require('./guide.cjs')(
-    { tech, figures, buildings, current, rows, dinosaurs, areas },
+    { tech, figures, leaders, buildings, current, rows, dinosaurs, areas },
     files,
   );
   const { docs, tasks } = await extractDocs(copy, files);

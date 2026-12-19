@@ -1,3 +1,5 @@
+import type { StaffPlan } from './park-staff.types';
+
 export type HabitatEnrichmentKind = 'tree' | 'rock' | 'pond';
 export type HabitatEnrichmentMaterials = { wood: number; stone: number };
 export const HABITAT_ENRICHMENT_UNLOCK_LEVEL = 10;
@@ -20,8 +22,13 @@ export interface HabitatKeeperReport {
   fed: number;
   completedAt: string;
   feedSpent?: number;
+  /** Portion of feedSpent collected directly at the scheduled round. */
+  factoryFeedSpent?: number;
   goldSpent?: number;
+  /** In reach but waiting for feed. */
   unfed?: number;
+  /** Hungry animals beyond the current team’s capacity. */
+  uncovered?: number;
 }
 
 export interface ParkHabitatEnrichmentResponse {
@@ -37,9 +44,15 @@ export interface ParkHabitatEnrichmentResponse {
   before: HabitatEnrichmentMetrics;
   after: HabitatEnrichmentMetrics;
   keeper: {
+    employed?: boolean;
+    staffing?: StaffPlan;
+    hourlyGold?: number;
+    legacyBooking?: boolean;
+    /** Compatibility quote for a prepaid period. Never debited on hire. */
     gold: number;
     hours: number;
     feedGoldPerShortage?: number;
+    nextRoundAt?: string | null;
     activeUntil: string | null;
     report: HabitatKeeperReport | null;
   };

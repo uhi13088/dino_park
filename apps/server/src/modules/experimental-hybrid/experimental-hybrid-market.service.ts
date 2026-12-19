@@ -7,7 +7,7 @@ import { assertNormalParkOperation } from '../park/park-recovery.state';
 import { HYBRID_LINEAGE_SELECT } from './experimental-hybrid-records';
 
 type Tx = Prisma.TransactionClient;
-const PUBLICATION_DELAY_MS = 24 * 60 * 60 * 1000;
+export const PUBLICATION_DELAY_MS = 24 * 60 * 60 * 1000;
 const MAX_LISTINGS = 80;
 
 @Injectable()

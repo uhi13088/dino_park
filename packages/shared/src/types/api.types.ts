@@ -239,6 +239,7 @@ export interface BuildingResponse {
   completesAt?: string | null;
   startsAt?: string | null;
   nextLevelCost?: number | null;
+  reservedUpgradeLevel?: number | null;
   entranceSide?: ParkEntranceSide | null;
   isMirrored?: boolean;
   habitatTiles?: BoundaryTile[] | null;
@@ -590,6 +591,7 @@ export interface SetShuttleRouteRequest {
 }
 
 export interface ParkShuttleDestination {
+  shortWalk?: boolean;
   exhibitId: string;
   typeId: string | null;
   distance: number | null;
@@ -647,6 +649,10 @@ export interface ParkOperationsResponse {
       ExhibitViewingExperience & {
         id: string;
         dinosaurIds: string[];
+        /** Satisfaction points lost to hunger or low mood in this exhibit. */
+        carePenaltyPercent?: number;
+        /** Facility upkeep saved per open hour, before offline scaling. */
+        careSavingsPerHour?: number;
         /** Walkable tiles from the entrance to this exhibit's viewing perimeter. */
         visitorPath?: Array<{ x: number; y: number }>;
         /** Short walk outside the exhibit, starting at the last tile of visitorPath. */
@@ -659,6 +665,7 @@ export interface ParkOperationsResponse {
         /** Estimated share of the people currently inside the park. */
         visitors?: number;
         viewingCapacity?: number;
+        guideSeats?: number;
         localViewing?: import('./park-habitat-viewing.types').ParkHabitatViewing;
       }
     >;
@@ -674,6 +681,10 @@ export interface ParkOperationsResponse {
   totalVisitors: number;
   totalAdmissionGold: number;
   hourlyMaintenance: number;
+  /** Payroll already included in hourlyMaintenance. */
+  staffHourlyGold?: number;
+  staffTeams?: import('./park-staff.types').ParkStaffTeam[];
+  staffAdvice?: import('./park-staff.types').StaffJob | null;
   gold: number;
   goldVault?: {
     capacity: number;

@@ -1,3 +1,4 @@
+import { DesignCover } from '../../park/components/DesignMarkers';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useEffect, useMemo, useRef } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
@@ -24,6 +25,7 @@ const ORIGINS = Object.values(DinosaurOrigin);
  * Mobile opens the same detail as a full reading view. Collection figures come only from the API.
  */
 export default function DinosaurPage() {
+  const festivities = useAuthStore((s) => (s.park?.level ?? 0) >= 46);
   const capped = useAuthStore((s) => s.park?.level === 50);
   const { data, isPending, isError, isFetching, refetch } = useDinosaurCodex();
   const [params, setParams] = useSearchParams();
@@ -127,6 +129,7 @@ export default function DinosaurPage() {
       <header className="codex-heading">
         <div>
           <h1>공룡 도감</h1>
+          {festivities && <DesignCover />}
           <p data-testid="codex-summary">
             수집{' '}
             <strong>

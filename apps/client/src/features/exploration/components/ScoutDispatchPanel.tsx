@@ -127,6 +127,7 @@ function mapMarker(state: 'locked' | 'ready' | 'busy' | 'completed' | 'survey') 
 }
 
 function reportTitle(report: Pick<ScoutReport, 'missionId' | 'spotId' | 'discovery'>) {
+  if (report.missionId === 'leo:conditional') return '목표 알 회수 여부에 따라 한 곳으로 출발';
   if (!report.discovery) return missionById.get(report.missionId)?.title ?? '원정';
   const target = report.discovery.focusSpeciesId;
   return `${getScoutSpot(report.spotId)?.name ?? ''} · ${target ? speciesName(target) + ' 집중 추적' : '자유 조사'}`;
@@ -839,7 +840,7 @@ function ScoutBoard({
                       {' · '}
                       <strong>{formatTime(quotedTravelTime)}</strong>
                       {supportPercent > 0 && ` · 위인 −${supportPercent}%`}
-                      {leaderTimeReduction > 0 && ` · 레오 첫 파견 −${leaderTimeReduction}%`}
+                      {leaderTimeReduction > 0 && ` · 레오 파견 −${leaderTimeReduction}%`}
                     </p>
                     {state.growthHint && (
                       <p className="scout-brief__meta">

@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { DinosaurResponse, BuildingResponse, CurrencyResponse } from '@dino-park/shared';
+import { selectTestLeader } from './park-entry-api';
+import { closeFirstChapterMoment, enterFirstPark } from './park-entry-ui';
 
 test.setTimeout(120_000);
 
@@ -33,8 +35,7 @@ test('starter park supports pointer placement, feeding and persisted keyboard mo
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.setViewportSize({ width: 430, height: 932 });
-  await page.goto('/');
-  await page.getByRole('button', { name: '게임 시작', exact: true }).click();
+  await enterFirstPark(page);
   await expect(page.getByRole('region', { name: '파크 지도', exact: true })).toBeVisible({
     timeout: 30_000,
   });
@@ -98,6 +99,8 @@ test('starter park supports pointer placement, feeding and persisted keyboard mo
   await map.press('ArrowRight');
   await map.press('Enter');
   await expect.poll(async () => (await readPark(page)).dinosaurs[0].positionX).toBe(10);
+  await page.getByRole('button', { name: '관리 패널 닫기', exact: true }).click();
+  await closeFirstChapterMoment(page, 'admission');
   await page.reload();
   await expect(page.getByRole('region', { name: '파크 지도', exact: true })).toBeVisible({
     timeout: 30_000,
@@ -128,6 +131,8 @@ test('real API prevents duplicate starter grants, double feeding and invalid or 
   expect(login.ok()).toBeTruthy();
   const { data: account } = await login.json();
   const headers = { Authorization: `Bearer ${account.accessToken}` };
+  expect((await request.post('/api/parks/me/starter', { headers })).status()).toBe(400);
+  await selectTestLeader(request, headers);
   const grants = await Promise.all(
     [1, 2].map(() => request.post('/api/parks/me/starter', { headers })),
   );

@@ -1,3 +1,8 @@
+import { beginMiraFollowup, miraFollowup } from '../building/mira-construction-queue';
+import { parkStaffTeams, readStaffAdvice } from './park-staff';
+import { keeperMeals } from './park-keeper-meals';
+import { KeeperSchedule } from './park-keeper-schedule';
+import { mateoSchedule, runTrial } from './design-mateo';
 import { BranchTransit, splitTraffic, suspendRoute } from './park-branch-transit';
 import { branchExhibits } from './park-branch-exhibits';
 import { readBranch, storeBranch } from './park-branch-state';
@@ -33,11 +38,11 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma, type ParkRideVenue } from '@prisma/client';
 import {
   EARLY_RESOURCES,
+  FEED_FACTORY_TYPE_ID,
   passiveProductionMaterial,
   PARK_GROWTH_CONNECTED_EXHIBIT_TARGETS,
   PARK_GROWTH_OPERATIONS_MILESTONES,
   getBuildingById,
-  getRideSpecies,
   hasEditableHabitatFence,
 } from '@dino-park/game-data';
 import {
@@ -66,8 +71,9 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { parkBuilderBlock } from '../building/building-upgrade.logic';
 import { getStorageLimits } from '../economy/park-storage-limits';
+import { checkpointFeedUpgrade } from '../resources/production-quote';
 import { initializePassiveProduction } from '../resources/passive-production';
-import { consumeFeed } from '../resources/feed-stock';
+import { drawKeeperFeed } from './keeper-feed';
 import {
   habitatPlacementWelfare,
   welfareBlockReason,
@@ -102,7 +108,7 @@ import {
   completionTime,
   contains,
   completedOperatingLevel,
-  currentDinosaurState,
+  restoreAlexMood,
   dinosaurCareBoundaries,
   dinosaurCareCheckpoint,
   entranceExit,
@@ -113,17 +119,16 @@ import {
   sameParkArea,
   type AdmissionWorld,
 } from './park-admission.logic';
-import {
-  keeperRoundAt,
-  readHabitatEnrichment,
-  worldEnrichment,
-} from './park-habitat-enrichment.logic';
+import { readHabitatEnrichment, worldEnrichment } from './park-habitat-enrichment.logic';
 import { safariConstructionReservedTiles, safariReservedTiles } from './park-safari-state';
 import { ParkRideSettlement, RIDE_EVENT_EPSILON_MS } from './park-ride-settlement';
 import { ParkResortSettlement } from './park-resort-settlement';
 import { GuestFacilityVisits, type GuestFacilityStop } from './park-guest-facility-visits';
 import { ParkIceCreamSettlement, type IceCreamRoute } from './park-ice-cream.logic';
 import { ParkGateQueue } from './park-gate-traffic';
+import { journey } from './design-journey';
+import { TrafficLedger, readTraffic, type Boarding } from './policy-traffic-ledger';
+import { recordPolicyFeeding } from './policy-care-feed';
 import {
   harborRecord,
   readFirstSailing,
@@ -143,12 +148,14 @@ import {
   growthPaidSpeciesFlag,
   growthPaidSpeciesPrefix,
   growthExpandedExhibitFlag,
+  operationsVisitorTarget,
 } from './park-growth-operations.logic';
 import {
   STARTER_RECOVERY_FEED_FLAG,
   starterRecoveryFeedDinosaur,
 } from './park-recovery-feed.logic';
-import { hasRideVenueRoad, rideDinosaurIssue } from './park-rides.logic';
+import { advanceRideTraining, loadRideTraining, saveRideTraining } from './park-ride-training';
+import { candidateForRide, hasRideVenueRoad, rideDinosaurIssue } from './park-rides.logic';
 import { parkFenceCutTiles, parkFenceLayout, readBoundaryCornerCut } from './park-fence-state';
 import {
   MAX_ROAD_EDIT_TILES,
@@ -186,7 +193,7 @@ export function hasGoldRoomForTicket(gold: number, capacity: number, ticketPrice
   return ticketPrice === 0 || gold + ticketPrice <= capacity;
 }
 
-function readDepartures(value: Prisma.JsonValue | undefined): number[] {
+export function readDepartures(value: Prisma.JsonValue | undefined): number[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((at): at is number => typeof at === 'number' && Number.isFinite(at) && at > 0)
@@ -197,7 +204,8 @@ export function getParkOccupancy(value: Prisma.JsonValue | undefined, at: number
   return readDepartures(value).filter((departure) => departure > at).length;
 }
 
-type AdmissionLedger = {
+export type AdmissionLedger = {
+  firstBlockAt?: number;
   gold: number;
   ticketPrice: number;
   admissionGold: number;
@@ -215,15 +223,16 @@ type AdmissionLedger = {
   departureHead: number;
 };
 
-function bookOperatingGold(ledger: AdmissionLedger, amount: number) {
+export function bookOperatingGold(ledger: AdmissionLedger, amount: number) {
   const repaymentMovement = ledger.ticketPrice ? (ledger.repayment?.book(amount) ?? 0) : 0;
   ledger.repaymentMovement += repaymentMovement;
   ledger.gold += amount - repaymentMovement;
 }
 
-function operatingRidePrices(
+export function operatingRidePrices(
   park: AdmissionWorld,
   venues: readonly ParkRideVenue[],
+  completed: readonly string[],
   snapshot: ReturnType<typeof admissionSnapshot>,
   at: number,
 ) {
@@ -234,9 +243,12 @@ function operatingRidePrices(
     const building = park.buildings.find(({ id }) => id === venue.buildingId);
     if (!building || !activeAt(building, at) || !hasRideVenueRoad(building, snapshot)) continue;
     const dinosaur = park.dinosaurs.find(({ id }) => id === venue.dinosaurId);
-    if (dinosaur?.speciesId !== venue.speciesId || rideDinosaurIssue(park, snapshot, dinosaur, at))
+    if (
+      dinosaur?.speciesId !== venue.speciesId ||
+      rideDinosaurIssue(park, snapshot, dinosaur, at, completed)
+    )
       continue;
-    const price = getRideSpecies(venue.speciesId)?.ticketGold;
+    const price = candidateForRide(dinosaur)?.ticketGold;
     if (price) prices.set(venue.id, price);
   }
   return prices;
@@ -276,7 +288,7 @@ function clearDepartures(ledger: AdmissionLedger, at: number) {
   }
 }
 
-function settleAdmissionInterval(
+export function settleAdmissionInterval(
   ledger: AdmissionLedger,
   start: number,
   end: number,
@@ -341,6 +353,10 @@ function settleAdmissionInterval(
     const untilDeparture =
       ((ledger.departures[ledger.departureHead] ?? Infinity) - start) / 1000 - elapsed;
     const nextCheckout = rides?.nextCheckoutAt() ?? Infinity;
+    const scheduledSnack = progress?.traffic?.nextSnack();
+    const untilSnack = scheduledSnack
+      ? Math.max(0, (scheduledSnack.snack! - now) / 1000)
+      : Infinity;
     const untilResort = Math.max(
       0,
       ((resort?.nextCheckoutAt() ?? Infinity) - start) / 1000 - elapsed,
@@ -366,6 +382,7 @@ function settleAdmissionInterval(
       untilDeparture,
       untilRide,
       untilResort,
+      untilSnack,
     );
     ledger.visitorCarry = Math.min(1, ledger.visitorCarry + arrivalRate * seconds);
     ledger.upkeepCarry += upkeepRate * seconds;
@@ -381,6 +398,10 @@ function settleAdmissionInterval(
         ledger.maintenance++;
       }
     }
+    const manifest: Boarding = {
+      price: ticketPrice,
+      online: start < (progress?.traffic?.onlineUntil ?? Infinity),
+    };
     let paidAdmission = false;
     if (
       arrivalRate &&
@@ -388,7 +409,7 @@ function settleAdmissionInterval(
       ledger.departures.length - ledger.departureHead < capacity
     ) {
       ledger.visitorCarry = 0;
-      ferry?.queue.admit(at, at + visitSeconds * 1000, ticketPrice);
+      manifest.ferry = ferry?.queue.admit(at, at + visitSeconds * 1000, ticketPrice);
       if (ticketPrice) {
         bookOperatingGold(ledger, ticketPrice);
         ledger.admissionGold += ticketPrice;
@@ -404,33 +425,70 @@ function settleAdmissionInterval(
     branch?.advance(at, ledger.gold, goldCapacity);
     if (resort) {
       checkoutResort(ledger, resort, at, goldCapacity);
-      if (paidAdmission && reserveResortRooms) resort.offerToPaidVisitor(at);
+      if (paidAdmission && reserveResortRooms)
+        manifest.room = resort.offerToPaidVisitor(at, visitSeconds);
     }
     if (rides) {
       if (at < end - RIDE_EVENT_EPSILON_MS) checkoutRides(ledger, rides, at, goldCapacity);
-      if (paidAdmission) {
-        rides.offerToPaidVisitor(mainTicket, at, visitSeconds);
+      if (paidAdmission && !progress?.traffic?.plan.active.includes(38)) {
+        manifest.ride = rides.offerToPaidVisitor(mainTicket, at, visitSeconds);
+      }
+    }
+    if (scheduledSnack && scheduledSnack.snack! <= at + DEPARTURE_EPSILON_MS && progress?.traffic) {
+      const cost = progress.traffic.supplySnack(
+        scheduledSnack,
+        at,
+        stallRoute,
+        iceCream,
+        ledger.gold,
+      );
+      if (cost) {
+        bookOperatingGold(ledger, -cost);
+        ledger.iceCreamSupplies += cost;
+        usedIceCream(scheduledSnack.ticket, at, iceCreamRank);
       }
     }
     if (paidAdmission) {
       const ticket = mainTicket;
-      progress?.offer(ticket, at, visitSeconds);
-      const cost = stallRoute?.bay ? iceCream.offer(stallRoute, at, ledger.gold) : 0;
+      const traffic = progress?.traffic;
+      const visit = progress?.offer(ticket, at, visitSeconds, manifest);
+      if (visit && traffic && rides && traffic.plan.active.includes(38))
+        traffic.followRide(visit, rides);
+      const picnic =
+        traffic && visit && !traffic.manual.has(visit.base) && traffic.plan.active.includes(24);
+      const cost =
+        !visit?.afterRide && !visit?.extra && stallRoute?.bay
+          ? iceCream.offer(
+              stallRoute,
+              at,
+              ledger.gold,
+              picnic && visit && traffic
+                ? () => traffic.bookSnack(visit, stallRoute, iceCream)
+                : undefined,
+            )
+          : 0;
       if (cost) {
         bookOperatingGold(ledger, -cost);
         ledger.iceCreamSupplies += cost;
         usedIceCream(ticket, at, iceCreamRank);
-      } else if (choices.length) {
+        if (visit) traffic?.snack(visit, cost);
+      } else if (choices.length && !visit?.snack && !visit?.afterRide && !visit?.extra) {
         guestVisits.advance(stops, at);
-        guestVisits.offer(choices, ticket, at, visitSeconds);
+        const schedule =
+          picnic && visit && traffic ? traffic.facilityTimetable(visit, choices) : undefined;
+        const scheduled = guestVisits.offer(choices, ticket, at, visitSeconds, schedule);
+        if (scheduled && schedule && traffic && visit)
+          traffic.followStop(visit, scheduled.stop.tile, scheduled.leaves);
       }
     }
     if (!hasGoldRoomForTicket(ledger.gold, goldCapacity, ticketPrice)) {
+      ledger.firstBlockAt ??= at;
       openUntil = Math.min(openUntil, at);
       ledger.visitorCarry = 0;
     }
   }
   guestVisits.advance(stops, end);
+  branch?.finishInterval(end);
   progress?.end(end, openUntil);
   return peakOccupancy;
 }
@@ -442,10 +500,8 @@ export class ParkOperationsService {
   /** All demand-changing writes use this park lock before touching animals/currency. */
   async dutyState(userId: string, input?: DutyRequest) {
     return this.prisma.$transaction(async (tx) => {
-      const { settledAt } = await this.settleInTransaction(tx, userId, !!input);
-      const list = input
-        ? await requestDuty(tx, userId, settledAt, input)
-        : await duties(tx, userId);
+      await this.settleInTransaction(tx, userId, !!input);
+      const list = input ? await requestDuty(tx, userId, input) : await duties(tx, userId);
       return list.sort(dutyOrder);
     });
   }
@@ -456,22 +512,28 @@ export class ParkOperationsService {
     now?: Date,
     careChange?: CareChange,
   ) {
-    await tx.$queryRaw`SELECT id FROM parks WHERE "userId" = ${userId} FOR UPDATE`;
+    const locked = await tx.$queryRaw<
+      { id: string; miraConstructionQueue: Prisma.JsonValue }[]
+    >`SELECT id, "miraConstructionQueue" FROM parks WHERE "userId" = ${userId} FOR UPDATE`;
+    const chain = miraFollowup(locked?.[0]?.miraConstructionQueue);
     const orders = await duties(tx, userId);
     const wallTime = now ?? new Date();
     const due = orders
       .filter((d) => d.status === 'pending' && d.due <= wallTime.getTime())
       .sort(dutyOrder);
-    if (!due.length) return this.settleSegment(tx, userId, heartbeat, wallTime, careChange);
+    const boundaries = new Set(due.map((d) => d.due));
+    if (chain && chain.starts <= wallTime.getTime()) boundaries.add(chain.starts);
+    if (!boundaries.size) return this.settleSegment(tx, userId, heartbeat, wallTime, careChange);
     // Bill at the actual shift boundary. A long absence cannot borrow from later sales.
     const parts = [];
-    for (const at of new Set(due.map((d) => d.due))) {
+    for (const at of [...boundaries].sort((a, b) => a - b)) {
       const part = await this.settleSegment(tx, userId, false, new Date(at));
       parts.push(part);
+      if (chain?.starts === at) await beginMiraFollowup(tx, locked[0].id, chain, part.settledAt);
       for (const row of due.filter((d) => d.due === at))
         await startDuty(tx, userId, row, part.settledAt);
     }
-    await saveDuties(tx, userId, orders);
+    if (due.length) await saveDuties(tx, userId, orders);
     const last = await this.settleSegment(tx, userId, heartbeat, wallTime, careChange);
     for (const part of parts)
       for (const key of [
@@ -533,47 +595,9 @@ export class ParkOperationsService {
         ],
         skipDuplicates: true,
       });
-    const rounds = park.buildings
-      .flatMap((managedHabitat) => {
-        const enrichment = readHabitatEnrichment(managedHabitat);
-        const keeper = enrichment?.keeper;
-        if (!keeper || !enrichment || keeper.report) return [];
-        const settledRoundAt = keeperRoundAt(enrichment);
-        if (settledRoundAt === null || settledRoundAt > end) return [];
-        const candidates = new Map<string, (typeof park.dinosaurs)[number]>();
-        for (const dinosaur of park.dinosaurs) {
-          if (
-            dinosaur.isRelief ||
-            !dinosaur.isInPark ||
-            dinosaur.createdAt.getTime() > settledRoundAt ||
-            dinosaur.lastFedAt.getTime() >= settledRoundAt ||
-            !contains(managedHabitat, { x: dinosaur.positionX, y: dinosaur.positionY })
-          )
-            continue;
-          const care = currentDinosaurState(dinosaur, settledRoundAt, park);
-          if (!care.hunger) continue;
-          candidates.set(dinosaur.id, {
-            ...dinosaur,
-            lastFedAt: new Date(settledRoundAt),
-            happiness: Math.min(
-              MAX_HAPPINESS,
-              care.happiness +
-                FEEDING_HAPPINESS_GAIN +
-                effectOf(researchAt(park.technologyResearch, settledRoundAt), 'care-nutrition'),
-            ),
-            hunger: 0,
-            careProgress: null,
-          });
-        }
-        return [{ managedHabitat, enrichment, keeper, settledRoundAt, candidates }];
-      })
-      .sort(
-        (a, b) =>
-          a.settledRoundAt - b.settledRoundAt ||
-          (a.keeper.priority ?? a.keeper.startedAt) - (b.keeper.priority ?? b.keeper.startedAt) ||
-          a.managedHabitat.id.localeCompare(b.managedHabitat.id),
-      );
+    const roster = new KeeperSchedule(park, from);
     const onlineUntil = park.onlineUntil?.getTime() ?? from;
+    const traffic = new TrafficLedger(park.harborService, park.growthJournal, onlineUntil);
     const recoveryVisitEnd = recoveryOpening ? onlineUntil + RECOVERY_VISIT_WINDOW_MS : null;
     const recoveryAt = (at: number) => recoveryOpening && recoveryOpening.startedAt <= at;
     const admissionPriceAt = (at: number) => {
@@ -621,33 +645,59 @@ export class ParkOperationsService {
       const opening = admissionSnapshot(park, from);
       queue.dispatch(from, opening.harbor, opening.visitorsPerMinute);
     }
-    let afterCare = park;
+    // Resolve generated roads once before scheduling paid walks. Their saved
+    // graph may prefer a different route than the initial construction search.
+    const automaticRoads =
+      readParkRoadTiles(park.roadLayout) === null && park.buildings.length >= 2;
+    const startRoads =
+      automaticRoads && !park.buildings.some((b) => b.status === 'CONSTRUCTING')
+        ? admissionSnapshot(park, from)
+        : undefined;
+    const seeded =
+      startRoads?.boundaryReady && startRoads.connectedHabitatIds.length
+        ? startRoads.pathTiles
+        : undefined;
+    let afterCare = seeded ? { ...park, roadLayout: seeded as Prisma.JsonValue } : park;
+    const keeperHarvests = new Set<string>();
     let keeperFeedGold = 0;
-    let roundIndex = 0;
+    const careEvents = new Set<number>();
     const settleKeeperRound = async (at: number) => {
-      while (roundIndex < rounds.length && rounds[roundIndex].settledRoundAt <= at) {
-        const { managedHabitat, enrichment, keeper, settledRoundAt, candidates } =
-          rounds[roundIndex++];
-        let spent = 0;
-        const protection = keeper.goal;
-        const valid =
-          !protection ||
-          (!recoveryAt(settledRoundAt) &&
-            sameCost(
-              protection,
-              await investmentCost(tx, userId, new Date(settledRoundAt), protection.key),
-            ));
-        ledger.ticketPrice = admissionPriceAt(settledRoundAt);
-        if (!recoveryAt(settledRoundAt)) repayment?.closeDue(settledRoundAt);
-        const fed = new Map<string, (typeof park.dinosaurs)[number]>();
-        let feedSpent = 0;
-        for (const id of [...candidates.keys()].sort()) {
-          const dinosaur = candidates.get(id)!;
-          if (keeper.usesSharedFeed) {
-            if (await consumeFeed(tx, park.id)) {
-              feedSpent++;
-            } else {
+      while (roster.nextAt() <= at) {
+        const settledRoundAt = roster.nextAt();
+        for (const job of roster.take(afterCare, settledRoundAt)) {
+          const managedHabitat = job.home;
+          const { keeper } = job.state;
+          const { selected, uncovered } = keeperMeals(
+            afterCare.dinosaurs.filter((d) =>
+              contains(managedHabitat, { x: d.positionX, y: d.positionY }),
+            ),
+            keeper,
+            settledRoundAt,
+            afterCare,
+            job.assigned,
+          );
+          let spent = 0;
+          const protection = keeper.goal;
+          const valid =
+            !protection ||
+            (!recoveryAt(settledRoundAt) &&
+              sameCost(
+                protection,
+                await investmentCost(tx, userId, new Date(settledRoundAt), protection.key),
+              ));
+          ledger.ticketPrice = admissionPriceAt(settledRoundAt);
+          if (!recoveryAt(settledRoundAt)) repayment?.closeDue(settledRoundAt);
+          const fed = new Map<string, (typeof park.dinosaurs)[number]>();
+          const useStock = keeper.employed || keeper.usesSharedFeed;
+          const { feedSpent, factoryFeedSpent, harvested } = useStock
+            ? await drawKeeperFeed(tx, park, settledRoundAt, selected.length)
+            : { feedSpent: 0, factoryFeedSpent: 0, harvested: [] };
+          for (const draw of harvested) keeperHarvests.add(draw.buildingId);
+          for (const animal of selected) {
+            const id = animal.id;
+            if (useStock && fed.size >= feedSpent) {
               if (
+                keeper.employed ||
                 !valid ||
                 ledger.gold < FEEDING_GOLD_COST + (protection?.gold ?? 0) ||
                 spent + FEEDING_GOLD_COST > (keeper.allowance ?? Infinity)
@@ -657,43 +707,59 @@ export class ParkOperationsService {
               bookOperatingGold(ledger, -FEEDING_GOLD_COST);
               keeperFeedGold += FEEDING_GOLD_COST;
             }
+            const dinosaur = {
+              ...animal,
+              lastFedAt: new Date(settledRoundAt),
+              happiness: Math.min(
+                MAX_HAPPINESS,
+                animal.happiness +
+                  FEEDING_HAPPINESS_GAIN +
+                  effectOf(researchAt(park.technologyResearch, settledRoundAt), 'care-nutrition'),
+              ),
+              hunger: 0,
+              careProgress: null,
+            };
+            fed.set(id, dinosaur);
+            await recordPolicyFeeding(
+              tx,
+              {
+                ...afterCare,
+                harborService: { ...harborRecord(park.harborService), traffic: traffic.data },
+              },
+              dinosaur,
+              new Date(settledRoundAt),
+            );
+            await tx.dinosaur.update({
+              where: { id },
+              data: {
+                lastFedAt: dinosaur.lastFedAt,
+                happiness: dinosaur.happiness,
+                hunger: dinosaur.hunger,
+                careProgress: Prisma.DbNull,
+              },
+            });
           }
-          fed.set(id, dinosaur);
-          await tx.dinosaur.update({
-            where: { id },
-            data: {
-              lastFedAt: dinosaur.lastFedAt,
-              happiness: dinosaur.happiness,
-              hunger: dinosaur.hunger,
-              careProgress: Prisma.DbNull,
-            },
+          if (fed.size)
+            afterCare = {
+              ...afterCare,
+              dinosaurs: afterCare.dinosaurs.map((dino) => fed.get(dino.id) ?? dino),
+            };
+          for (const dino of fed.values()) {
+            for (const point of dinosaurCareBoundaries(dino, afterCare, settledRoundAt, end))
+              careEvents.add(point);
+          }
+          roster.complete(job, {
+            fed: fed.size,
+            completedAt: new Date(settledRoundAt).toISOString(),
+            ...(useStock && {
+              feedSpent,
+              ...(factoryFeedSpent && { factoryFeedSpent }),
+              goldSpent: spent,
+              unfed: selected.length - fed.size,
+              ...(uncovered.length > 0 && { uncovered: uncovered.length }),
+            }),
           });
         }
-        if (fed.size)
-          afterCare = {
-            ...afterCare,
-            dinosaurs: afterCare.dinosaurs.map((dino) => fed.get(dino.id) ?? dino),
-          };
-        await tx.building.update({
-          where: { id: managedHabitat.id },
-          data: {
-            habitatEnrichment: {
-              ...enrichment,
-              keeper: {
-                ...keeper,
-                report: {
-                  fed: fed.size,
-                  completedAt: new Date(settledRoundAt).toISOString(),
-                  ...(keeper.usesSharedFeed && {
-                    feedSpent,
-                    goldSpent: spent,
-                    unfed: candidates.size - fed.size,
-                  }),
-                },
-              },
-            } as unknown as Prisma.InputJsonValue,
-          },
-        });
       }
     };
     const achievedMilestones = new Set<string>();
@@ -705,21 +771,32 @@ export class ParkOperationsService {
     const securityActivities = new Map<string, FigureActivity>();
     let forestAdmission = false;
     let themedAdmission = false;
+    const rideTraining = await loadRideTraining(tx, park);
+    let trainingChanged = false;
     const rideVenues = park.rideVenues ?? [];
+    const scheduledRides = mateoSchedule(park, rideVenues, from);
     const rides =
       park.leaderId === 'mateo' && rideVenues.length > 0
-        ? new ParkRideSettlement(rideVenues, onlineUntil)
+        ? new ParkRideSettlement(rideVenues, onlineUntil, (id, due, amount) =>
+            traffic.payRide(id, due, amount),
+          )
         : null;
+    if (rides) {
+      traffic.rideSchedule = rides;
+      rides.observation = scheduledRides.observe;
+      rides.trials = scheduledRides.entries.filter((r) => r.at >= from);
+    }
     const resort =
       park.resortService ||
       park.buildings.some(({ typeId }) => typeId === PARK_RESORT.buildingTypeId)
-        ? new ParkResortSettlement(park.resortService)
+        ? new ParkResortSettlement(park.resortService, (due) => traffic.payRoom(due))
         : null;
     const iceCream = new ParkIceCreamSettlement(park.iceCreamService);
     let progress: OutcomeLedger | undefined;
     if (park.level >= 20) {
       const j = journal(park.growthJournal);
-      if (!park.growthJournal) {
+      if (!park.growthJournal || ((j.policy || j.staff) && !j.legacyInitialized)) {
+        j.legacyInitialized = true;
         const flags = await tx.storyFlag.findMany({
           where: {
             userId,
@@ -752,14 +829,15 @@ export class ParkOperationsService {
         park.level,
         j.projects?.since ??
           (current?.goalId === levelEntryId(park.level) ? current.claimedAt.getTime() : from),
+        traffic,
       );
     }
     // Younger parks also use actual walking arrivals, without granting late-game goals.
-    const visits =
-      progress ?? (doctor ? new OutcomeLedger(journal(null), park.level, from) : undefined);
+    const visits = progress ?? new OutcomeLedger(journal(null), park.level, from, traffic);
+    if (!progress) visits.data.walk = traffic.data.walk;
     if (doctor && visits && training) {
       visits.monitorDoctor = true;
-      if (!progress) visits.data.walk = training.worker.data.walk ?? [];
+      if (!progress && !visits.data.walk.length) visits.data.walk = training.worker.data.walk ?? [];
     }
     const guestVisits = new GuestFacilityVisits(
       park.guestFacilityVisits,
@@ -774,35 +852,52 @@ export class ParkOperationsService {
         onlineUntil,
         recoveryVisitEnd,
         recoveryOpening?.startedAt ?? null,
-        ...rounds.map((r) => r.settledRoundAt),
+        ...park.buildings.map((b) => readHabitatEnrichment(b)?.keeper?.prepaidUntil ?? null),
+        iceCream.legacyEnd() ?? null,
+        ...(journey(park.shuttleService, from)?.trips.flatMap((t) => [t.depart, t.end]) ?? []),
         readHarborUpgrade(park.harborService)?.completesAt ?? null,
         ...park.buildings.map(completionTime),
         ...park.buildings.map((b) => b.createdAt.getTime()),
         ...park.dinosaurs.map((d) => d.createdAt.getTime()),
         ...rideVenues.map((venue) => venue.createdAt.getTime()),
+        ...scheduledRides.entries.map((r) => r.at),
         ...(park.technologyResearch ?? []).map((research) => research.completesAt.getTime()),
       ]) {
         if (point !== null && point > from && point < end) points.add(point);
       }
       // Integrate each state interval exactly, independent of polling partitions.
       for (const dino of park.dinosaurs) {
-        const updated = rounds.find((r) => r.candidates.has(dino.id))?.candidates.get(dino.id);
         for (const point of dinosaurCareBoundaries(dino, park, from, end)) points.add(point);
-        if (updated) {
-          for (const point of dinosaurCareBoundaries(
-            updated,
-            park,
-            Math.max(from, updated.lastFedAt.getTime()),
-            end,
-          ))
-            points.add(point);
+      }
+      if (park.leaderId === 'alex' && progress?.data.recoveryCare) {
+        for (const row of Object.values(progress.data.recoveryCare)) {
+          const due = from + 3_600_000 - row.comfortableMs;
+          if (row.warned && due > from && due < end) points.add(due);
         }
       }
       const sorted = [...points].sort((a, b) => a - b);
-      for (let i = 0; i < sorted.length - 1; i++) {
-        const a = sorted[i],
-          b = sorted[i + 1];
-        if (rounds.length > roundIndex) await settleKeeperRound(a);
+      let next = 1;
+      for (let a = from, b = end; a < end; a = b) {
+        if (roster.nextAt() <= a) await settleKeeperRound(a);
+        // A successful meal resets the resident's timeline. Insert new
+        // hunger/mood boundaries only after we know who really ate.
+        for (const event of careEvents) {
+          if (event <= a || points.has(event)) continue;
+          points.add(event);
+          let low = next,
+            high = sorted.length;
+          while (low < high) {
+            const mid = (low + high) >>> 1;
+            if (sorted[mid] < event) low = mid + 1;
+            else high = mid;
+          }
+          sorted.splice(low, 0, event);
+        }
+        careEvents.clear();
+        while (sorted[next] <= a) next++;
+        b = Math.min(sorted[next], roster.nextAt());
+        if (rideTraining.active && advanceRideTraining(rideTraining, afterCare, a, b))
+          trainingChanged = true;
         if (!park.admissionCareCompleted && (recoveryOpening?.startedAt ?? Infinity) > a) continue;
         if (recoveryVisitEnd !== null && a >= recoveryVisitEnd) continue;
         const goldCapacity = getStorageLimits(
@@ -813,17 +908,40 @@ export class ParkOperationsService {
         ledger.ticketPrice = admissionPriceAt(a);
         if (resort) checkoutResort(ledger, resort, a, goldCapacity);
         // A completed vault keeps its operating pause through care and world-state transitions.
-        if (ledger.ticketPrice && ledger.gold === goldCapacity && !rides?.hasPendingRide()) {
+        if (
+          ledger.ticketPrice &&
+          ledger.gold === goldCapacity &&
+          !rides?.hasPendingRide() &&
+          !traffic.data.current.length
+        ) {
+          // A local time trial has no paid tickets. A full vault suspends
+          // admissions without losing an approved start or its rest period.
+          if (rides && scheduledRides.entries.some((r) => r.at === a)) {
+            rides.setOperatingVenuePrices(
+              operatingRidePrices(
+                afterCare,
+                rideVenues,
+                rideTraining.completed,
+                admissionSnapshot(afterCare, a),
+                a,
+              ),
+            );
+            runTrial(rides, scheduledRides.entries, traffic.data.races, a);
+          }
           if (site) suspendRoute(site, b);
-          visits?.pause(a);
+          visits.pause(a);
+          traffic.advance(b);
           repayment?.closeDue(a);
           clearDepartures(ledger, b);
           continue;
         }
         const snapshot = admissionSnapshot(afterCare, a);
         if (rides) {
-          rides.setOperatingVenuePrices(operatingRidePrices(park, rideVenues, snapshot, a));
+          rides.setOperatingVenuePrices(
+            operatingRidePrices(afterCare, rideVenues, rideTraining.completed, snapshot, a),
+          );
           checkoutRides(ledger, rides, a, goldCapacity);
+          runTrial(rides, scheduledRides.entries, traffic.data.races, a);
         }
         if (!snapshot.isRecovery) repayment?.closeDue(a);
         const upkeepRate = snapshot.isRecovery
@@ -843,6 +961,10 @@ export class ParkOperationsService {
         let forecast = snapshot.visitorsPerMinute;
         let transit: BranchTransit | undefined;
         if (site) {
+          const branchLedger = new TrafficLedger(site, park.growthJournal, onlineUntil);
+          // The next-ten ticket trial is scoped to the main gate.
+          delete branchLedger.plan.once;
+          delete branchLedger.plan.throughTicket;
           const local =
             site.open &&
             site.vehicle &&
@@ -850,12 +972,13 @@ export class ParkOperationsService {
             visitorRate > 0 &&
             snapshot.admittingVisitors &&
             !snapshot.isRecovery
-              ? branchExhibits(afterCare, site, a)
+              ? branchExhibits(afterCare, site, a, branchLedger)
               : null;
           if (local?.capacity && local.demandPerMinute > 0) {
             const rates = splitTraffic(snapshot, site, local, park.level, a < onlineUntil);
             visitorRate = rates.main;
             forecast = rates.forecast;
+            site.traffic = branchLedger.data;
             transit = new BranchTransit(
               site,
               local,
@@ -874,6 +997,7 @@ export class ParkOperationsService {
                 for (const s of species) achievedMilestones.add(growthPaidSpeciesFlag(s));
                 if (park.level >= 20) paidGuideExhibits.set(id, false);
               },
+              branchLedger,
             );
           } else suspendRoute(site, b);
         }
@@ -945,6 +1069,15 @@ export class ParkOperationsService {
           queue && { queue, harbor: snapshot.harbor, forecast },
           transit,
         );
+        if (progress && park.leaderId === 'alex') {
+          for (const id of progress.recoveredResidents()) {
+            const dino = afterCare.dinosaurs.find((d) => d.id === id);
+            if (!dino) continue;
+            const careProgress = restoreAlexMood(dino, afterCare, b);
+            await tx.dinosaur.update({ where: { id }, data: { careProgress } });
+            dino.careProgress = careProgress;
+          }
+        }
         if (
           doctor &&
           visits &&
@@ -971,17 +1104,17 @@ export class ParkOperationsService {
               training.worker.admit(id, mainPaid);
             }
           }
-          if (mainPaid > 0) {
-            const watched = admissionDiagnosis(
-              snapshot,
-              undefined,
-              a,
-              peakOccupancy,
-            ).exhibits.filter(({ visitors }) => (visitors ?? 0) > 0);
+          if (mainPaid > 0 || visits.intervalArrivals.size) {
+            // A sale is not evidence of a visit. A walk can also finish in a
+            // later interval with no new sales, so consume the arrivals here.
+            const watched = [...snapshot.exhibits.values()].filter(({ id }) =>
+              visits.intervalArrivals.has(id),
+            );
             const safeExhibits = qualifyingPersonalExhibitIds(park, snapshot, a);
-            for (const target of PARK_GROWTH_CONNECTED_EXHIBIT_TARGETS)
-              if (safeExhibits.size >= target)
-                achievedMilestones.add(connectedExhibitsGrowthFlag(target));
+            if (mainPaid > 0)
+              for (const target of PARK_GROWTH_CONNECTED_EXHIBIT_TARGETS)
+                if (safeExhibits.size >= target)
+                  achievedMilestones.add(connectedExhibitsGrowthFlag(target));
             const marineExhibits = qualifyingMarineExhibitIds(park, snapshot, a);
             const flowerBeds = park.buildings.filter(
               (building) => building.typeId === 'decoration-flower-bed' && activeAt(building, a),
@@ -1018,16 +1151,21 @@ export class ParkOperationsService {
               new Date(a),
             ))
               securityActivities.set(`${evidence.key}:${evidence.subjectId}`, evidence);
-            themedAdmission ||= snapshot.themedExhibition.active;
+            themedAdmission ||= watched.length > 0 && snapshot.themedExhibition.active;
           }
           for (const milestone of operationsMilestones) {
-            if (snapshot.exhibits.size >= milestone.exhibits && peakOccupancy >= milestone.visitors)
+            if (
+              snapshot.exhibits.size >= milestone.exhibits &&
+              peakOccupancy >= operationsVisitorTarget(milestone.visitors, snapshot.visitSeconds)
+            )
               achievedMilestones.add(milestone.flagId);
           }
         }
       }
     }
+    if (trainingChanged) await saveRideTraining(tx, park, rideTraining);
     await settleKeeperRound(end);
+    await roster.flush(tx);
     ledger.ticketPrice = admissionPriceAt(end);
     if (resort)
       checkoutResort(
@@ -1037,9 +1175,15 @@ export class ParkOperationsService {
         getStorageLimits(park.buildings, end, park.technologyResearch).goldCapacity,
       );
     if (rides) {
-      if (rides.hasPendingRide()) {
+      if (rides.hasPendingRide() || scheduledRides.entries.some((r) => r.at === end)) {
         const prices = park.admissionCareCompleted
-          ? operatingRidePrices(afterCare, rideVenues, admissionSnapshot(afterCare, end), end)
+          ? operatingRidePrices(
+              afterCare,
+              rideVenues,
+              rideTraining.completed,
+              admissionSnapshot(afterCare, end),
+              end,
+            )
           : new Map<string, number>();
         rides.setOperatingVenuePrices(prices);
         checkoutRides(
@@ -1048,6 +1192,7 @@ export class ParkOperationsService {
           end,
           getStorageLimits(park.buildings, end, park.technologyResearch).goldCapacity,
         );
+        runTrial(rides, scheduledRides.entries, traffic.data.races, end);
       }
       for (const r of rides.paid) progress?.ride(r.species, r.at);
       for (const { id, data } of rides.updates()) {
@@ -1123,20 +1268,20 @@ export class ParkOperationsService {
         level++;
       }
     }
-    const initialRoads =
-      readParkRoadTiles(park.roadLayout) === null && park.buildings.length >= 2
-        ? admissionSnapshot(afterCare, end)
-        : undefined;
+    const initialRoads = automaticRoads && !seeded ? admissionSnapshot(afterCare, end) : undefined;
     const seedRoads =
-      initialRoads?.boundaryReady && initialRoads.connectedHabitatIds.length
+      seeded ??
+      (initialRoads?.boundaryReady && initialRoads.connectedHabitatIds.length
         ? initialRoads.pathTiles
-        : undefined;
+        : undefined);
     const routeGold = (site?.operatingGold ?? 0) - branchStartFees;
     const branchIncome =
       ((site?.totalVisitors ?? 0) - branchStartGuests) * PARK_ADMISSION.ticketPrice;
     const harborWithBranch = site
       ? (storeBranch(park.harborService, site) as Prisma.JsonObject)
       : park.harborService;
+    traffic.advance(end);
+    traffic.data.walk = progress ? [] : visits.data.walk;
     const resortUpdate = resort?.update();
     const iceCreamUpdate = iceCream.update();
     await tx.park.update({
@@ -1146,9 +1291,11 @@ export class ParkOperationsService {
         ...(heartbeat
           ? { onlineUntil: new Date(end + PARK_ADMISSION.onlineGraceSeconds * 1000) }
           : {}),
-        ...((queue || site) && {
-          harborService:
-            queue?.save(harborWithBranch, end) ?? (harborWithBranch as Prisma.InputJsonObject),
+        ...((queue || site || harborRecord(park.harborService).traffic) && {
+          harborService: {
+            ...(queue?.save(harborWithBranch, end) ?? harborRecord(harborWithBranch)),
+            traffic: traffic.data as unknown as Prisma.InputJsonObject,
+          },
         }),
         visitorRemainder: ledger.visitorCarry,
         visitorDepartures: ledger.departures.slice(ledger.departureHead),
@@ -1238,6 +1385,8 @@ export class ParkOperationsService {
     for (const building of finished) {
       if (passiveProductionMaterial(building.typeId) && building.status === 'CONSTRUCTING')
         await initializePassiveProduction(tx, building.id, new Date(completionTime(building)!));
+      else if (building.typeId === FEED_FACTORY_TYPE_ID && building.status === 'UPGRADING')
+        await checkpointFeedUpgrade(tx, building, new Date(completionTime(building)!));
     }
     if (park.level >= 20) {
       if (park.level >= 20 && from < end) {
@@ -1272,6 +1421,7 @@ export class ParkOperationsService {
           rank: building.level,
           upgrade: building.status === 'UPGRADING',
         });
+      for (const building of keeperHarvests) guideActions.push({ kind: 'harvest', building });
       if (progress) {
         for (const u of guestVisits.uses.values())
           guideActions.push({ kind: 'building-use', building: u.building, rank: u.rank, at: u.at });
@@ -1401,101 +1551,7 @@ export class ParkOperationsService {
     const currency = await tx.currency.findUniqueOrThrow({ where: { userId } });
     const at = Date.now();
     const snapshot = admissionSnapshot(park, at);
-    // Only offer an additive preview if the normal authored-road solver confirms it.
-    let roadSuggestion: ParkOperationsResponse['roadSuggestion'];
-    if (
-      snapshot.roadsAuthored &&
-      snapshot.boundaryReady &&
-      !snapshot.isRecovery &&
-      park.dinosaurs.some(
-        (d) => d.isInPark && !d.isRelief && !snapshot.exhibitedDinosaurIds.includes(d.id),
-      )
-    ) {
-      const automatic = admissionSnapshot({ ...park, roadLayout: null }, at);
-      const existing = new Set(snapshot.pathTiles.map(roadTileKey));
-      const blocked = new Set(snapshot.roadBlockedTiles.map(roadTileKey));
-      for (const [id, exhibit] of automatic.exhibits) {
-        if (snapshot.exhibits.has(id)) continue;
-        const tiles = automatic.visitorPaths.get(id)?.filter((t) => !existing.has(roadTileKey(t)));
-        if (
-          !tiles?.length ||
-          tiles.length > MAX_ROAD_EDIT_TILES ||
-          tiles.some(
-            (t) =>
-              blocked.has(roadTileKey(t)) ||
-              !ownsParkTile(
-                park.gridSizeX,
-                park.gridSizeY,
-                park.earlyParcel,
-                t.x,
-                t.y,
-                park.islandParcelIds,
-              ),
-          )
-        )
-          continue;
-        // Prefer repairing a single missing link in the player's road before adding a new route.
-        const candidates = [tiles];
-        if (tiles.length > 1) {
-          const reachable = new Set(snapshot.connectedRoadTiles.map(roadTileKey));
-          const directions = [
-            [0, 1],
-            [1, 0],
-            [0, -1],
-            [-1, 0],
-          ];
-          outer: for (const t of snapshot.connectedRoadTiles)
-            for (const [dx, dy] of directions) {
-              const middle = { x: t.x + dx, y: t.y + dy };
-              const opposite = roadTileKey({ x: t.x + 2 * dx, y: t.y + 2 * dy });
-              if (
-                existing.has(opposite) &&
-                !reachable.has(opposite) &&
-                !existing.has(roadTileKey(middle)) &&
-                !blocked.has(roadTileKey(middle)) &&
-                ownsParkTile(
-                  park.gridSizeX,
-                  park.gridSizeY,
-                  park.earlyParcel,
-                  middle.x,
-                  middle.y,
-                  park.islandParcelIds,
-                )
-              ) {
-                candidates.unshift([middle]);
-                break outer;
-              }
-            }
-        }
-        for (const additions of candidates) {
-          const preview = admissionSnapshot(
-            { ...park, roadLayout: [...snapshot.pathTiles, ...additions] },
-            at,
-          );
-          if (
-            preview.exhibits.has(id) &&
-            snapshot.connectedHabitatIds.every((key) =>
-              preview.connectedHabitatIds.includes(key),
-            ) &&
-            snapshot.connectedPlatformIds.every((key) =>
-              preview.connectedPlatformIds.includes(key),
-            ) &&
-            snapshot.connectedRideVenueIds.every((key) =>
-              preview.connectedRideVenueIds.includes(key),
-            ) &&
-            (!snapshot.resortPath || preview.resortPath)
-          ) {
-            const added = new Set(additions.map(roadTileKey));
-            const edges = preview.pathEdges.filter(
-              ({ from, to }) => added.has(roadTileKey(from)) || added.has(roadTileKey(to)),
-            );
-            roadSuggestion = { dinosaurId: exhibit.dinosaurIds[0], tiles: additions, edges };
-            break;
-          }
-        }
-        break;
-      }
-    }
+    const roadSuggestion = suggestRoadRepair(park, at, snapshot);
     const feedCandidate =
       currency.gold < FEEDING_GOLD_COST && starterRecoveryFeedDinosaur(park, at, snapshot);
     const starterFeed =
@@ -1526,6 +1582,20 @@ export class ParkOperationsService {
           ? (departures[departures.length - snapshot.occupancyCapacity] ?? Infinity)
           : settled;
       harbor.traffic = queue.snapshot(settled, rate, park.visitorRemainder, vacancyAt);
+      // Match a passenger by voyage and seat, including after reconnect. Never
+      // feed display data back into the manifest or assign the same guest twice.
+      const stops = new Map(
+        readTraffic(park.harborService).current.map((g) => [g.departAt + ':' + g.seat, g]),
+      );
+      harbor.traffic.visits = harbor.traffic.visits.map((v) => {
+        const g = stops.get(v.departAt + ':' + v.seat);
+        if (!g) return v;
+        return {
+          ...v,
+          firstStop:
+            g.id && !g.interrupted ? { exhibitId: g.id, arrivesAt: g.at, busAt: g.bus } : null,
+        };
+      });
     }
     const firstSailingAt =
       park.isOpen && !snapshot.isRecovery ? readFirstSailing(park.harborService, at) : null;
@@ -1579,6 +1649,8 @@ export class ParkOperationsService {
       if (!upgrade.unavailableReason)
         upgrade.unavailableReason = await parkBuilderBlock(tx, park, at);
     }
+    const staffTeams = parkStaffTeams(park, at, snapshot);
+    const staffAdvice = await readStaffAdvice(tx, park, at, staffTeams);
     return {
       isOpen: park.isOpen,
       ...(starterFeed && feedCandidate ? { starterFeedDinosaurId: feedCandidate.id } : {}),
@@ -1589,7 +1661,19 @@ export class ParkOperationsService {
         park.gridSizeY,
         readParkParcelBounds(park.earlyParcel),
       ),
-      ...(snapshot.iceCream && { iceCream: snapshot.iceCream }),
+      ...(snapshot.iceCream && {
+        iceCream: {
+          ...snapshot.iceCream,
+          cleaner: {
+            ...snapshot.iceCream.cleaner,
+            legacyBooking:
+              !!snapshot.iceCream.cleaner.activeUntil &&
+              (await duties(tx, userId)).some(
+                (row) => row.id === snapshot.iceCream?.buildingId && row.status === 'pending',
+              ),
+          },
+        },
+      }),
       habitatEnrichments: park.buildings
         .filter((b) => readHabitatEnrichment(b))
         .map((b) => ({ habitatId: b.id, props: worldEnrichment(b) })),
@@ -1641,6 +1725,9 @@ export class ParkOperationsService {
       totalVisitors: park.totalVisitors,
       totalAdmissionGold: park.totalAdmissionGold,
       hourlyMaintenance: snapshot.isRecovery ? 0 : snapshot.hourlyMaintenance,
+      staffHourlyGold: snapshot.staffHourlyGold,
+      staffTeams,
+      staffAdvice,
       gold: currency.gold,
       goldVault: {
         capacity: goldCapacity,
@@ -2008,4 +2095,105 @@ export class ParkOperationsService {
       return this.readOperationsInTransaction(tx, userId);
     });
   }
+}
+
+export function suggestRoadRepair(
+  park: AdmissionWorld,
+  at: number,
+  snapshot: ReturnType<typeof admissionSnapshot>,
+) {
+  // Only offer an additive preview if the normal authored-road solver confirms it.
+  let roadSuggestion: ParkOperationsResponse['roadSuggestion'];
+  if (
+    snapshot.roadsAuthored &&
+    snapshot.boundaryReady &&
+    !snapshot.isRecovery &&
+    park.dinosaurs.some(
+      (d) => d.isInPark && !d.isRelief && !snapshot.exhibitedDinosaurIds.includes(d.id),
+    )
+  ) {
+    const automatic = admissionSnapshot({ ...park, roadLayout: null }, at);
+    const existing = new Set(snapshot.pathTiles.map(roadTileKey));
+    const blocked = new Set(snapshot.roadBlockedTiles.map(roadTileKey));
+    for (const [id, exhibit] of automatic.exhibits) {
+      if (snapshot.exhibits.has(id)) continue;
+      const tiles = automatic.visitorPaths.get(id)?.filter((t) => !existing.has(roadTileKey(t)));
+      if (
+        !tiles?.length ||
+        tiles.length > MAX_ROAD_EDIT_TILES ||
+        tiles.some(
+          (t) =>
+            blocked.has(roadTileKey(t)) ||
+            !ownsParkTile(
+              park.gridSizeX,
+              park.gridSizeY,
+              park.earlyParcel,
+              t.x,
+              t.y,
+              park.islandParcelIds,
+            ),
+        )
+      )
+        continue;
+      // Prefer repairing a single missing link in the player's road before adding a new route.
+      const candidates = [tiles];
+      if (tiles.length > 1) {
+        const reachable = new Set(snapshot.connectedRoadTiles.map(roadTileKey));
+        const directions = [
+          [0, 1],
+          [1, 0],
+          [0, -1],
+          [-1, 0],
+        ];
+        outer: for (const t of snapshot.connectedRoadTiles)
+          for (const [dx, dy] of directions) {
+            const middle = { x: t.x + dx, y: t.y + dy };
+            const opposite = roadTileKey({ x: t.x + 2 * dx, y: t.y + 2 * dy });
+            if (
+              existing.has(opposite) &&
+              !reachable.has(opposite) &&
+              !existing.has(roadTileKey(middle)) &&
+              !blocked.has(roadTileKey(middle)) &&
+              ownsParkTile(
+                park.gridSizeX,
+                park.gridSizeY,
+                park.earlyParcel,
+                middle.x,
+                middle.y,
+                park.islandParcelIds,
+              )
+            ) {
+              candidates.unshift([middle]);
+              break outer;
+            }
+          }
+      }
+      for (const additions of candidates) {
+        const preview = admissionSnapshot(
+          { ...park, roadLayout: [...snapshot.pathTiles, ...additions] },
+          at,
+        );
+        if (
+          preview.exhibits.has(id) &&
+          snapshot.connectedHabitatIds.every((key) => preview.connectedHabitatIds.includes(key)) &&
+          snapshot.connectedPlatformIds.every((key) =>
+            preview.connectedPlatformIds.includes(key),
+          ) &&
+          snapshot.connectedRideVenueIds.every((key) =>
+            preview.connectedRideVenueIds.includes(key),
+          ) &&
+          (!snapshot.resortPath || preview.resortPath)
+        ) {
+          const added = new Set(additions.map(roadTileKey));
+          const edges = preview.pathEdges.filter(
+            ({ from, to }) => added.has(roadTileKey(from)) || added.has(roadTileKey(to)),
+          );
+          roadSuggestion = { dinosaurId: exhibit.dinosaurIds[0], tiles: additions, edges };
+          break;
+        }
+      }
+      break;
+    }
+  }
+  return roadSuggestion;
 }

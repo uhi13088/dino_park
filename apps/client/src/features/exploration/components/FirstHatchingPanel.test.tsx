@@ -41,7 +41,7 @@ const egg = {
   speciesId: 'iguanodon',
   status: 'stored' as const,
   completesAt: null,
-  remainingSeconds: 0,
+  remainingSeconds: 60,
   dinosaurId: null,
 };
 function props(overrides: Partial<FirstExpeditionStateResponse> = {}) {
@@ -66,6 +66,11 @@ describe('first hatching actions', () => {
     expect(p.onClaimEgg).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: /부화 시작/ })).not.toBeInTheDocument();
   });
+  it('shows the server duration with the leader discount already applied', () => {
+    render(view(props({ stage: 'egg', egg: { ...egg, remainingSeconds: 54 } })));
+    expect(screen.getByRole('button', { name: '부화 시작 · 54초' })).toBeEnabled();
+  });
+
   it('keeps a stored egg while all hatching slots are occupied', () => {
     const p = props({ stage: 'egg', egg, hatchingSlots: { used: 1, total: 1 } });
     const { rerender } = render(view(p));

@@ -1,57 +1,103 @@
 import { useState } from 'react';
 import { PARK_LEADER_IDS, PARK_LEADERS, type ParkLeaderId } from '@dino-park/shared';
 import { useSelectParkLeader } from '@/api/queries/parkRides';
+import './ParkLeaderChoices.css';
 
-const firstInvestment: Record<ParkLeaderId, string> = {
-  alex: '두 번째 초원에 이구아노돈을 전시해 보세요.',
-  mira: '벌목장과 채석장부터 마련해 보세요.',
-  leo: '아직 없는 자연종의 알을 먼저 찾아보세요.',
-  ines: '합성에 필요한 유전 연구부터 준비해 보세요.',
-  sora: '두 전시의 관람길을 연결하고 손님 분산을 살펴보세요.',
-  nadia: '재료가 많이 드는 공사 전에 생산을 맡겨 보세요.',
-  yujin: '이구아노돈을 부화시키고 두 번째 전시 자리를 확보하세요.',
-  mateo: '파라 탑승 체험관으로 체험료를 받아 보세요.',
-};
-export default function ParkLeaderChoices({ onChosen }: { onChosen: () => void }) {
+export default function ParkLeaderChoices({ onRefresh }: { onRefresh: () => void }) {
   const [selectedId, setSelectedId] = useState<ParkLeaderId>('alex');
+  const [confirming, setConfirming] = useState(false);
   const choose = useSelectParkLeader();
   const leader = PARK_LEADERS[selectedId];
+  const candidates = confirming ? [selectedId] : PARK_LEADER_IDS;
+  const saving = choose.isPending;
+  const conflict = choose.error && 'status' in choose.error && choose.error.status === 409;
 
   return (
-    <div className="park-leader-choices">
-      <div className="park-leader-choices__roster" role="group" aria-label="리더 후보">
-        {PARK_LEADER_IDS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={selectedId === id}
-            disabled={choose.isPending}
-            onClick={() => setSelectedId(id)}
-          >
-            <strong>{PARK_LEADERS[id].name}</strong>
-            <span>{PARK_LEADERS[id].role}</span>
-          </button>
-        ))}
+    <section className="leader-intro" aria-labelledby="leader-intro-title">
+      <div className="leader-intro__spread" data-confirming={confirming}>
+        {!confirming && (
+          <div className="leader-intro__team">
+            <h1 id="leader-intro-title">함께할 리더를 골라주세요</h1>
+            <div className="leader-intro__roster" role="group" aria-label="리더 후보">
+              {PARK_LEADER_IDS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={selectedId === id}
+                  aria-label={`${PARK_LEADERS[id].name} · ${PARK_LEADERS[id].role}`}
+                  onClick={() => setSelectedId(id)}
+                >
+                  <img src={`/assets/ui/park-hud/${id}.webp`} alt="" draggable={false} />
+                  <strong>{PARK_LEADERS[id].name}</strong>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="leader-intro__profile" aria-live="polite" aria-atomic="true">
+          {candidates.map((id) => (
+            <div key={id} className="leader-intro__candidate" aria-hidden={id !== selectedId}>
+              <div className="leader-intro__heading">
+                <img src={`/assets/ui/park-hud/${id}.webp`} alt="" draggable={false} />
+                <div>
+                  <strong>{PARK_LEADERS[id].name}</strong>
+                  <p>{PARK_LEADERS[id].role}</p>
+                </div>
+              </div>
+              {!confirming && (
+                <>
+                  <p className="leader-intro__background">“{PARK_LEADERS[id].background}”</p>
+                  <p className="leader-intro__benefit">
+                    <strong>특기</strong> {PARK_LEADERS[id].description}
+                  </p>
+                </>
+              )}
+            </div>
+          ))}
+          {confirming && (
+            <>
+              <h1 id="leader-intro-title">이 리더로 시작할까요?</h1>
+              <p>한 번 정한 리더는 바꿀 수 없어요. 누구를 골라도 모든 공룡을 만날 수 있어요.</p>
+            </>
+          )}
+          {choose.error && (
+            <p role="alert">
+              {conflict
+                ? '이미 리더가 정해졌어요. 저장된 파크를 확인하세요.'
+                : '저장하지 못했어요. 다시 시도해 주세요.'}
+            </p>
+          )}
+          {choose.isPaused && <p role="status">인터넷에 연결되면 선택을 저장해요.</p>}
+          {confirming ? (
+            <div className="leader-intro__buttons">
+              {!conflict && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    choose.reset();
+                    setConfirming(false);
+                  }}
+                >
+                  다시 고르기
+                </button>
+              )}
+              <button
+                type="button"
+                className="intro-action"
+                disabled={saving}
+                onClick={() => (conflict ? onRefresh() : choose.mutate({ leaderId: selectedId }))}
+              >
+                {conflict ? '파크 확인' : saving ? '저장 중…' : '이 리더로 시작'}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="intro-action" onClick={() => setConfirming(true)}>
+              {leader.name} 선택
+            </button>
+          )}
+        </div>
       </div>
-      <div className="park-leader-choices__detail" aria-live="polite">
-        <strong>{leader.name}</strong> {leader.description}
-        <p>첫 투자 · {firstInvestment[selectedId]}</p>
-      </div>
-      <div className="park-leader-choices__confirmation">
-        <p>리더는 파크마다 한 번 정해요.</p>
-        <button
-          type="button"
-          className="park-rides__action"
-          disabled={choose.isPending}
-          onClick={() => choose.mutate({ leaderId: selectedId }, { onSuccess: onChosen })}
-        >
-          {choose.isPending ? '선택 저장 중…' : `${leader.name} 선택`}
-        </button>
-      </div>
-      <button className="park-rides__action" disabled={choose.isPending} onClick={onChosen}>
-        나중에 선택 · 선택 전까지 특기 미적용
-      </button>
-      {choose.error && <p role="alert">{choose.error.message}</p>}
-    </div>
+    </section>
   );
 }

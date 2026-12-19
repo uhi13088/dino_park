@@ -3,6 +3,8 @@ import type { Prisma } from '@prisma/client';
 import { harborRecord } from './park-harbor.logic';
 
 export interface BranchGuest {
+  departure?: number;
+  policyTicket?: number;
   enterAt: number;
   leavesAt: number;
   returnAt: number;
@@ -12,6 +14,7 @@ export interface BranchGuest {
 }
 
 export interface BranchState {
+  traffic?: import('./policy-traffic-ledger').Traffic;
   revision: number;
   parcelIds: string[];
   gate: BoundaryTile;

@@ -3,6 +3,7 @@ import { getBuildingById, resolveDinosaurSpecies } from '@dino-park/game-data';
 import {
   PARK_SHUTTLE,
   estimateShuttleRoute,
+  walkingTime,
   parkTravelSatisfactionPenalty,
   type BuildingResponse,
   type DinosaurResponse,
@@ -283,7 +284,7 @@ function ShuttleRouteEditor({
   const unchanged = route?.busCount === busCount && route.departureIntervalSeconds === interval;
   const estimate =
     routeReady && busCount > 0
-      ? estimateShuttleRoute(distance, demandPerMinute, busCount, interval)
+      ? estimateShuttleRoute(distance, demandPerMinute, busCount, interval, destination.shortWalk)
       : null;
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -296,7 +297,7 @@ function ShuttleRouteEditor({
         <span aria-hidden="true" />
         {route ? routeStatus[route.status] : '미배정'}
         {routeReady && (
-          <small>정문에서 도보 {formatTime(distance * PARK_SHUTTLE.secondsPerWalkingTile)}</small>
+          <small>정문에서 도보 {formatTime(walkingTime(distance, destination.shortWalk))}</small>
         )}
       </p>
       <div className="park-shuttle__form-fields">

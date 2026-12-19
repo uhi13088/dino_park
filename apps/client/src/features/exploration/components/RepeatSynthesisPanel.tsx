@@ -319,8 +319,11 @@ export default function RepeatSynthesisPanel({ growthReturnPath }: { growthRetur
               </h3>
               <p>
                 {state.guaranteedAttempt}번째 시도까지 성공 보장 ·{' '}
-                {state.recipe.goldCost?.toLocaleString()}골드 ·{' '}
-                {(state.recipe.durationMs ?? 0) / 60_000}분
+                {state.recipe.goldCost?.toLocaleString()}골드
+                {state.leaderGoldSaved
+                  ? ` (이네스 ${state.leaderGoldSaved.toLocaleString()}골드 절약)`
+                  : ''}{' '}
+                · {(state.recipe.durationMs ?? 0) / 60_000}분
               </p>
               {state.alreadyDeveloped !== undefined && (
                 <p className="hybrid-detail">

@@ -149,6 +149,17 @@ function completedMission(f: ReturnType<typeof fixture>) {
 }
 
 describe('first expedition and nursery', () => {
+  it('quotes and applies Ines hatching from the first egg and keeps the locked timer', async () => {
+    const f = fixture();
+    Object.assign(f.state.park, { leaderId: 'ines' });
+    const stored = await f.service.claim('owner', completedMission(f));
+    expect(stored.egg?.remainingSeconds).toBe(54);
+    const active = await f.service.startHatching('owner', stored.egg!.id);
+    expect(active.egg?.remainingSeconds).toBe(54);
+    const egg = f.state.eggs[0];
+    expect((egg.completesAt as Date).getTime() - (egg.startedAt as Date).getTime()).toBe(54000);
+  });
+
   it('incubates the 200 distinct survey eggs on their own timers and registers each species', async () => {
     const f = fixture();
     const eggs = new Map(
@@ -187,40 +198,49 @@ describe('first expedition and nursery', () => {
     ]);
   });
 
-  it('shares the hatching slot but preserves the designated parent timer and once-only XP', async () => {
-    const f = fixture();
-    const now = new Date();
-    f.state.park.level = 3;
-    f.state.eggs.push({
-      id: 'trike-egg',
-      userId: 'owner',
-      eggType: 'uncommon',
-      speciesId: 'triceratops',
-      sourceDriveId: 'drive-123',
-      completesAt: now,
-      readyToStart: true,
-      completed: false,
-    });
-    f.tx.driveRun.findUnique.mockResolvedValue({
-      reward: { type: 'egg', speciesId: 'triceratops', hatchSeconds: 3600 },
-    });
-    await f.service.startHatching('owner', 'trike-egg');
-    const egg = f.state.eggs[0];
-    expect((egg.completesAt as Date).getTime() - (egg.startedAt as Date).getTime()).toBe(3_600_000);
-    await expect(f.service.claimHatching('owner', 'trike-egg')).rejects.toThrow('아직 알');
-    egg.completesAt = new Date(0);
-    const reports = await Promise.all([
-      f.service.claimHatching('owner', 'trike-egg'),
-      f.service.claimHatching('owner', 'trike-egg'),
-    ]);
-    const hatchedDinosaur = { id: f.state.park.dinosaurs[0].id, speciesId: 'triceratops' };
-    expect(reports).toMatchObject([{ hatchedDinosaur }, { hatchedDinosaur }]);
-    expect(f.state.park.dinosaurs).toHaveLength(1);
-    expect(f.state.park.dinosaurCollections).toEqual([
-      expect.objectContaining({ speciesId: 'triceratops' }),
-    ]);
-    expect(f.state.park.exp).toBe(800);
-  });
+  it.each([
+    ['alex', 3600000],
+    ['ines', 3240000],
+  ] as const)(
+    'shares the hatching slot with the %s parent timer and once-only XP',
+    async (leaderId, duration) => {
+      const f = fixture();
+      Object.assign(f.state.park, { leaderId });
+      const now = new Date();
+      f.state.park.level = 3;
+      f.state.eggs.push({
+        id: 'trike-egg',
+        userId: 'owner',
+        eggType: 'uncommon',
+        speciesId: 'triceratops',
+        sourceDriveId: 'drive-123',
+        completesAt: now,
+        readyToStart: true,
+        completed: false,
+      });
+      f.tx.driveRun.findUnique.mockResolvedValue({
+        reward: { type: 'egg', speciesId: 'triceratops', hatchSeconds: 3600 },
+      });
+      await f.service.startHatching('owner', 'trike-egg');
+      const egg = f.state.eggs[0];
+      expect((egg.completesAt as Date).getTime() - (egg.startedAt as Date).getTime()).toBe(
+        duration,
+      );
+      await expect(f.service.claimHatching('owner', 'trike-egg')).rejects.toThrow('아직 알');
+      egg.completesAt = new Date(0);
+      const reports = await Promise.all([
+        f.service.claimHatching('owner', 'trike-egg'),
+        f.service.claimHatching('owner', 'trike-egg'),
+      ]);
+      const hatchedDinosaur = { id: f.state.park.dinosaurs[0].id, speciesId: 'triceratops' };
+      expect(reports).toMatchObject([{ hatchedDinosaur }, { hatchedDinosaur }]);
+      expect(f.state.park.dinosaurs).toHaveLength(1);
+      expect(f.state.park.dinosaurCollections).toEqual([
+        expect.objectContaining({ speciesId: 'triceratops' }),
+      ]);
+      expect(f.state.park.exp).toBe(800);
+    },
+  );
 
   it('hides unfinished manual sessions and rejects attempts to collect their rewards', async () => {
     const f = fixture();

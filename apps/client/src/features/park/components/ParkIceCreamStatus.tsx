@@ -1,33 +1,25 @@
-import DutyBooking from './DutyBooking';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ParkIceCreamServiceResponse } from '@dino-park/shared';
-import { useAssignParkCleaner } from '@/api/queries/parkIceCream';
+import { useCancelCleanerBooking } from '@/api/queries/parkIceCream';
 import { Button } from '@/components/ui';
-import FacilityCountdown from './FacilityCountdown';
+import PrepaidStaff from './PrepaidStaff';
 
 const count = new Intl.NumberFormat('ko-KR');
 
 export default function ParkIceCreamStatus({
   stall,
-  parkGold,
+  onManage,
   onEditRoads,
+  initiallyOpen = false,
 }: {
   stall: ParkIceCreamServiceResponse;
-  parkGold: number;
+  onManage?: () => void;
   onEditRoads?: () => void;
+  initiallyOpen?: boolean;
 }) {
-  const assign = useAssignParkCleaner();
-  const [expanded, setExpanded] = useState(false);
-  const assignmentButton = useRef<HTMLButtonElement>(null);
-  const { activeUntil, gold, hours, removed, revision } = stall.cleaner;
-  const canPay = parkGold >= gold;
-
-  useEffect(() => {
-    if (expanded && stall.connected && !activeUntil) {
-      assignmentButton.current?.scrollIntoView?.({ block: 'nearest' });
-    }
-  }, [expanded, stall.connected, activeUntil]);
-
+  const cancel = useCancelCleanerBooking();
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  const { activeUntil, employed, legacyBooking, removed, revision } = stall.cleaner;
   const location =
     stall.bay === 'main' ? '주 관람길' : stall.bay === 'side' ? '옆길' : '관람길 연결';
 
@@ -57,34 +49,33 @@ export default function ParkIceCreamStatus({
           )}
         </div>
       )}
-      {(stall.connected || stall.litter > 0 || activeUntil || removed > 0) && (
+      {(stall.cleaner.staffing ||
+        stall.connected ||
+        stall.litter > 0 ||
+        activeUntil ||
+        employed ||
+        legacyBooking ||
+        removed > 0) && (
         <details
           className="park-context__viewing"
+          open={expanded}
           onToggle={(event) => setExpanded(event.currentTarget.open)}
         >
           <summary>청소 · 쓰레기 {count.format(stall.litter)}개</summary>
-          {expanded && <DutyBooking id={stall.buildingId} end={activeUntil} price={gold} />}
           {removed > 0 && <p>수거 누계 {count.format(removed)}개</p>}
-          {activeUntil ? (
-            <p className="park-context__keeper-time">
-              청소 중 <FacilityCountdown completesAt={activeUntil} />
-            </p>
-          ) : stall.connected ? (
-            <>
-              <p>{hours}시간 동안 이 가게 주변을 청소해요.</p>
-              {!canPay && <p role="status">미화원을 배정할 골드가 부족해요.</p>}
-              <Button
-                ref={assignmentButton}
-                variant="outline"
-                disabled={!canPay}
-                isLoading={assign.isPending}
-                onClick={() => assign.mutate({ buildingId: stall.buildingId, revision })}
-              >
-                미화원 배정 · {count.format(gold)}골드
-              </Button>
-            </>
-          ) : null}
-          {assign.error && <p role="alert">{assign.error.message}</p>}
+          {stall.cleaner.staffing && <p>{stall.cleaner.staffing.currentEffect}</p>}
+          <PrepaidStaff
+            activeUntil={activeUntil}
+            canCancel={!!legacyBooking && !employed}
+            pending={cancel.isPending}
+            onCancel={() => cancel.mutate({ buildingId: stall.buildingId, revision })}
+          />
+          {cancel.error && <p role="alert">{cancel.error.message}</p>}
+          {onManage && (
+            <Button size="sm" variant="outline" onClick={onManage}>
+              미화원 관리
+            </Button>
+          )}
         </details>
       )}
     </section>

@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { BuildingStatus, type Building, type Dinosaur } from '@prisma/client';
 import {
+  FEED_FACTORY_TYPE_ID,
   MARINE_AQUARIUM_TYPE_ID,
   PARK_LEVEL_EIGHT_GROWTH,
   SECURITY_CENTER_TYPE_ID,
@@ -81,6 +82,35 @@ function setup() {
   );
   return { service, center, tx, resources, exhibitWorld, constructionReceipts };
 }
+
+it('charges the exact next Mira upgrade once and preserves the active job until completion', async () => {
+  const { service, center, tx, resources } = setup();
+  Object.assign(center, {
+    typeId: 'visitor-viewing-platform',
+    level: 1,
+    status: 'CONSTRUCTING',
+    completesAt: new Date(AT + 27000),
+  });
+  Object.assign(center.park, { leaderId: 'mira', level: 34, miraConstructionQueue: null });
+  Object.assign(tx.park, { update: jest.fn(async ({ data }) => Object.assign(center.park, data)) });
+  await expect(service.upgrade('center', 'owner', 2, true)).rejects.toThrow('완공된 시설');
+  center.park.level = 35;
+  await expect(service.upgrade('center', 'owner', 2, true)).resolves.toMatchObject({
+    reservedUpgradeLevel: 2,
+    startsAt: null,
+    level: 1,
+    upgradeTime: 108,
+    goldSpent: 2760,
+    completesAt: new Date(AT + 27000),
+  });
+  await expect(service.upgrade('center', 'owner', 2, true)).resolves.toMatchObject({
+    goldSpent: 0,
+  });
+  await expect(service.demolish('center', 'owner')).rejects.toThrow('연속 강화');
+  expect(tx.building.update).not.toHaveBeenCalled();
+  expect(tx.currency.updateMany).toHaveBeenCalledTimes(1);
+  expect(resources.consumeMaterials).toHaveBeenCalledTimes(1);
+});
 
 describe('security center expansion', () => {
   beforeEach(() => jest.useFakeTimers().setSystemTime(AT));
@@ -198,7 +228,85 @@ it('routes the financed part of a demolition refund to the bank without granting
   }
 });
 
-describe('building orientation', () => {
+describe('feed factory investment', () => {
+  function mill(level: number) {
+    const result = setup();
+    Object.assign(result.center, { typeId: FEED_FACTORY_TYPE_ID, level });
+    result.center.park.level = 50;
+    return result;
+  }
+
+  it('charges the same price it shows, omits locked metal and refunds actual spend', async () => {
+    const { service, center, tx, resources } = mill(1);
+    expect(await service.getById('center', 'owner')).toMatchObject({
+      nextLevelCost: 1500,
+      maxLevel: 25,
+    });
+    expect(await service.upgrade('center', 'owner', 2)).toMatchObject({
+      goldSpent: 1500,
+      upgradeTime: 90,
+    });
+    expect(resources.consumeMaterials).toHaveBeenCalledWith(tx, 'park', { wood: 10, stone: 10 });
+    const { id, amount } = tx.transaction.create.mock.calls[0][0].data;
+    expect(id).toEqual(expect.any(String));
+    expect(amount).toBe(-1500);
+    Object.assign(tx, { productionJob: { findUnique: jest.fn(async () => null) } });
+    Object.assign(tx.transaction, { findMany: jest.fn(async () => [{ id, amount }]) });
+    center.status = BuildingStatus.ACTIVE;
+    center.completesAt = null;
+    expect(await service.demolish('center', 'owner')).toMatchObject({ goldRefund: 2750 });
+  });
+
+  it('retains the previously paid generic price for older saves', async () => {
+    const { service, tx } = mill(2);
+    Object.assign(tx, { productionJob: { findUnique: jest.fn(async () => null) } });
+    Object.assign(tx.transaction, { findMany: jest.fn(async () => []) });
+    expect(await service.demolish('center', 'owner')).toMatchObject({ goldRefund: 5000 });
+  });
+
+  it('starts consuming metal at level ten, only after the first hero', async () => {
+    const { service, tx, resources } = mill(9);
+    const claim = jest
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({ claimedAt: new Date(AT) });
+    Object.assign(tx.firstSynthesisJob, { findUnique: claim });
+    await expect(service.upgrade('center', 'owner', 10)).rejects.toThrow('스테고케라톱스');
+    expect(resources.consumeMaterials).not.toHaveBeenCalled();
+    expect(tx.currency.updateMany).not.toHaveBeenCalled();
+    expect(await service.upgrade('center', 'owner', 10)).toMatchObject({
+      goldSpent: 15000,
+      upgradeTime: 2700,
+    });
+    expect(resources.consumeMaterials).toHaveBeenCalledWith(tx, 'park', {
+      wood: 48,
+      stone: 48,
+      metal: 10,
+    });
+  });
+
+  it('keeps the final seven-day upgrade even with instant completion, and ends at 25', async () => {
+    const { service, tx, center } = mill(24);
+    Object.assign(tx.firstSynthesisJob, {
+      findUnique: jest.fn().mockResolvedValue({ claimedAt: new Date(AT) }),
+    });
+    expect(await service.upgrade('center', 'owner', 25)).toMatchObject({
+      goldSpent: 552000,
+      upgradeTime: 604800,
+    });
+    await expect(service.instantComplete('center', 'owner')).rejects.toThrow('공사 시간');
+    center.status = BuildingStatus.ACTIVE;
+    center.completesAt = null;
+    expect(await service.getById('center', 'owner')).toMatchObject({
+      nextLevelCost: null,
+      isMaxLevel: true,
+    });
+    await expect(service.upgrade('center', 'owner', 26)).rejects.toThrow('최대 레벨');
+    expect(tx.currency.updateMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('building placement and orientation', () => {
   function placementSetup() {
     const park = { ...world(), id: 'park', level: 6, userId: 'owner' };
     const bed = building('bed', 'decoration-flower-bed', 6, 6);
@@ -254,6 +362,33 @@ describe('building orientation', () => {
     const service = new BuildingService(prisma, operations, {} as ResourcesService);
     return { service, bed, tx, operations };
   }
+
+  it.each([
+    [5, 1],
+    [19, 1],
+    [20, 2],
+    [34, 2],
+    [35, 3],
+    [50, 3],
+  ])(
+    'enforces the park Lv.%i limit of %i mills including an unfinished build',
+    async (level, limit) => {
+      const { service, tx } = placementSetup();
+      const park = await tx.park.findUnique();
+      park.level = level;
+      for (let i = 1; i < limit; i++)
+        park.buildings.push(building('mill-' + i, FEED_FACTORY_TYPE_ID, 3 * i, 1));
+      expect(await service.construct('owner', FEED_FACTORY_TYPE_ID, 2, 10)).toMatchObject({
+        goldSpent: 4000,
+        constructionTime: 60,
+        status: 'CONSTRUCTING',
+      });
+      await expect(service.construct('owner', FEED_FACTORY_TYPE_ID, 2, 14)).rejects.toThrow(
+        limit === 3 ? '최대 3곳' : '파크 Lv.' + (limit === 1 ? 20 : 35),
+      );
+      expect(tx.currency.updateMany).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('saves the chosen orientation on construction and returns it on later reads', async () => {
     const { service } = placementSetup();

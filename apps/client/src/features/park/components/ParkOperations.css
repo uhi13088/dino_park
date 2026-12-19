@@ -588,3 +588,127 @@
 .park-operations__goal:has(.park-operations__hide) p {
   flex-basis: 100%;
 }
+.park-operations__chapter {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 48px;
+  margin-block: 6px;
+  background: #f9e5b9;
+  border: 1px solid #dfba77;
+  color: #512b12;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 800;
+  padding-right: 10px;
+  overflow: hidden;
+}
+.park-operations__chapter img {
+  align-self: stretch;
+  width: 58px;
+  object-fit: cover;
+  object-position: 40% center;
+}
+.park-operations__chapter strong {
+  margin-left: auto;
+  font-size: 12px;
+  color: #864012;
+  white-space: nowrap;
+}
+
+.park-staff {
+  margin-block: 6px;
+  border-block-end: 1px solid var(--park-panel-line);
+  font-size: 13px;
+}
+.park-staff__advice {
+  padding: 8px 10px;
+  border-inline-start: 3px solid #a76928;
+  border-radius: 6px;
+  background: #faebc8;
+  color: #553212;
+}
+.park-staff__advice p {
+  margin-block: 2px;
+  font-size: 12px;
+}
+.park-staff__advice > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 6px;
+}
+.park-operations .park-staff__open {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  background: transparent;
+  color: var(--park-panel-ink);
+  border: 0;
+  padding-inline: 0;
+  cursor: pointer;
+}
+.park-team {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+.park-world .park-team .park-panel-header {
+  padding-inline: 3px;
+}
+.park-team .park-panel-header h2 {
+  flex: 1;
+}
+.park-team .park-panel-body > * + * {
+  margin-block-start: 8px;
+}
+.park-team h3,
+.park-team p {
+  margin: 0;
+}
+.park-team h3 {
+  font-size: 15px;
+  color: var(--park-panel-ink);
+}
+.park-team__pay {
+  background: #faebc8;
+  border-radius: 8px;
+  padding: 8px;
+}
+.park-team__roles {
+  display: grid;
+  gap: 6px;
+}
+.park-world .park-team__roles button {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.park-team__roles span + span {
+  color: var(--park-panel-muted);
+  font-size: 12px;
+}
+.park-team__action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--park-panel-line);
+}
+.park-team__action > div {
+  flex: 1 1 155px;
+}
+.park-team__action p {
+  color: var(--park-panel-muted);
+  margin-block-start: 2px;
+}
+.park-world .park-team .park-panel-body button {
+  min-block-size: 44px;
+  height: auto;
+}

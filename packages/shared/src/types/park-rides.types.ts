@@ -17,7 +17,17 @@ export interface UpdateParkRideRequest {
   enabled?: boolean;
 }
 
+export interface ParkRideTrainingView {
+  status: 'available' | 'locked' | 'training' | 'paused' | 'completed';
+  unlockLevel: number;
+  seconds: number;
+  remainingSeconds: number;
+  gold: number;
+  reason: string | null;
+}
+
 export interface ParkRideDinosaurView {
+  training?: ParkRideTrainingView;
   id: string;
   speciesId: string;
   speciesName: string;
@@ -27,6 +37,8 @@ export interface ParkRideDinosaurView {
 }
 
 export interface ParkRideVenueView {
+  /** Walking estimate for policy 38, before waits or unavailable seats. */
+  walkingRoute?: { shortest: number | null; visit: number; feasible: number; total: number };
   id: string;
   buildingId: string;
   speciesId: string;
@@ -47,6 +59,7 @@ export interface ParkRideVenueView {
 }
 
 export interface ParkRidesResponse {
+  interestedPerHour: number;
   leaderId: ParkLeaderId | null;
   parkLevel: number;
   gold: number;
@@ -117,6 +130,7 @@ export interface ParkParcelsResponse {
   islandParcels?: IslandParkParcelOffer[];
   firstParcel?: {
     status: 'locked' | 'available' | 'purchased';
+    creditGold?: number;
     gold: number;
     unlockLevel: number;
     offers: ParkFirstParcelOffer[];

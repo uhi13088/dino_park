@@ -200,8 +200,8 @@ export default function ParkBranchPanel({
           )}
           {site.status === 'owned' || site.status === 'building' ? (
             <small>
-              완공 후 왕복 차량을 준비해 직접 개장하세요. 개장 전에도 사육비와 배정한 직원의
-              인건비가 들어요.
+              완공 후 왕복 차량을 준비해 직접 개장하세요. 개장 전에도 사육비와 파크 직원 급여가
+              들어요.
             </small>
           ) : (
             <>

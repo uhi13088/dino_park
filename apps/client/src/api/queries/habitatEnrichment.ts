@@ -79,16 +79,25 @@ export function useSaveHabitatEnrichment(habitatId: string) {
   });
 }
 
-export function useAssignHabitatKeeper(habitatId: string) {
+export function useCancelKeeperBooking(habitatId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (revision: number) =>
-      api.post<ParkHabitatEnrichmentResponse>(`${path(habitatId)}/keeper`, { revision }),
+      api.post<ParkHabitatEnrichmentResponse>(`${path(habitatId)}/keeper`, {
+        revision,
+        employed: false,
+      }),
     onMutate: () =>
       Promise.all([
         cancelResourceReads(client),
         client.cancelQueries({ queryKey: key(habitatId), exact: true }),
       ]),
-    onSuccess: (state) => syncEnrichment(client, state),
+    onSuccess: (state) => {
+      syncEnrichment(client, state);
+      void client.invalidateQueries({ queryKey: queryKeys.dinosaurs });
+      void client.invalidateQueries({ queryKey: ['park-design'] });
+      void client.invalidateQueries({ queryKey: ['park', 'policies'] });
+    },
+    onError: () => void client.invalidateQueries({ queryKey: key(habitatId), exact: true }),
   });
 }

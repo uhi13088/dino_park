@@ -25,6 +25,18 @@ export type ScoutAction =
   | { kind: 'train'; request: TrainScoutRequest }
   | { kind: 'dispatch'; request: DispatchScoutRequest }
   | { kind: 'reserve'; request: ReserveScoutRequest }
+  | {
+      kind: 'conditional';
+      request: {
+        zone: string;
+        after: string;
+        target: string;
+        found: string;
+        missed: string;
+        gold: number;
+        fuel: number;
+      };
+    }
   | { kind: 'claim'; id: string };
 
 export function useScoutExpedition(enabled = true) {
@@ -72,6 +84,8 @@ export function useScoutAction() {
         return api.post<ScoutExpeditionState>(`${endpoint}/dispatch`, action.request);
       if (action.kind === 'reserve')
         return api.post<ScoutExpeditionState>(`${endpoint}/reserve`, action.request);
+      if (action.kind === 'conditional')
+        return api.post<ScoutExpeditionState>(`${endpoint}/conditional`, action.request);
       return api.post<ScoutExpeditionState>(`${endpoint}/reports/${action.id}/claim`);
     },
     onMutate: () =>

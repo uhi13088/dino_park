@@ -7,6 +7,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma, type RepeatSynthesisJob } from '@prisma/client';
 import {
   FIXED_REPEAT_SYNTHESIS_GATES,
+  leaderSynthesisGold,
   SYNTHESIS_RULES,
   getDinosaurById,
   getSynthesisRecipe,
@@ -55,6 +56,7 @@ function recipeFor(id: string) {
   return {
     recipe: { ...recipe, goldCost: recipe.goldCost, durationMs: recipe.durationMs },
     gate,
+    tier: species.rarity,
     rule: SYNTHESIS_RULES[species.rarity],
     focuses: getRepeatSynthesisFocusOptions(observedTraits[id]),
   };
@@ -116,6 +118,7 @@ export class RepeatSynthesisService {
     const active = latest && !latest.claimedAt ? latest : null;
     const {
       recipe: baseRecipe,
+      tier,
       gate,
       rule,
       focuses,
@@ -133,7 +136,7 @@ export class RepeatSynthesisService {
     const recipe = {
       ...baseRecipe,
       ingredients: terms.ingredients,
-      goldCost: terms.gold,
+      goldCost: leaderSynthesisGold(terms.gold, park.leaderId, tier),
       durationMs: shortened(terms.durationSeconds, support(teamOf(park), 'dna')) * 1000,
     };
     const latestForRecipe =
@@ -235,6 +238,7 @@ export class RepeatSynthesisService {
       unlocked,
       serverTime: clock.toISOString(),
       gold: state.gold,
+      ...(terms.gold > recipe.goldCost && { leaderGoldSaved: terms.gold - recipe.goldCost }),
       recipe,
       alreadyDeveloped,
       availableRecipeIds: recipeIds,

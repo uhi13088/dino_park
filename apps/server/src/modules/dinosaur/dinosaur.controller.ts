@@ -26,6 +26,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsUUID,
   IsIn,
   Min,
@@ -37,6 +38,10 @@ import {
   MaxLength,
 } from 'class-validator';
 import type { HybridExhibitSelection } from '@dino-park/shared';
+
+class FeedDinosaurDto {
+  @IsOptional() @IsBoolean() stockOnly?: boolean;
+}
 
 class GroupCareDto {
   @IsIn(['feed', 'interact', 'transfer']) kind!: 'feed' | 'interact' | 'transfer';
@@ -273,14 +278,18 @@ export class DinosaurController {
         happiness: 100,
         hunger: 0,
         goldSpent: 100,
-        happinessGain: 20,
+        happinessGain: 30,
         hungerReduce: 100,
         intimacyGain: 5,
       },
     },
   })
-  async feedDinosaur(@Param('id') id: string, @CurrentUser('id') userId: string) {
-    return this.dinosaurService.feed(id, userId);
+  async feedDinosaur(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @Body() dto: FeedDinosaurDto,
+  ) {
+    return this.dinosaurService.feed(id, userId, dto?.stockOnly === true);
   }
 
   /**

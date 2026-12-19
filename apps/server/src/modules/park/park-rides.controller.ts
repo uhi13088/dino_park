@@ -26,8 +26,11 @@ class SetLeaderDto {
   leaderId!: ParkLeaderId;
 }
 
-class ConstructRideDto {
+class TrainRideDto {
   @IsString() @MinLength(1) @MaxLength(128) dinosaurId!: string;
+}
+
+class ConstructRideDto extends TrainRideDto {
   @IsInt() positionX!: number;
   @IsInt() positionY!: number;
 }
@@ -101,6 +104,11 @@ export class ParkRidesController {
   @Patch('leader')
   setLeader(@CurrentUser('id') userId: string, @Body() dto: SetLeaderDto) {
     return this.rides.setLeader(userId, dto.leaderId);
+  }
+
+  @Post('rides/train')
+  train(@CurrentUser('id') userId: string, @Body() dto: TrainRideDto) {
+    return this.rides.train(userId, dto.dinosaurId);
   }
 
   @Post('rides')

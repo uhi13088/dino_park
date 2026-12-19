@@ -43,6 +43,7 @@ MAIN_ENTRANCE = {
     for row in table("main-entrance")
 }
 PROD = {row["id"]: row for row in table("production")}
+FEED_OUTPUT = {int(row["level"]): (int(row["minutes"]), int(row["capacity"])) for row in table("feed-output")}
 
 
 def ceil(value, quantum=1):
@@ -122,6 +123,8 @@ def effective_seconds(building, level, admin_level):
 def production(building, level, lots=1):
     recipe = PROD[building]
     quantity = primary(building, level)
+    if building == "feedmill":
+        return {"quantity": lots, "gold": 0, "seconds": 60 * FEED_OUTPUT[level][0] * lots}
     discount = P["production_discount_max"] * F(level-1, 24)
     return {"quantity": quantity*lots, "gold": ceil(quantity * F(recipe["unit_gold"]) * (1-discount))*lots,
             "seconds": int(recipe["seconds"])*lots}
@@ -155,7 +158,8 @@ def effect_text(building, level):
     if kind == "habitat":
         return f"호환 개체 {value}; 상태 악화 {number(P['care_reduction_max']*100*F(level-1,24))}% 완화"
     if building == "feedmill":
-        return "1시간마다 1개 · 4개 보관 · 생산 무료"
+        minutes, capacity = FEED_OUTPUT[level]
+        return f"{minutes}분마다 1개 · {capacity}개 보관 · 생산 무료"
     if kind == "production":
         batch = production(building, level)
         return f"1회 {value}개/{batch['gold']}골드; {int(batch['seconds'])//60}분"
@@ -201,7 +205,7 @@ def source_catalog():
               "const scoutDispatches=d.SCOUT_REGIONS.flatMap(region=>region.spots.flatMap(spot=>spot.missionIds.map(id=>"
               "({id,title:d.getScoutMission(id).title,region:region.name,regionId:region.id,spot:spot.name,spotId:spot.id,fuel:d.getScoutFuelCost(spot.id,id)})))); "
               "const fuelSupply={capacity,rechargeMinutes,buy:d.FUEL_BUY_PRICE,recipe:d.getEarlyProductionRecipe(d.FUEL_DEPOT_TYPE_ID)}; "
-              "console.log(JSON.stringify({buildings:d.BUILDING_DATA,species:d.DINOSAUR_DATA,first:d.getSynthesisRecipe('stegoceratops'),admission,scoutSeconds,scoutDispatches,fuelSupply,feedFactory:d.getEarlyProductionRecipe(d.FEED_FACTORY_TYPE_ID),entrances:d.PARK_ENTRANCE_LEVELS}));")
+              "console.log(JSON.stringify({buildings:d.BUILDING_DATA,species:d.DINOSAUR_DATA,first:d.getSynthesisRecipe('stegoceratops'),admission,scoutSeconds,scoutDispatches,fuelSupply,feedFactory:d.getEarlyProductionRecipe(d.FEED_FACTORY_TYPE_ID),feedLevels:[d.FEED_FACTORY_CONSTRUCTION,...Array.from({length:24},(_,i)=>d.getFeedFactoryUpgrade(i+2))],feedUnlocks:d.FEED_FACTORY_UNLOCK_LEVELS,entrances:d.PARK_ENTRANCE_LEVELS}));")
     catalog = json.loads(subprocess.check_output(["node", "-e", script], cwd=ROOT, text=True))
     return catalog, provenance
 
@@ -320,6 +324,17 @@ def validate():
     assert actual["production-quarry"]["unlockCondition"]["parkLevel"] == int(BUILD["quarry"]["park"])
     assert primary("grassland",1) == actual["habitat-grassland"]["baseStats"]["capacity"]
     feed_building = actual["production-feed-factory"]
+    assert feed_building["maxLevel"] == len(FEED_OUTPUT) == 25
+    assert catalog["feedUnlocks"] == [5, 20, 35]
+    for level, actual_feed in enumerate(catalog["feedLevels"], 1):
+        entry = reference_upgrade("feedmill", level)
+        minutes, capacity = FEED_OUTPUT[level]
+        assert actual_feed["level"] == level
+        assert actual_feed["gold"] == entry["gold"] and actual_feed["seconds"] == entry["seconds"]
+        assert actual_feed["materials"] == {m: entry[m] for m in ("wood", "stone", "metal")}
+        assert actual_feed["batchSeconds"] == minutes * 60 and actual_feed["maxLots"] == capacity
+        if level > 1:
+            assert FEED_OUTPUT[level-1][0] > minutes and FEED_OUTPUT[level-1][1] < capacity
     assert feed_building["unlockCondition"] == {"parkLevel": int(BUILD["feedmill"]["park"]), "cost": {"gold": int(BUILD["feedmill"]["gold"])}}
     assert feed_building["baseStats"]["maintenanceCost"] == int(BUILD["feedmill"]["upkeep"])
     depot = actual["production-fuel-depot"]
@@ -415,7 +430,7 @@ def render(result):
         if bid == 'metalshop':
             text += ["제철소 Lv.1은 기본 10분마다 금속 10개를 자동으로 생산하고 30개까지 보관한다. Lv.2~25는 강화 설계다.", ""]
         if bid == 'feedmill':
-            text += ["사료 공장은 공용 사료를 자동으로 만들고, 수확하면 창고로 옮긴다. 강화 설계의 비용과 실제 착공 견적은 각 시설 화면에서 비교할 수 있다.", ""]
+            text += ["파크 Lv.5·20·35에 사료 공장을 한 곳씩 더 지을 수 있다. 각각 독립적으로 생산한다. 강화 중에는 기존 단계로 생산하고 완공 시점부터 새 속도와 한도를 적용한다.", ""]
         text += ["| 목표 Lv. | 골드 | 목재 | 석재 | 금속 | 기본 시간 | 유지비/시간 | 완료 효과 |",
                  "| ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |"]
         for level in range(1,26):

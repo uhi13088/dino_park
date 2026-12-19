@@ -1,3 +1,4 @@
+import { KEEPER_SHIFT } from './park-leader-effects';
 import type { Building } from '@prisma/client';
 import {
   dinosaurWelfareProfile,
@@ -26,7 +27,7 @@ export const ENRICHMENT_PRICES = {
   rock: { gold: 450, materials: { wood: 0, stone: 10 } },
   pond: { gold: 1200, materials: { wood: 0, stone: 20 } },
 } as const;
-export const KEEPER_SHIFT = { gold: 1800, hours: 12, feedAfterHours: 6 } as const;
+export { KEEPER_SHIFT };
 const hour = 3_600_000;
 
 export interface HabitatEnrichmentState {
@@ -34,14 +35,23 @@ export interface HabitatEnrichmentState {
   props: HabitatEnrichmentPlacement[];
   owned: HabitatEnrichmentKind[];
   keeper?: {
+    /** Start of the current patrol period, independent of the original hire. */
     startedAt: number;
+    employed?: boolean;
+    /** Earlier permanent assignments had no count and cover one employee. */
+    count?: number;
+    hiredAt?: number;
+    prepaidUntil?: number;
     usesSharedFeed?: boolean;
+    deferred?: boolean;
     allowance?: number;
     priority?: number;
     goal?: import('./investment-goals').ProtectedCost;
     report?: HabitatKeeperReport;
   };
   lastReport?: HabitatKeeperReport;
+  /** 0 means a new hire has not finished a full period yet. */
+  completedShiftAt?: number;
 }
 
 export function emptyHabitatEnrichment(): HabitatEnrichmentState {
@@ -81,10 +91,12 @@ export function worldEnrichment(habitat: Habitat, state = readHabitatEnrichment(
 }
 
 export function keeperRoundAt(state: HabitatEnrichmentState) {
-  return state.keeper ? state.keeper.startedAt + KEEPER_SHIFT.feedAfterHours * hour : null;
+  return state.keeper
+    ? state.keeper.startedAt + (state.keeper.deferred ? 9 : KEEPER_SHIFT.feedAfterHours) * hour
+    : null;
 }
 
-export function keeperEndsAt(state: HabitatEnrichmentState) {
+export function keeperEndsAt(state: Pick<HabitatEnrichmentState, 'keeper'>) {
   return state.keeper ? state.keeper.startedAt + KEEPER_SHIFT.hours * hour : null;
 }
 

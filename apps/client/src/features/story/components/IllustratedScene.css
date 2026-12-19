@@ -1,0 +1,208 @@
+.illustrated-scene {
+  position: relative;
+  isolation: isolate;
+  background: #291809;
+  color: #fff5df;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  word-break: keep-all;
+  font-size: clamp(15px, 2.45vmin, 21px);
+  line-height: 1.48;
+}
+.illustrated-scene__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  z-index: -1;
+  mask-image: linear-gradient(black 52%, #0004 100%);
+}
+.illustrated-scene header,
+.illustrated-scene__speaker,
+.illustrated-scene__steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.illustrated-scene header h1,
+.illustrated-scene header button {
+  background: #2d1b0cde;
+  box-shadow: 0 2px 6px #170b0433;
+  padding: 0.55em 0.9em;
+  border-radius: 14px;
+  font-weight: 800;
+}
+.illustrated-scene header h1 {
+  margin-right: auto;
+  color: #ffc869;
+}
+.illustrated-scene header h1 span {
+  color: #fff4db;
+}
+.illustrated-scene button {
+  min-height: 44px;
+  font-weight: 700;
+}
+.illustrated-scene button:disabled {
+  opacity: 0.7;
+}
+.illustrated-scene button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}
+.illustrated-scene__box {
+  width: min(100%, 980px);
+  margin: auto auto 0;
+  padding: clamp(12px, 2.5vmin, 24px) clamp(14px, 3.8vmin, 32px);
+  border-radius: 18px;
+  box-shadow: 0 5px 14px #32170666;
+  border: 2px solid #e7b669;
+  background: linear-gradient(125deg, #412815f5, #221309ed);
+  overflow: auto;
+}
+.illustrated-scene__speaker {
+  justify-content: space-between;
+  color: #ffcf75;
+  font-size: 1.08em;
+}
+.illustrated-scene__speaker span {
+  font-size: 0.8em;
+  font-weight: 700;
+}
+.illustrated-scene__box p {
+  white-space: pre-line;
+  margin-block: 0.4em;
+  font-weight: 550;
+}
+.illustrated-scene__steps button:first-child:not(:last-child) {
+  color: #efd7b6;
+}
+.illustrated-scene__handoff {
+  color: #ffda8c;
+  font-size: 0.93em;
+}
+.illustrated-scene__steps .intro-action {
+  margin-left: auto;
+  min-width: 7em;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.illustrated-scene__line {
+  min-height: 2lh;
+}
+.illustrated-scene[data-scene='ch1-scene-1'] .illustrated-scene__art {
+  object-position: 43% top;
+}
+.illustrated-scene__answers {
+  display: flex;
+  gap: 8px;
+  padding-block: 4px;
+}
+.illustrated-scene__answers button {
+  flex: 1;
+  background: #ffefc9;
+  color: #482b0f;
+  border-radius: 12px;
+  box-shadow: 0 3px 0 #c18c4d;
+  padding: 0.5em;
+}
+.illustrated-scene__answers button:hover {
+  background: #ffd473;
+}
+@media (max-aspect-ratio: 1/1) {
+  .illustrated-scene {
+    gap: 20px;
+  }
+  .illustrated-scene__art {
+    height: 82%;
+    mask-image: linear-gradient(black 54%, transparent);
+  }
+  .illustrated-scene__answers {
+    flex-direction: column;
+  }
+  .illustrated-scene header {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .illustrated-scene header h1 {
+    padding-inline: 0.55em;
+  }
+  .illustrated-scene header button {
+    padding-inline: 0.6em;
+  }
+  .illustrated-scene__box {
+    margin-bottom: 3dvh;
+  }
+}
+@media (max-width: 390px) {
+  .illustrated-scene header {
+    flex-wrap: wrap;
+  }
+  .illustrated-scene__line {
+    min-height: 3lh;
+  }
+}
+@media (max-height: 450px) {
+  .illustrated-scene__box {
+    padding-block: 8px;
+  }
+  .illustrated-scene__answers {
+    font-size: 14px;
+  }
+  .illustrated-scene__box p {
+    margin-block: 0.28em;
+  }
+}
+
+/* Keep the park and the expedition map in place behind each short exchange. */
+.first-chapter-dialog {
+  width: min(94vw, 760px, 178dvh);
+  height: min(92dvh, 520px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: auto;
+  background: #291809;
+  border: 2px solid #eabb72;
+  border-radius: 20px;
+  box-shadow:
+    0 7px 0 #543015,
+    0 16px 42px #21100573;
+  overflow: hidden;
+}
+.first-chapter-dialog::backdrop {
+  background: #1d10086b;
+}
+.first-chapter-dialog .illustrated-scene {
+  padding: 10px 12px 12px;
+  gap: 8px;
+  font-size: clamp(15px, 2.25vmin, 18px);
+}
+.first-chapter-dialog .illustrated-scene__box {
+  margin-bottom: 0;
+  padding: 10px 16px;
+}
+.first-chapter-dialog .illustrated-scene__steps {
+  flex-wrap: wrap;
+}
+.first-chapter-dialog header {
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 6px;
+}
+.first-chapter-dialog header :is(h1, button) {
+  padding-inline: 0.7em;
+}
+@media (max-height: 450px) {
+  .first-chapter-dialog .illustrated-scene__box {
+    padding: 6px 14px;
+  }
+}

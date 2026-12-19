@@ -16,7 +16,10 @@ import {
 } from '@dino-park/shared';
 import { api } from '@/api/client';
 import { useScoutAction, useScoutExpedition } from '@/api/queries/scoutExpedition';
-import { useFeedDinosaur, useInteractDinosaur } from '@/api/queries';
+import { useInteractDinosaur } from '@/api/queries';
+import { useResources } from '@/api/queries/resources';
+import { useDinosaurFeeding } from '@/features/dinosaur/useDinosaurFeeding';
+import { useParkHarvest } from '@/features/park/components/useParkHarvest';
 import { useParkGrowth } from '@/api/queries/parkGrowth';
 import { createRequestId } from '@/utils/requestId';
 import { currentParkGrowthStage, parkGrowthHref } from '@/utils/parkGrowthNavigation';
@@ -126,32 +129,57 @@ export function ParentCare({
   quote: ExperimentalHybridQuote;
   refresh: () => void;
 }) {
-  const feed = useFeedDinosaur(),
-    play = useInteractDinosaur();
+  const parents = state.parents.filter(
+    (p) => quote.selection.parentIds.includes(p.id) && (p.hunger > 80 || p.happiness < 30),
+  );
+  if (!parents.length) return null;
+  return <ParentCareActions parents={parents} refresh={refresh} />;
+}
+
+function ParentCareActions({
+  parents,
+  refresh,
+}: {
+  parents: ExperimentalHybridState['parents'];
+  refresh: () => void;
+}) {
+  const resources = useResources();
+  const harvest = useParkHarvest();
+  const feed = useDinosaurFeeding(resources.data, harvest);
+  const play = useInteractDinosaur();
+  const [error, setError] = useState('');
   return (
     <>
-      {state.parents
-        .filter(
-          (p) => quote.selection.parentIds.includes(p.id) && (p.hunger > 80 || p.happiness < 30),
-        )
-        .map((p) => (
-          <div className="hybrid-lab__actions" key={p.id}>
-            {p.nameKo} · 행복도 {p.happiness} · 허기 {p.hunger}
-            <button
-              className="hybrid-lab__secondary"
-              type="button"
-              disabled={feed.isPending || play.isPending}
-              onClick={() =>
-                p.hunger > 80
-                  ? feed.mutate(p.id, { onSuccess: refresh })
-                  : play.mutate(p.id, { onSuccess: refresh })
-              }
-            >
-              {p.hunger > 80 ? '먹이 주기' : '교감하기'}
-            </button>
-          </div>
-        ))}
-      {(feed.error || play.error) && <p role="alert">{(feed.error || play.error)?.message}</p>}
+      {harvest.feedback}
+      {parents.map((p) => (
+        <div className="hybrid-lab__actions" key={p.id}>
+          {p.nameKo} · 행복도 {p.happiness} · 허기 {p.hunger}
+          <button
+            className="hybrid-lab__secondary"
+            type="button"
+            disabled={
+              feed.isPending ||
+              play.isPending ||
+              (p.hunger > 80 && (!resources.data || resources.data.gold < feed.gold))
+            }
+            onClick={({ currentTarget }) => {
+              setError('');
+              if (p.hunger > 80) {
+                void feed
+                  .submit(p.id, currentTarget, refresh)
+                  .catch((cause) =>
+                    setError(cause instanceof Error ? cause.message : '사료를 확인해 주세요.'),
+                  );
+              } else play.mutate(p.id, { onSuccess: refresh });
+            }}
+          >
+            {p.hunger <= 80 ? '교감하기' : resources.data ? feed.label : '사료 확인 중'}
+          </button>
+        </div>
+      ))}
+      {(error || play.error || resources.error) && (
+        <p role="alert">{error || play.error?.message || resources.error?.message}</p>
+      )}
     </>
   );
 }

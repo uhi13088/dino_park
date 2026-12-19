@@ -119,7 +119,7 @@ describe('one experimental hybrid material survey', () => {
     const estimated = preview();
     expect(estimated.blockedReason).toBeUndefined();
     expect(estimated.trips).toHaveLength(7);
-    expect(estimated.seconds).toBe(245 * 60);
+    expect(estimated.seconds).toBe(leader === 'leo' ? 13_230 : 245 * 60);
     expect(estimated.gold).toBe(estimated.trips.reduce((n, t) => n + t.gold, 0));
     if (leader !== 'leo') expect(estimated.gold).toBe(1900);
     quote.ingredients[0].amount = 24;

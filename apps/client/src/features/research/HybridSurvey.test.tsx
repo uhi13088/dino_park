@@ -9,7 +9,7 @@ import {
   type ExperimentalHybridQuote,
   type ExperimentalHybridState,
 } from '@dino-park/shared';
-import { HybridSurvey, ViewingGoal } from './HybridSurvey';
+import { HybridSurvey, ParentCare, ViewingGoal } from './HybridSurvey';
 
 const mock = vi.hoisted(() => ({
   read: vi.fn(),
@@ -17,9 +17,19 @@ const mock = vi.hoisted(() => ({
   mutate: vi.fn(),
   use: vi.fn(),
   growth: vi.fn(),
+  resources: vi.fn(),
+  harvest: vi.fn(),
+  feed: vi.fn(),
 }));
 vi.mock('@/api/client', () => ({ api: { post: mock.post } }));
-vi.mock('@/api/queries', () => ({ useFeedDinosaur: vi.fn(), useInteractDinosaur: vi.fn() }));
+vi.mock('@/api/queries', () => ({
+  useFeedDinosaur: () => ({ mutateAsync: mock.feed }),
+  useInteractDinosaur: () => ({ mutate: mock.mutate }),
+}));
+vi.mock('@/api/queries/resources', () => ({
+  useResources: mock.resources,
+  useClaimResourceProduction: () => ({ mutateAsync: mock.harvest }),
+}));
 vi.mock('@/api/queries/scoutExpedition', () => ({
   useScoutExpedition: mock.read,
   useScoutAction: () => ({ mutate: mock.mutate }),
@@ -60,6 +70,38 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
+it('shows the same harvest, stock and explicit gold choices for a selected hungry parent', async () => {
+  const refresh = vi.fn();
+  const parents = [
+    { id: 'a', nameKo: '파라', hunger: 95, happiness: 40 },
+  ] as ExperimentalHybridState['parents'];
+  const form = () => <ParentCare state={{ ...state, parents }} quote={quote} refresh={refresh} />;
+  mock.resources.mockReturnValue({
+    data: {
+      gold: 0,
+      feed: { amount: 0 },
+      facilities: [
+        { recipe: { material: 'feed' }, job: { id: 'feed-1.factory', ready: true, quantity: 2 } },
+      ],
+    },
+  });
+  mock.harvest.mockResolvedValue({ harvestedQuantity: 2 });
+  const view = render(form());
+  fireEvent.click(screen.getByRole('button', { name: '사료 2개 수확' }));
+  expect(await screen.findByRole('status', { name: '사료 2개 획득' })).toBeVisible();
+  expect(mock.feed).not.toHaveBeenCalled();
+  mock.resources.mockReturnValue({ data: { gold: 0, feed: { amount: 2 }, facilities: [] } });
+  view.rerender(form());
+  fireEvent.click(screen.getByRole('button', { name: '먹이 주기 · 사료 1개' }));
+  expect(mock.feed).toHaveBeenCalledExactlyOnceWith(
+    { id: 'a', stockOnly: true },
+    { onSuccess: refresh },
+  );
+  mock.resources.mockReturnValue({ data: { gold: 0, feed: { amount: 0 }, facilities: [] } });
+  view.rerender(form());
+  expect(screen.getByRole('button', { name: '먹이 주기 · 100골드' })).toBeDisabled();
+});
+
 describe('experimental material orders', () => {
   it('quotes only after a tap and requires a distinct purchase with the signed scout price', async () => {
     mock.post.mockResolvedValue({

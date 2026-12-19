@@ -18,6 +18,7 @@ function publishedRevision() {
   const files = [
     'index.html',
     'island-plan.html',
+    'park-levels.html',
     'ecosystem.html',
     'ecosystem-odds.csv',
     'ecosystem-species.csv',

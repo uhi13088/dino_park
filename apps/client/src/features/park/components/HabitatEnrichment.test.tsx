@@ -24,7 +24,7 @@ const initial: ParkHabitatEnrichmentResponse = {
   issues: [],
   before: metrics,
   after: metrics,
-  keeper: { gold: 1_800, hours: 12, activeUntil: null, report: null },
+  keeper: { gold: 30, hours: 12, activeUntil: null, report: null },
 };
 
 afterEach(() => {
@@ -89,34 +89,67 @@ it('uses the tile quote to block an occupied site and only saves the reviewed po
   client.clear();
 });
 
-it('opens the prior feeding report and replaces the assign action with its active shift', async () => {
+it('retains the feeding report and opens park-wide care without employing at the meadow', async () => {
   const client = new QueryClient();
-  const keeper = { ...initial.keeper, report: { fed: 2, completedAt: '2026-11-29T00:00:00.000Z' } };
-  const get = vi.spyOn(api, 'get').mockImplementation(async (path) => {
-    if (path === '/parks/me/duties') return [];
-    if (path === '/research') return { facilities: [], technologies: [], queue: { jobs: [] } };
-    return { ...initial, keeper };
-  });
-  const assign = vi.spyOn(api, 'post').mockResolvedValue({
+  const onManage = vi.fn();
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
     ...initial,
-    revision: 1,
-    keeper: { ...keeper, activeUntil: new Date(Date.now() + 43_200_000).toISOString() },
+    keeper: {
+      ...initial.keeper,
+      employed: false,
+      report: {
+        fed: 2,
+        feedSpent: 2,
+        factoryFeedSpent: 1,
+        unfed: 2,
+        uncovered: 1,
+        completedAt: '2026-11-29T00:00:00.000Z',
+      },
+    },
   });
+  const post = vi.spyOn(api, 'post');
   const { container } = render(
     <QueryClientProvider client={client}>
-      <HabitatKeeperPanel habitatId="grass" />
+      <HabitatKeeperPanel habitatId="grass" onManage={onManage} />
     </QueryClientProvider>,
   );
   expect(get).not.toHaveBeenCalled();
   const details = container.querySelector('details')!;
   details.open = true;
   fireEvent(details, new Event('toggle'));
-  expect(await screen.findByText('지난 돌봄 · 공룡 2마리 급식')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '사육사 배정 · 1,800골드' }));
-  expect(await screen.findByText('돌봄 중')).toBeVisible();
-  expect(screen.queryByRole('button', { name: /사육사 배정/ })).not.toBeInTheDocument();
-  expect(assign).toHaveBeenCalledWith('/parks/me/habitats/grass/enrichment/keeper', {
-    revision: 0,
+  expect(
+    await screen.findByText(/지난 돌봄 · 공룡 2마리 급식 · 사료 2개 사용\(공장 1개 포함\)/),
+  ).toBeVisible();
+  expect(screen.getByText(/2마리 사료 부족 · 인원 부족으로 1마리 급식 대기/)).toBeVisible();
+  expect(screen.getByText(/창고 사료를 먼저 쓰고 모자란 만큼만 사료 공장에서 수확/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '사육사 관리' }));
+  expect(onManage).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: /고용|줄이기/ })).toBeNull();
+  expect(post).not.toHaveBeenCalled();
+  client.clear();
+});
+it('preserves the paid period when cancelling an old booking', async () => {
+  const client = new QueryClient();
+  const activeUntil = new Date(Date.now() + 3_600_000).toISOString();
+  const keeper = { ...initial.keeper, hourlyGold: 4.5, activeUntil };
+  vi.spyOn(api, 'get').mockResolvedValue({
+    ...initial,
+    keeper: { ...keeper, legacyBooking: true, feedGoldPerShortage: 100 },
   });
+  const assign = vi.spyOn(api, 'post').mockResolvedValueOnce({ ...initial, revision: 1, keeper });
+  render(
+    <QueryClientProvider client={client}>
+      <HabitatKeeperPanel habitatId="grass" initiallyOpen />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(/이전 설정에 따라 부족한 사료 한 개당 100골드/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '이전 예약 취소' }));
+  await waitFor(() => expect(screen.queryByText('이전 예약 취소')).toBeNull());
+  expect(assign).toHaveBeenLastCalledWith('/parks/me/habitats/grass/enrichment/keeper', {
+    revision: 0,
+    employed: false,
+  });
+  expect(screen.getByText(/선결제 근무 .*남음/)).toBeVisible();
+  expect(assign).toHaveBeenCalledOnce();
   client.clear();
 });

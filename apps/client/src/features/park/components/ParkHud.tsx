@@ -234,16 +234,16 @@ export default function ParkHud({
           aria-describedby={descriptionId}
         >
           <span className="park-hud__portrait" aria-hidden="true">
-            {leaderId === 'alex' ? (
+            {leaderId ? (
               <img
-                src="/assets/ui/park-hud/alex.webp"
+                src={`/assets/ui/park-hud/${leaderId}.webp`}
                 alt=""
                 width={144}
                 height={144}
                 draggable={false}
               />
             ) : (
-              <span className="park-hud__monogram">{leader ? leader.name[0] : '?'}</span>
+              <span className="park-hud__monogram">?</span>
             )}
             <span className="park-hud__badge">
               <svg viewBox="0 0 40 40">

@@ -1,10 +1,5 @@
-import { effectOf } from '@dino-park/game-data';
 import { randomInt } from 'node:crypto';
-import {
-  FIRST_EXPEDITION,
-  getDinosaurById,
-  isOptionalNaturalEggScoutMission,
-} from '@dino-park/game-data';
+import { effectOf, FIRST_EXPEDITION, getDinosaurById } from '@dino-park/game-data';
 import {
   EARLY_SYNTHESIS_SAFETY_FLAG,
   MaterialQuality,
@@ -31,23 +26,8 @@ export function scoutMissionClaimed(world: ScoutWorld, mission: ScoutMission) {
   );
 }
 
-export function scoutLeaderDurationReduction(world: ScoutWorld, mission: ScoutMission) {
-  const { reward } = mission;
-  if (
-    world.park.leaderId !== 'leo' ||
-    reward.type !== 'egg' ||
-    !isOptionalNaturalEggScoutMission(mission.id) ||
-    scoutMissionClaimed(world, mission) ||
-    world.owned.has(reward.speciesId) ||
-    world.registered.has(reward.speciesId) ||
-    world.eggs.some((egg) => egg.speciesId === reward.speciesId)
-  )
-    return 0;
-  const duplicate = world.assignments.some((assignment) => {
-    const pending = assignment.reward as ScoutReward;
-    return pending.type === 'egg' && pending.speciesId === reward.speciesId;
-  });
-  return duplicate ? 0 : PARK_LEADER_BENEFITS.leoNaturalEggTimePercent;
+export function scoutLeaderDurationReduction(world: ScoutWorld) {
+  return world.park.leaderId === 'leo' ? PARK_LEADER_BENEFITS.leoSurveyTimePercent : 0;
 }
 
 export function scoutMissionBlock(
@@ -149,11 +129,7 @@ export function earlyDnaRepeatTerms(world: ScoutWorld, mission: ScoutMission) {
   } satisfies Pick<ScoutMission, 'seconds' | 'reward'>;
 }
 
-export function scoutRewardForDispatch(
-  world: ScoutWorld,
-  mission: ScoutMission,
-  searchLevel: number,
-) {
+export function scoutRewardTerms(world: ScoutWorld, mission: ScoutMission, searchLevel: number) {
   const reward = earlyDnaRepeatTerms(world, mission)?.reward ?? mission.reward;
   if (
     reward.type !== 'materials' ||
@@ -162,10 +138,19 @@ export function scoutRewardForDispatch(
     searchLevel === 1 ||
     !scoutMissionClaimed(world, mission)
   )
-    return reward;
+    return { reward, chance: 0 };
 
   const chance = searchLevel === 3 ? 30 : 15;
-  if (randomInt(100) >= chance) return reward;
+  return { reward, chance };
+}
+
+export function scoutRewardForDispatch(
+  world: ScoutWorld,
+  mission: ScoutMission,
+  searchLevel: number,
+) {
+  const { reward, chance } = scoutRewardTerms(world, mission, searchLevel);
+  if (!chance || reward.type !== 'materials' || randomInt(100) >= chance) return reward;
   const item = reward.items[0];
   return { ...reward, items: [{ ...item, amount: item.amount + 1 }, ...reward.items.slice(1)] };
 }

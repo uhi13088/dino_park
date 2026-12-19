@@ -864,3 +864,8 @@ export function getSafariTour(layout: SafariLayout, path: SafariTile[]): SafariT
     }),
   };
 }
+
+/** The car must finish each leg before another stop is credited. */
+export function safariLegMilliseconds(path: readonly SafariTile[]) {
+  return Math.min(7600, Math.max(1500, (path.length - 1) * 380));
+}

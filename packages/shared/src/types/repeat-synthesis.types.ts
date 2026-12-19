@@ -40,6 +40,8 @@ export interface RepeatSynthesisStart {
 }
 
 export interface RepeatSynthesisState {
+  /** Gold already deducted by the leader after technology discounts. */
+  leaderGoldSaved?: number;
   unlocked: boolean;
   serverTime: string;
   gold: number;

@@ -23,7 +23,8 @@ export const MAX_HUNGER = 100;
 export const MAX_INTIMACY = 1000;
 export const HAPPINESS_DECAY_PER_HOUR = 2;
 export const HUNGER_INCREASE_PER_HOUR = 5;
-export const FEEDING_HAPPINESS_GAIN = 20;
+// Two meals per day must cover 48 points of decay and allow gradual recovery.
+export const FEEDING_HAPPINESS_GAIN = 30;
 export const FEEDING_HUNGER_REDUCE = 100;
 export const FEEDING_GOLD_COST = 100;
 export const FEEDING_INTIMACY_GAIN = 5;

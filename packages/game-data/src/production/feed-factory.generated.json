@@ -1,0 +1,327 @@
+[
+  {
+    "level": 1,
+    "batchSeconds": 3600,
+    "maxLots": 4,
+    "gold": 4000,
+    "seconds": 60,
+    "materials": {
+      "wood": 0,
+      "stone": 0,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 2,
+    "batchSeconds": 3300,
+    "maxLots": 5,
+    "gold": 1500,
+    "seconds": 90,
+    "materials": {
+      "wood": 10,
+      "stone": 10,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 3,
+    "batchSeconds": 3000,
+    "maxLots": 6,
+    "gold": 2100,
+    "seconds": 90,
+    "materials": {
+      "wood": 13,
+      "stone": 13,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 4,
+    "batchSeconds": 2880,
+    "maxLots": 7,
+    "gold": 2850,
+    "seconds": 225,
+    "materials": {
+      "wood": 15,
+      "stone": 15,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 5,
+    "batchSeconds": 2700,
+    "maxLots": 8,
+    "gold": 3900,
+    "seconds": 450,
+    "materials": {
+      "wood": 23,
+      "stone": 23,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 6,
+    "batchSeconds": 2580,
+    "maxLots": 9,
+    "gold": 5250,
+    "seconds": 675,
+    "materials": {
+      "wood": 26,
+      "stone": 26,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 7,
+    "batchSeconds": 2400,
+    "maxLots": 10,
+    "gold": 6900,
+    "seconds": 900,
+    "materials": {
+      "wood": 30,
+      "stone": 30,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 8,
+    "batchSeconds": 2280,
+    "maxLots": 11,
+    "gold": 9000,
+    "seconds": 1350,
+    "materials": {
+      "wood": 33,
+      "stone": 33,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 9,
+    "batchSeconds": 2160,
+    "maxLots": 12,
+    "gold": 11700,
+    "seconds": 1800,
+    "materials": {
+      "wood": 36,
+      "stone": 36,
+      "metal": 0
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 10,
+    "batchSeconds": 2040,
+    "maxLots": 13,
+    "gold": 15000,
+    "seconds": 2700,
+    "materials": {
+      "wood": 48,
+      "stone": 48,
+      "metal": 10
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 11,
+    "batchSeconds": 1920,
+    "maxLots": 14,
+    "gold": 19500,
+    "seconds": 5400,
+    "materials": {
+      "wood": 52,
+      "stone": 52,
+      "metal": 11
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 12,
+    "batchSeconds": 1800,
+    "maxLots": 15,
+    "gold": 25500,
+    "seconds": 8100,
+    "materials": {
+      "wood": 56,
+      "stone": 56,
+      "metal": 12
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 13,
+    "batchSeconds": 1680,
+    "maxLots": 16,
+    "gold": 33000,
+    "seconds": 16200,
+    "materials": {
+      "wood": 60,
+      "stone": 60,
+      "metal": 12
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 14,
+    "batchSeconds": 1620,
+    "maxLots": 17,
+    "gold": 42000,
+    "seconds": 24300,
+    "materials": {
+      "wood": 64,
+      "stone": 64,
+      "metal": 13
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 15,
+    "batchSeconds": 1560,
+    "maxLots": 18,
+    "gold": 54000,
+    "seconds": 32400,
+    "materials": {
+      "wood": 81,
+      "stone": 81,
+      "metal": 17
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 16,
+    "batchSeconds": 1500,
+    "maxLots": 19,
+    "gold": 69000,
+    "seconds": 48600,
+    "materials": {
+      "wood": 86,
+      "stone": 86,
+      "metal": 18
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 17,
+    "batchSeconds": 1440,
+    "maxLots": 20,
+    "gold": 87000,
+    "seconds": 64800,
+    "materials": {
+      "wood": 91,
+      "stone": 91,
+      "metal": 19
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 18,
+    "batchSeconds": 1380,
+    "maxLots": 21,
+    "gold": 109500,
+    "seconds": 97200,
+    "materials": {
+      "wood": 95,
+      "stone": 95,
+      "metal": 19
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 19,
+    "batchSeconds": 1320,
+    "maxLots": 22,
+    "gold": 138000,
+    "seconds": 129600,
+    "materials": {
+      "wood": 100,
+      "stone": 100,
+      "metal": 20
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 20,
+    "batchSeconds": 1260,
+    "maxLots": 23,
+    "gold": 174000,
+    "seconds": 162000,
+    "materials": {
+      "wood": 121,
+      "stone": 121,
+      "metal": 25
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 21,
+    "batchSeconds": 1200,
+    "maxLots": 24,
+    "gold": 219000,
+    "seconds": 194400,
+    "materials": {
+      "wood": 127,
+      "stone": 127,
+      "metal": 26
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 22,
+    "batchSeconds": 1140,
+    "maxLots": 25,
+    "gold": 276000,
+    "seconds": 259200,
+    "materials": {
+      "wood": 132,
+      "stone": 132,
+      "metal": 27
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 23,
+    "batchSeconds": 1080,
+    "maxLots": 26,
+    "gold": 348000,
+    "seconds": 324000,
+    "materials": {
+      "wood": 138,
+      "stone": 138,
+      "metal": 28
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 24,
+    "batchSeconds": 1020,
+    "maxLots": 27,
+    "gold": 438000,
+    "seconds": 388800,
+    "materials": {
+      "wood": 143,
+      "stone": 143,
+      "metal": 29
+    },
+    "minimumDurationSeconds": 0
+  },
+  {
+    "level": 25,
+    "batchSeconds": 960,
+    "maxLots": 28,
+    "gold": 552000,
+    "seconds": 604800,
+    "materials": {
+      "wood": 169,
+      "stone": 169,
+      "metal": 34
+    },
+    "minimumDurationSeconds": 604800
+  }
+]

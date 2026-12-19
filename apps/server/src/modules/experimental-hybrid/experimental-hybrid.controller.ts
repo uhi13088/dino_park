@@ -72,6 +72,11 @@ export class HybridQuoteDto implements ExperimentalHybridSelection {
 }
 
 class HybridStartDto extends HybridQuoteDto implements ExperimentalHybridStart {
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  qualityApproval?: string;
+
   @IsUUID('4')
   requestId!: string;
 }

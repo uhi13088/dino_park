@@ -3,7 +3,7 @@ import type { Building, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { STARTER_PARK } from '@dino-park/game-data';
 import { ParkOperationsService } from './park-operations.service';
-import { miraConstructionStartsAt } from '../building/mira-construction-queue';
+import { miraConstructionStartsAt, miraFollowup } from '../building/mira-construction-queue';
 import {
   admissionSnapshot,
   authoredRoadReservedTiles,
@@ -19,6 +19,7 @@ import { safariConstructionReservedTiles } from './park-safari-state';
 import {
   MAX_PARK_LEVEL,
   getParkLevelExperience,
+  isParkLeaderId,
   INITIAL_GRID_SIZE,
   GRID_SIZE_PER_LEVEL,
   MAX_GRID_SIZE,
@@ -53,6 +54,16 @@ export class ParkService {
         include: { dinosaurs: true, buildings: true },
       });
       if (!park) throw new NotFoundException('파크를 찾을 수 없습니다.');
+
+      if (!park.dinosaurs.length && !park.buildings.length && !isParkLeaderId(park.leaderId)) {
+        // A previously granted park may now be empty and predate leader selection.
+        const claimed = await tx.storyFlag.findUnique({
+          where: { userId_flagId: { userId, flagId: STARTER_PARK.receiptFlag } },
+          select: { id: true },
+        });
+        if (claimed) return { granted: false };
+        throw new BadRequestException('시작 공룡과 시설을 받으려면 파크 리더를 먼저 선택하세요.');
+      }
 
       // Unique receipt serializes concurrent claims; a failed grant rolls it back too.
       const receipt = await tx.storyFlag.createMany({
@@ -180,6 +191,10 @@ export class ParkService {
       ),
       buildings: park.buildings.map((building) => ({
         ...building,
+        reservedUpgradeLevel:
+          miraFollowup(park.miraConstructionQueue)?.buildingId === building.id
+            ? building.level + 1
+            : null,
         startsAt: miraConstructionStartsAt(park.miraConstructionQueue, building.id),
       })),
       expForNextLevel: getParkLevelExperience(park.level),

@@ -119,7 +119,8 @@ def batch_lots(batch_rank=0):
 def production(building_id, building_level, lots, processing_rank=0, batch_rank=0):
     assert 1 <= lots <= batch_lots(batch_rank)
     result = dict(building.production(building_id, building_level, lots))
-    result["seconds"] = building.ceil(result["seconds"] * (1 - ratio("ops-processing", processing_rank)))
+    if building_id != "feedmill":
+        result["seconds"] = building.ceil(result["seconds"] * (1 - ratio("ops-processing", processing_rank)))
     return result
 
 

@@ -1,26 +1,41 @@
+import {
+  ORDER_FLAG,
+  type TargetOrder,
+  orderCost,
+  productionLotLimit,
+  productionTimeReduction,
+  nadiaBatchSeconds,
+  projectProduction,
+  factoryOrder,
+} from './production-quote';
+export { productionLotLimit, productionTimeReduction, nadiaBatchSeconds } from './production-quote';
+import {
+  addProductionStock,
+  recordProductionHarvest,
+  savePassiveCheckpoint,
+} from './production-receipt';
+import { levelEntryId } from '../park/late-guide-progress';
+import { preserveQualityEvidence } from '../park/policy-care-inventory';
 import { researchAt, effectOf, reduceCost } from '@dino-park/game-data';
-import { investmentCost, sameCost, type ProtectedCost } from '../park/investment-goals';
+import { investmentCost, sameCost } from '../park/investment-goals';
 import { readRecoveryOpening } from '../park/park-recovery.state';
-import type { MaterialOrder, MaterialOrderStatus } from '@dino-park/shared';
-const ORDER_FLAG = 'park-order:v1';
-type TargetOrder = MaterialOrderStatus & {
-  previous: string;
-  cost: ProtectedCost;
-  lots: number;
-  gold: number;
-  plantLevel: number;
-};
+import type { MaterialOrder } from '@dino-park/shared';
 import { useReportedMaterials } from '../park/late-guide-progress';
 import { recordParkActions } from '../park/late-guide-progress';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   EARLY_PRODUCTION_RECIPES,
+  applyConstructionResearch,
+  FEED_FACTORY_TYPE_ID,
+  getFeedFactoryStats,
+  getFeedFactoryLimit,
+  FEED_FACTORY_UNLOCK_LEVELS,
   EARLY_RESOURCES,
-  FEED_FACTORY_FIRST_HARVEST_FLAG,
   FUEL_BUY_PRICE,
   passiveProductionMaterial,
   calculateMiraBuildingGold,
+  calculateMiraBuildingSeconds,
   getBuildingById,
   getEarlyProductionRecipe,
   getMaterialBulkBuyPrice,
@@ -29,7 +44,6 @@ import {
   getViewingPlatformCompletedLevel,
   getViewingPlatformStats,
   getViewingPlatformUpgrade,
-  TECHNOLOGY_RESEARCH_POLICY,
 } from '@dino-park/game-data';
 import {
   MATERIAL_QUALITY_LABELS,
@@ -42,7 +56,6 @@ import {
   ResearchMaterial,
   type EarlyResourceMaterial,
   type ResourcesResponse,
-  type ResourceProductionRecipe,
   type UpgradeResearchMaterialRequest,
 } from '@dino-park/shared';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -51,7 +64,9 @@ import {
   getStorageLimits,
   MAX_MATERIAL_STORAGE,
 } from '../economy/park-storage-limits';
+import { shortened, support, teamInclude, teamOf } from '../great-figure/figure-support';
 import { getExpeditionEnergy } from '../exploration/expedition-state';
+import { completedOperatingLevel } from '../park/park-admission.logic';
 import { ParkOperationsService } from '../park/park-operations.service';
 import { assertNormalParkOperation } from '../park/park-recovery.state';
 import {
@@ -63,12 +78,12 @@ import {
 import {
   miraConstructionStartsAt,
   pendingMiraConstruction,
+  miraFollowup,
 } from '../building/mira-construction-queue';
 import {
   BATCH_RESEARCH_ID,
   PROCESSING_RESEARCH_ID,
   initializePassiveProduction,
-  projectPassiveProduction,
 } from './passive-production';
 
 type Tx = Prisma.TransactionClient;
@@ -79,27 +94,6 @@ const PRODUCTION_STORAGE_FULL =
 function requirePurchaseQuote(quotedGold: number | undefined, cost: number) {
   if (quotedGold !== undefined && quotedGold !== cost)
     throw new BadRequestException('구매 가격이 바뀌었어요. 새 가격을 확인하고 다시 눌러주세요.');
-}
-
-function orderCost(
-  recipe: ResourceProductionRecipe,
-  park: { level: number; leaderId?: string | null },
-) {
-  return park.level >= 20 &&
-    park.leaderId === 'nadia' &&
-    ['wood', 'stone'].includes(recipe.material)
-    ? Math.ceil((recipe.batchCost * (100 - PARK_LEADER_BENEFITS.nadiaOrderPercent)) / 100)
-    : recipe.batchCost;
-}
-
-export function productionLotLimit(
-  recipe: ResourceProductionRecipe,
-  completedBatchLevel: number,
-  leaderId?: string | null,
-) {
-  if (recipe.material === 'fuel' || recipe.material === 'feed') return recipe.maxLots;
-  const extraLots = leaderId === 'nadia' ? PARK_LEADER_BENEFITS.nadiaExtraProductionLots : 0;
-  return recipe.maxLots + Math.min(completedBatchLevel, 3) + extraLots;
 }
 
 function completedProductionResearch(now: Date) {
@@ -119,37 +113,10 @@ function productionResearchLevel(
   return completed?.find((rank) => rank.technologyId === technologyId)?.level ?? 0;
 }
 
-export function productionTimeReduction(recipe: ResourceProductionRecipe, level: number) {
-  if (recipe.material === 'fuel' || recipe.material === 'feed') return 0;
-  return TECHNOLOGY_RESEARCH_POLICY.productionTimePercent[level - 1] ?? 0;
-}
-
-function projectProduction(
-  recipe: ResourceProductionRecipe,
-  checkpoint: { checkpointAt: Date; progress: number; remaining?: number },
-  now: Date,
-  research: Parameters<typeof projectPassiveProduction>[2],
-  leaderId: string | null,
-) {
-  return projectPassiveProduction(
-    { ...checkpoint, initialLots: (checkpoint.remaining ?? 0) / recipe.batchQuantity },
-    now,
-    research,
-    (batchLevel, processingLevel) => ({
-      capacityLots: productionLotLimit(recipe, batchLevel, leaderId),
-      intervalMs:
-        1000 *
-        getProductionDurationSeconds(
-          {
-            ...recipe,
-            timeReductionPercent: productionTimeReduction(recipe, processingLevel),
-          },
-          1,
-        ),
-    }),
-  );
-}
-
+const metalEntry = {
+  where: { goalId: levelEntryId(PARK_LEADER_BENEFITS.nadiaMetalLevel) },
+  select: { claimedAt: true },
+};
 @Injectable()
 export class ResourcesService {
   constructor(
@@ -370,7 +337,9 @@ export class ResourcesService {
         create: { ...key, amount: quantity },
         update: { amount: { increment: quantity } },
       });
-      return this.state(tx, userId);
+      const state = await this.state(tx, userId);
+      await preserveQualityEvidence(tx, userId, state.researchMaterials ?? []);
+      return state;
     });
   }
 
@@ -415,7 +384,10 @@ export class ResourcesService {
       recipe,
       productionResearchLevel(park.technologyResearch, PROCESSING_RESEARCH_ID),
     );
-    const seconds = getProductionDurationSeconds({ ...recipe, timeReductionPercent }, lots);
+    const seconds = getProductionDurationSeconds(
+      { ...recipe, batchSeconds: nadiaBatchSeconds(recipe, park), timeReductionPercent },
+      lots,
+    );
     if (costGold > 0) {
       await this.spendGold(
         tx,
@@ -604,11 +576,11 @@ export class ResourcesService {
     });
     if (!receipt.count) return { ...(await this.state(tx, userId)), harvestedQuantity: 0 };
     if (job.material === 'metal' && quantity === job.quantity)
-      await this.savePassiveCheckpoint(tx, job.buildingId, now, 0);
+      await savePassiveCheckpoint(tx, job.buildingId, now, 0);
     const balanceAfter = fuel
       ? await this.addFuel(tx, userId, fuel, quantity, now)
-      : await this.addProductionStock(tx, park.id, job.material, quantity);
-    await this.recordProductionHarvest(tx, userId, job.material, quantity, balanceAfter);
+      : await addProductionStock(tx, park.id, job.material, quantity);
+    await recordProductionHarvest(tx, userId, job.material, quantity, balanceAfter);
     if (quantity === job.quantity && (job.material === 'wood' || job.material === 'stone'))
       await this.resumeOrder(tx, userId, job.id);
     if (!fuel) await this.recordStorageUse(tx, park, balanceAfter, quantity, now);
@@ -617,14 +589,17 @@ export class ResourcesService {
   }
 
   async harvestSelected(tx: Tx, userId: string, ids: string[], feedOnly = false) {
-    const state = await this.state(tx, userId);
+    let state = await this.state(tx, userId);
     const gains: { material: string; quantity: number }[] = [];
-    for (const { job, recipe } of state.facilities) {
-      if (!job?.ready || job.claimBlocked || !ids.includes(job.id)) continue;
-      if (feedOnly && recipe.material !== 'feed') continue;
-      const next = await this.collectInTransaction(tx, userId, job.id);
-      if (next.harvestedQuantity)
-        gains.push({ material: recipe.material, quantity: next.harvestedQuantity });
+    // Another mill in this selection may have filled the shared warehouse.
+    // Always use the updated claim status, leaving any excess at its source.
+    for (const id of new Set(ids)) {
+      const facility = state.facilities.find(({ job }) => job?.id === id);
+      if (!facility?.job?.ready || facility.job.claimBlocked) continue;
+      if (feedOnly && facility.recipe.material !== 'feed') continue;
+      state = await this.collectInTransaction(tx, userId, id);
+      if (state.harvestedQuantity)
+        gains.push({ material: facility.recipe.material, quantity: state.harvestedQuantity });
     }
     return gains;
   }
@@ -650,53 +625,6 @@ export class ResourcesService {
     ]);
   }
 
-  private async addProductionStock(tx: Tx, parkId: string, material: string, quantity: number) {
-    const stock = await tx.resourceInventory.upsert({
-      where: this.stockKey(parkId, material),
-      create: { parkId, material, quality: 0, amount: quantity, produced: quantity },
-      update: { amount: { increment: quantity }, produced: { increment: quantity } },
-    });
-    return stock.amount;
-  }
-
-  private async recordProductionHarvest(
-    tx: Tx,
-    userId: string,
-    material: string,
-    quantity: number,
-    balanceAfter: number,
-  ) {
-    await tx.transaction.create({
-      data: {
-        userId,
-        type: 'EARN',
-        currencyType: material,
-        amount: quantity,
-        reason: '생산품 수령',
-        balanceAfter,
-      },
-    });
-    if (material === 'feed')
-      await tx.storyFlag.createMany({
-        data: [{ userId, flagId: FEED_FACTORY_FIRST_HARVEST_FLAG, value: true }],
-        skipDuplicates: true,
-      });
-  }
-
-  private savePassiveCheckpoint(
-    tx: Tx,
-    buildingId: string,
-    checkpointAt: Date,
-    progress: number,
-    remaining = 0,
-  ) {
-    return tx.passiveProduction.upsert({
-      where: { buildingId },
-      create: { buildingId, checkpointAt, progress, remaining },
-      update: { checkpointAt, progress, remaining },
-    });
-  }
-
   private async claimPassiveProduction(
     tx: Tx,
     userId: string,
@@ -707,7 +635,7 @@ export class ResourcesService {
     const now = new Date();
     const park = await tx.park.findUniqueOrThrow({
       where: { userId },
-      include: { technologyResearch: completedProductionResearch(now) },
+      include: { growthClaims: metalEntry, technologyResearch: completedProductionResearch(now) },
     });
     const building = await tx.building.findFirst({ where: { id: buildingId, parkId: park.id } });
     if (!building || passiveProductionMaterial(building.typeId) !== material)
@@ -725,14 +653,15 @@ export class ResourcesService {
       checkpoint,
       now,
       park.technologyResearch,
-      park.leaderId,
+      park,
+      building,
     );
     const stored = Math.round(storedLots * recipe.batchQuantity);
     const quantity = await this.collectible(tx, park.id, recipe.material, stored, now);
     if (!quantity) throw new BadRequestException('아직 생산 중이에요. 완료 시각을 기다려주세요.');
-    await this.savePassiveCheckpoint(tx, buildingId, now, progress, stored - quantity);
-    const balance = await this.addProductionStock(tx, park.id, recipe.material, quantity);
-    await this.recordProductionHarvest(tx, userId, recipe.material, quantity, balance);
+    await savePassiveCheckpoint(tx, buildingId, now, progress, stored - quantity);
+    const balance = await addProductionStock(tx, park.id, recipe.material, quantity);
+    await recordProductionHarvest(tx, userId, recipe.material, quantity, balance);
     await this.recordStorageUse(tx, park, balance, quantity, now);
     await recordParkActions(tx, park, [{ kind: 'harvest', building: building.id }]);
     return { ...(await this.state(tx, userId)), harvestedQuantity: quantity };
@@ -743,10 +672,12 @@ export class ResourcesService {
     const park = await tx.park.findUniqueOrThrow({
       where: { userId },
       include: {
+        ...teamInclude,
         buildings: true,
         resourceInventory: true,
         productionJobs: { where: { claimedAt: null } },
         technologyResearch: completedProductionResearch(at),
+        growthClaims: metalEntry,
       },
     });
     const currency = await tx.currency.findUniqueOrThrow({ where: { userId } });
@@ -770,7 +701,8 @@ export class ResourcesService {
     >();
     for (const building of park.buildings) {
       if (
-        building.status === 'ACTIVE' &&
+        (building.status === 'ACTIVE' ||
+          (building.status === 'UPGRADING' && building.typeId === FEED_FACTORY_TYPE_ID)) &&
         passiveProductionMaterial(building.typeId) &&
         !park.productionJobs.some((job) => job.buildingId === building.id)
       ) {
@@ -788,11 +720,12 @@ export class ResourcesService {
     );
     const claimedFirstHero = await hasClaimedFirstHero(tx, park.id);
     const busy = busyParkBuilderCount(park, at.getTime());
-    const pendingConstruction = pendingMiraConstruction(park.miraConstructionQueue, at.getTime());
+    const reservation = pendingMiraConstruction(park.miraConstructionQueue, at.getTime());
+    const pendingConstruction = miraFollowup(park.miraConstructionQueue) ? null : reservation;
     const canReserve =
       park.leaderId === 'mira' &&
       park.level >= PARK_LEADER_BENEFITS.miraQueueParkLevel &&
-      !pendingConstruction;
+      !reservation;
     const platformUpgrade: ResourcesResponse['platformUpgrade'] = platform
       ? this.platformUpgradeState(
           platform,
@@ -807,9 +740,12 @@ export class ResourcesService {
         )
       : null;
     const targetOrder = await this.target(tx, userId);
+    const levels = researchAt(park.technologyResearch, at.getTime());
+    const builder = support(teamOf(park), 'build');
+    const procurementPercent = effectOf(levels, 'ops-procurement');
     return {
       ...(targetOrder && { targetOrder }),
-      completedResearch: Object.fromEntries(researchAt(park.technologyResearch, at.getTime())),
+      completedResearch: Object.fromEntries(levels),
       parkId: park.id,
       gold: currency.gold,
       parkLevel: park.level,
@@ -826,13 +762,8 @@ export class ResourcesService {
         material: resource.id,
         name: resource.name,
         amount: stock(resource.id),
-        buyPrice: reduceCost(
-          resource.buyPrice,
-          effectOf(researchAt(park.technologyResearch), 'ops-procurement'),
-        ),
-        ...(effectOf(researchAt(park.technologyResearch), 'ops-procurement')
-          ? { procurementPercent: effectOf(researchAt(park.technologyResearch), 'ops-procurement') }
-          : {}),
+        buyPrice: reduceCost(resource.buyPrice, procurementPercent),
+        ...(procurementPercent ? { procurementPercent } : {}),
       })),
       researchMaterials: park.resourceInventory
         .filter(
@@ -848,17 +779,38 @@ export class ResourcesService {
         })),
       facilities: EARLY_PRODUCTION_RECIPES.flatMap((recipe) => {
         const buildings = park.buildings.filter((item) => item.typeId === recipe.buildingTypeId);
-        return (buildings.length ? buildings : [null]).map((building) => ({ recipe, building }));
-      }).map(({ recipe, building }) => {
+        if (recipe.material === 'feed') buildings.sort(factoryOrder);
+        const vacant =
+          !buildings.length ||
+          (recipe.material === 'feed' && buildings.length < getFeedFactoryLimit(park.level));
+        return (vacant ? [...buildings, null] : buildings).map((building, index) => ({
+          recipe,
+          building,
+          index,
+        }));
+      }).map(({ recipe, building, index }) => {
         const type = getBuildingById(recipe.buildingTypeId)!;
+        const construction = applyConstructionResearch(
+          levels,
+          calculateMiraBuildingGold(
+            type.id,
+            park.leaderId,
+            type.baseCost ?? type.unlockCondition.cost.gold,
+          ),
+          type.constructionTime ?? 60,
+          type.unlockCondition.cost.materials,
+        );
         const job = building
           ? park.productionJobs.find((item) => item.buildingId === building.id)
           : undefined;
-        const maxLots = productionLotLimit(recipe, batchLevel, park.leaderId);
+        const level = building ? completedOperatingLevel(building, at.getTime()) : 1;
+        const feed = recipe.material === 'feed' ? getFeedFactoryStats(level) : undefined;
+        const maxLots = feed?.maxLots ?? productionLotLimit(recipe, batchLevel, park.leaderId);
         const checkpoint = building && checkpoints.get(building.id);
-        const output = checkpoint
-          ? projectProduction(recipe, checkpoint, at, park.technologyResearch, park.leaderId)
-          : null;
+        const output =
+          checkpoint && building
+            ? projectProduction(recipe, checkpoint, at, park.technologyResearch, park, building)
+            : null;
         const passive =
           passiveProductionMaterial(recipe.buildingTypeId) && !job
             ? {
@@ -870,14 +822,15 @@ export class ResourcesService {
         return {
           typeId: type.id,
           name: type.nameKo,
-          unlockLevel: type.unlockCondition.parkLevel,
-          cost: calculateMiraBuildingGold(
-            type.id,
-            park.leaderId,
-            type.baseCost ?? type.unlockCondition.cost.gold,
+          unlockLevel: feed
+            ? (FEED_FACTORY_UNLOCK_LEVELS[index] ?? type.unlockCondition.parkLevel)
+            : type.unlockCondition.parkLevel,
+          cost: construction.gold,
+          constructionMaterials: construction.materials,
+          constructionSeconds: shortened(
+            calculateMiraBuildingSeconds(type.id, park, construction.seconds),
+            builder,
           ),
-          constructionMaterials: type.unlockCondition.cost.materials,
-          constructionSeconds: type.constructionTime ?? 60,
           unavailableReason:
             !building && type.unlockCondition.requiresFirstHero && !claimedFirstHero
               ? '첫 스테고케라톱스를 수령한 뒤 지을 수 있어요.'
@@ -885,6 +838,7 @@ export class ResourcesService {
           building: building
             ? {
                 id: building.id,
+                level,
                 status:
                   building.status === 'UPGRADING' && pendingConstruction?.buildingId === building.id
                     ? 'ACTIVE'
@@ -900,7 +854,7 @@ export class ResourcesService {
             material: recipe.material,
             batchQuantity: recipe.batchQuantity,
             batchCost: orderCost(recipe, park),
-            batchSeconds: recipe.batchSeconds,
+            batchSeconds: feed?.batchSeconds ?? nadiaBatchSeconds(recipe, park),
             timeReductionPercent: productionTimeReduction(recipe, processingLevel),
             maxLots,
           },
@@ -985,7 +939,11 @@ export class ResourcesService {
       available: reason === null,
       reason,
       cost: { gold: price, ...materials },
-      seconds: upgrade?.seconds ?? 0,
+      seconds: calculateMiraBuildingSeconds(
+        PARK_ADMISSION.platformTypeId,
+        { leaderId, level: parkLevel },
+        upgrade?.seconds ?? 0,
+      ),
       targetCapacity: upgrade?.capacity ?? getViewingPlatformStats(level).capacity,
     };
   }

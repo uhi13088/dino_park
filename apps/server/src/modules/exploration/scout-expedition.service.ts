@@ -1,6 +1,7 @@
 import { scoutSupport } from './hybrid-survey';
+import { reserveConditional, settleConditional, type LeoApproval } from './leo-conditional';
 import { scheduleSupport, resolveSupport } from '../great-figure/support-work';
-import { shortened, teamOf } from '../great-figure/figure-support';
+import { teamOf } from '../great-figure/figure-support';
 import { effectOf } from '@dino-park/game-data';
 import { ExperimentalHybridService } from '../experimental-hybrid/experimental-hybrid.service';
 import type { ExperimentalHybridSelection } from '@dino-park/shared';
@@ -16,7 +17,6 @@ import {
 } from './hybrid-survey';
 import { isGrowthSurvey } from '../park/park-growth-evidence';
 import { surveyHint, priorBundle } from '../park/survey-outcome';
-import { scoutPreparationGold } from '@dino-park/shared';
 import { recordParkActions } from '../park/late-guide-progress';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
@@ -27,8 +27,6 @@ import {
   SCOUT_REGIONS,
 } from '@dino-park/game-data';
 import {
-  leaderDiscountedAmount,
-  scoutTravelSeconds,
   type DispatchScoutRequest,
   type ReserveScoutRequest,
   type ScoutDiscoveryRequest,
@@ -145,9 +143,9 @@ function response(world: ScoutWorld, now: Date): ScoutExpeditionState {
     };
   });
   const responseLevel = Math.max(1, ...scouts.map((scout) => scout.responseLevel));
+  const leaderDurationReductionPercent = scoutLeaderDurationReduction(world);
   const missions = Object.fromEntries(
     SCOUT_MISSIONS.map((mission) => {
-      const leaderDurationReductionPercent = scoutLeaderDurationReduction(world, mission);
       const repeatTerms = earlyDnaRepeatTerms(world, mission);
       return [
         mission.id,
@@ -182,16 +180,14 @@ function response(world: ScoutWorld, now: Date): ScoutExpeditionState {
                 scout.assignment?.missionId === id
               )
                 return [];
-              const gold = scoutPreparationGold(mission.gold, scout.transferFrom, region.id);
-              if (gold > world.currency.gold) return [];
-              const terms = earlyDnaRepeatTerms(world, mission);
-              const seconds = shortened(
-                leaderDiscountedAmount(
-                  scoutTravelSeconds(terms?.seconds ?? mission.seconds, scout.mobilityLevel),
-                  scoutLeaderDurationReduction(world, mission),
-                ),
-                scoutSupport(world, spot.id),
+              const { gold, seconds } = travelTerms(
+                world,
+                mission,
+                spot.id,
+                scout,
+                scout.assignment?.spotId,
               );
+              if (gold > world.currency.gold) return [];
               const priority =
                 Number(prior.includes(id)) * 16 +
                 Number(world.cappedMissions?.includes(id)) * 8 +
@@ -271,6 +267,7 @@ export class ScoutExpeditionService {
       let world = await loadScoutWorld(tx, userId, now);
       await settleScoutTraining(tx, world, now);
       world = await this.sync(tx, world, now);
+      if (await settleConditional(tx, world, now)) world = await loadScoutWorld(tx, userId, now);
       // Settlement holds the park lock. Use the scheduled start even after a long absence.
       for (const pending of world.assignments) {
         if (!pending.reservedSlot || pending.startedAt > now) continue;
@@ -429,6 +426,13 @@ export class ScoutExpeditionService {
       undefined,
       request.focusSpeciesId,
     );
+  }
+
+  conditional(userId: string, request: LeoApproval) {
+    return this.inPark(userId, async (tx, world, now) => {
+      await reserveConditional(tx, world, now, request);
+      return response(await loadScoutWorld(tx, userId, now), now);
+    });
   }
 
   reserve(userId: string, request: ReserveScoutRequest) {

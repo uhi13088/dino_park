@@ -76,7 +76,7 @@ export class ParkGuideMissionsService {
     private readonly operations: ParkOperationsService,
   ) {}
 
-  private async read(tx: Tx, userId: string, now: Date) {
+  async read(tx: Tx, userId: string, now: Date) {
     const park = await tx.park.findUniqueOrThrow({
       where: { userId },
       select: {

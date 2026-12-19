@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lv.25~50 · 리더가 만드는 파크 | 다이노 파크 제작팀</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f3ea;color:#243d34;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1190px;padding:0 4% 64px;margin:auto}
+button,a,summary{touch-action:manipulation;font:inherit;cursor:pointer}
+button{background:transparent;color:inherit;border:0;font-weight:700}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #c7630a;outline-offset:2px}
+a{color:#17634d;text-underline-offset:4px}
+nav{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;font-weight:700;font-size:14px}
+nav a:first-child{display:flex;align-items:center;gap:10px;text-decoration:none}
+nav img{width:34px;height:34px;object-fit:contain}
+header{background:#103f39;color:#fff9de;padding:clamp(24px,4vw,48px);border-radius:22px;position:relative;overflow:hidden;isolation:isolate}
+header::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#103f39 20%,#103f39e0 45%,transparent 94%),url(art/island-plan.png) right 58%/73% auto no-repeat}
+header span{font-weight:750;font-size:14px;color:#ffd387}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,4vw,43px);line-height:1.3;letter-spacing:-.05em;margin:7px 0 10px}
+header p{max-width:53%;color:#f6f5e7}
+h2{font-size:23px;line-height:1.35;margin:26px 0 14px}
+h3{font-size:18px;line-height:1.35}
+small,.muted{color:#516b61}
+#people{display:grid;gap:8px;grid-template-columns:repeat(8,1fr);margin-bottom:20px}
+#people button{border:2px solid transparent;border-radius:16px;font-size:15px;padding:4px 4px 2px;line-height:1.9}
+#people img{display:block;width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 32%;border-radius:11px}
+#people button[aria-pressed=true]{border-color:#17513e;background:#17513e;color:#ffdf91}
+#people button:hover{border-color:#b79346}
+#levels{display:grid;grid-template-columns:repeat(13,1fr);gap:5px}
+#levels button{border:1px solid #cecfc3;border-radius:9px;padding:6px 0;font-variant-numeric:tabular-nums;background:#fffdf7}
+#levels button.milestone{background:#ffe2a3;color:#703d08;border-color:#d8a445}
+#levels button[aria-pressed=true]{color:white;background:#17513e;border-color:#17513e}
+.line{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+section,details{padding:22px 25px;background:#fffdf9;border:1px solid #dcdccc;border-radius:16px}
+#detail{display:grid;grid-template-columns:1.08fr 1fr;gap:15px;margin-top:17px}
+#detail h2{font-size:25px;margin:3px 0 8px}
+.kicker{font-size:14px;color:#8f5415;font-weight:750}
+.limit{border-top:1px solid #dedbcc;margin-top:14px;padding-top:12px;font-size:15px}
+#leader{background:#e2eee5}
+#leader .kicker{color:#186046}
+#live{font-size:15px;padding:12px 4px 0}
+#mission{margin-top:4px}
+#route h3{margin:0 0 10px}
+#route p{font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+#cost{margin:16px 4px}
+details{margin:13px 0 0}
+summary{font-weight:750;font-size:18px}
+li{padding-left:6px}
+li+li{margin-top:11px}
+ol{padding-left:19px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{text-align:left;border-bottom:1px solid #e7e0d1;vertical-align:top;padding:12px 5px}
+th{min-width:71px;color:#12644d}
+th button{padding:1px 0;text-decoration:underline;text-underline-offset:3px}
+td b{display:block}
+footer{margin-top:24px;font-size:14px}
+@media(max-width:760px){
+main{padding:0 14px 36px}nav{font-size:13px}
+header{padding:15px 18px}nav{padding:8px 0}header span{font-size:12px}h1{font-size:clamp(21px,6vw,26px);margin:3px 0 4px}header::before{background:linear-gradient(90deg,#103f39f5 0%,#103f39af 95%),url(art/island-plan.png) center/cover}
+header p{max-width:100%;font-size:14px}
+h2{font-size:18px;margin:12px 0 6px}
+#people{grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
+#people button{padding:2px;font-size:14px}
+#people img{aspect-ratio:1.23}
+#levels{grid-template-columns:repeat(7,1fr);gap:4px}
+#levels button{padding:5px 0;font-size:15px}
+#detail,.grid{grid-template-columns:auto;gap:10px}
+#detail h2{font-size:22px}
+section,details{padding:15px}
+.line small{font-size:12px}
+.line h2{font-size:18px}
+}
+</style>
+<main>
+<nav><a href="index.html#book"><img src="art/book.webp" alt="">제작팀 웹북</a><a href="index.html#guide/park-design">파크 설계 사용법 ↗</a></nav>
+<header><span>다이노 파크 타이쿤　/　파크 설계</span><h1>Lv.25~50, 내 파크의 색깔</h1><p>리더와 레벨을 골라 혜택을 비교하세요. 운영 메뉴의 파크 설계에서 써 보세요.</p></header>
+<h2>누구와 운영할까요?</h2>
+<div id="people" role="group" aria-label="리더 고르기"></div>
+<div class="line"><h2>파크 레벨</h2><small>금색 · 리더 기능 해금</small></div>
+<div id="levels" role="group" aria-label="파크 레벨"></div>
+<div id="detail" aria-live="polite" aria-atomic="true">
+<section><div id="lv" class="kicker"></div><h2 id="title"></h2><p id="action"></p><p id="limit" class="limit muted"></p></section>
+<section id="leader"><div class="kicker" id="by"></div><h2 id="venue"></h2><p id="step"></p><p id="next" class="limit"></p></section>
+</div>
+<div id="live"><p id="slots"></p><p id="mission"></p></div>
+<div id="route"><h2 id="paths"></h2><div class="grid"><section id="a"></section><section id="b"></section></div><p id="cost"></p></div>
+<details id="all"><summary>26개 레벨을 한눈에 보기</summary><table><tbody id="rows"></tbody></table></details>
+<details id="rules"><summary>경제와 자동화가 지켜야 할 선</summary><ol></ol></details>
+<footer><a href="index.html#guide/policies">현재 운영 정책 50장</a>　·　<a href="index.html#leaders">여덟 리더의 현재 특기</a>　·　<a href="index.html#guide/missions">현재 보급 미션</a></footer>
+</main>
+<script>
+const {levels,leaders,rules}=/*LEVEL_DATA*/;
+const el=id=>document.getElementById(id);
+const set=(id,t)=>el(id).textContent=t;
+const node=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;return e};
+function choose(parent,id,label) {
+  const b=node('button',label);b.dataset.value=id;
+  b.onclick=()=>select(parent==='people'?id:person.id,parent==='levels'?id:level);
+  el(parent).append(b);return b;
+}
+let person,level;
+for(const l of leaders){
+  const img=document.createElement('img');img.src=l.preview;img.alt='';
+  choose('people',l.id,l.name).prepend(img);
+}
+for (const item of levels) {
+  const b=choose('levels',item.level,item.level);
+  b.setAttribute('aria-label','Lv.'+item.level+' '+item.title);
+  if (item.level%5===0) b.className='milestone';
+  const row=node('tr',''),th=node('th',''),td=node('td','');
+  const go=node('button','Lv.'+item.level);go.onclick=()=>{select(person.id,item.level);el('detail').scrollIntoView({block:'center'});};
+  th.append(go);td.append(node('b',item.title),node('span',item.benefit));
+  row.append(th,td);el('rows').append(row);
+}
+for(const rule of rules)document.querySelector('#rules ol').append(node('li',rule));
+function select(id,n){
+  person=leaders.find(l=>l.id===id)||leaders.find(l=>l.id==='sora');
+  const entry=levels.find(l=>l.level===Number(n))||levels[0];
+  level=entry.level;
+  history.replaceState(null,'','#'+person.id+'/'+level);
+  for(const b of document.querySelectorAll('button[data-value]')){
+    b.setAttribute('aria-pressed',String(b.dataset.value===person.id||b.dataset.value===String(level)));
+  }
+  set('lv','Lv.'+level+'　·　공통 혜택');
+  set('title',entry.title);set('action',entry.benefit);set('limit',entry.limit);
+  const i=Math.floor((level-25)/5),at=25+5*i;
+  set('by',person.name+'　·　Lv.'+at+(level===at?' 리더 기능':'부터 사용하는 기능'));
+  set('venue',person.place);set('step',person.stages[i]);
+  set('next',i===5?'이후에도 정해진 최종 목표 없이 원하는 방향으로 운영해요.':'다음 단계 · Lv.'+(at+5)+'　'+person.stages[i+1]);
+  set('slots','현재 게임　'+person.name+'의 운영 정책 '+person.slots[level-25]+'칸 · 레벨이 오르면 전체 구성을 한 번 무료로 바꿀 수 있어요.');
+  const m=entry.mission;
+  set('mission',m?'기존 보급 미션 「'+m.title+'」 · '+m.action+' 보급 '+m.reward+' · 정책 「'+m.policy+'」':'');
+  set('paths',person.name+'의 파크, 두 가지 방향');
+  for(const [key,t] of [['a',person.first],['b',person.second]]){
+    const [title,body]=t.split(' · ');el(key).replaceChildren(node('h3',title),node('p',body));
+  }
+  set('cost',person.compare);
+}
+function openLink(){select(...location.hash.slice(1).split('/'))}
+openLink();window.addEventListener('hashchange',openLink);
+</script></html>

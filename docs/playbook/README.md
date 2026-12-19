@@ -4,6 +4,8 @@
 
 [자연종 200종 탐험 도감](http://127.0.0.1:62175/ecosystem.html)은 탐험 본문과 섬 배치 시안에서 볼 수 있습니다. [탐험 데이터와 검증 방법](../proposals/ecosystem/README.md)을 참고하세요.
 
+[Lv.25~50 리더별 혜택 비교](http://127.0.0.1:62175/park-levels.html)는 [파크 설계](http://127.0.0.1:62175/#guide/park-design)와 함께 관리합니다. [레벨별 원고](../proposals/leader-specialties/park-levels-25-50.md)와 게임의 기존 정책 칸·리더·미션에서 생성합니다.
+
 ## 열기
 
 저장소 루트에서 다음 명령으로 변경 감지 서버를 실행합니다. 프로젝트에 지정된 pnpm 버전을 쓰기 위해 Corepack을 사용합니다.
@@ -36,8 +38,10 @@ corepack pnpm playbook:check
 - [새 지점](http://127.0.0.1:62175/#guide/park-branch)의 `{{branch:prices}}`는 섬 지도와 게임의 공통 경로·차량 정보로 층층 암릉 7의 예시 비용과 시간을 계산합니다. [부지와 도로 체험](http://127.0.0.1:62175/island-plan.html#branch)은 실제 골드와 저장에 영향을 주지 않습니다. 사용법과 테스트는 [섬 배치 시안](../proposals/island-masterplan/README.md)에서 확인합니다.
 
 - `{{research:ops-entry}}` 형식으로 연구 ID를 연결합니다. 연구 단계, 선행 조건, 시간, 비용, GP와 효과는 게임의 연구 데이터 및 단계별 판정에서 가져옵니다.
-- `{{recruit:GF-004}}`와 `{{figure:GF-004}}`는 위인 영입 조건과 레벨별 표를 표시합니다. 게임의 위인 데이터, 분야별 GP와 시설 지원 규칙, `guide/figures.json`의 인물 소개를 함께 사용합니다. 리더는 `docs/current/production-direction.md`의 표와 게임 내 리더 ID를 연결합니다.
+- `{{leaders:start}}`로 [시작 리더 표](http://127.0.0.1:62175/#guide/gb_0030cf4b1259c8a6ab2170a69a)를 생성합니다. [리더 도감](http://127.0.0.1:62175/#leaders)도 같은 자료를 씁니다. 게임의 `PARK_LEADERS`에서 이름과 직함을 확인하고 자기소개(`background`)를 가져옵니다. 성향과 특기는 `docs/current/production-direction.md`에서 관리합니다. 도감 초상화는 게임의 `apps/client/public/assets/ui/park-hud/{리더 ID}.webp`를 사용합니다.
+- `{{recruit:GF-004}}`와 `{{figure:GF-004}}`는 위인 영입 조건과 레벨별 표를 표시합니다. 게임의 위인 데이터, 분야별 GP와 시설 지원 규칙, `guide/figures.json`의 인물 소개를 함께 사용합니다.
 - `{{building:gate:1:25}}`는 첫 단계부터 마지막 단계까지의 강화표입니다. `levels.py`가 `docs/models/`의 시설 모델을 읽습니다. 후속 설계 수치까지 포함하므로 실제 강화 가능 단계는 시설별 안내를 확인합니다.
+- [사료 공장](http://127.0.0.1:62175/#guide/gb_a31344c0df0c4ff7cabca80755) 생산 주기와 보관량은 `docs/current/balance.md`의 `plan:feed-output`에서 관리합니다. 표나 단계별 공사비를 수정하면 `python3 docs/models/render_feed_factory.py --write`로 게임 데이터를 갱신하고 game-data를 빌드합니다. `python3 docs/models/check_building_progression_v06.py --write`가 게임의 25단계를 대조하고 강화표를 갱신합니다.
 - `{{operations:arrivals}}`, `{{operations:revenue}}`, `{{operations:gates}}`는 `docs/current/operation-balance.md`의 입장 속도, 하루 수입, 정문 강화 비교표를 사용합니다.
 - [클레이 3D 적용 범위](http://127.0.0.1:62175/#doc/clay-3d)에서 실제 파크 화면 두 장과 제작 원본 안내를 확인할 수 있습니다. 시설·파라·초승달 만의 제작 안내와 실제 화면도 변경 감지 대상입니다.
 - 공룡 도감은 게임 ID에 획득 경로, 사육표, 제작 시트를 연결합니다. 탐험 지도는 탐험 스팟 문서와 게임 데이터의 파견 목표를 사용합니다. 파라사우롤로푸스의 3D 뷰어는 클레이 제작 원본에서 함께 빌드합니다.

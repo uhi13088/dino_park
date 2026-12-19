@@ -12,7 +12,16 @@ import { loadScoutWorld } from '../exploration/scout-world';
 import { hybridHabitatOptions } from './hybrid-habitat-options';
 import { journal } from '../park/park-outcomes';
 import { useReportedMaterials, recordParkActions } from '../park/late-guide-progress';
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { activePolicies, policyPlan } from '../park/policy-types';
+import {
+  compareReservation,
+  labIngredients,
+  materialLabel,
+  matchesFirst,
+  reserveKey,
+  stockForPlan,
+} from '../park/policy-care-plans';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   canPairExperimentalHybridParents,
@@ -21,6 +30,7 @@ import {
   experimentalHybridStatOutcomes,
   getDinosaurById,
   getExperimentalHybridDesign,
+  leaderSynthesisGold,
   hybridGuidanceOdds,
   readExperimentalHybridIdentity,
   RESEARCH_LAB_ID,
@@ -217,7 +227,7 @@ export class ExperimentalHybridService {
       artReady: lineup?.artworkState === 'ready',
       blockers,
       reasons: [],
-      gold: design?.cost.gold ?? 0,
+      gold: design ? leaderSynthesisGold(design.cost.gold, park.leaderId, selection.tier) : 0,
       durationSeconds: shortened(design?.cost.durationSeconds ?? 0, support(teamOf(park), 'dna')),
       ingredients: [],
       attempt: 1,
@@ -225,6 +235,8 @@ export class ExperimentalHybridService {
       successChance: design ? rule.successRate : 0,
       estimatedStats: design ? experimentalHybridStatOutcomes(design) : null,
     };
+    if (design && design.cost.gold > reply.gold)
+      reply.leaderGoldSaved = design.cost.gold - reply.gold;
     if (!design || !left || !right) {
       blockers.push(
         pair && selection.tier === Rarity.LEGENDARY
@@ -263,7 +275,7 @@ export class ExperimentalHybridService {
       blockers.push('이 서버에서는 새 외형을 만들 수 없어요. 외형이 준비된 조합을 고르세요.');
     if (gold < reply.gold) blockers.push(`${reply.gold.toLocaleString('ko-KR')}골드가 필요해요.`);
 
-    const requirements: Ingredient[] = [...design.cost.ingredients];
+    const requirements = labIngredients(design.cost.ingredients, selection);
     if (selection.guidance !== undefined) {
       const labs = park.buildings.filter(
         (b) => b.typeId === RESEARCH_LAB_ID && researchFacilityLevel(b) > 0,
@@ -277,25 +289,9 @@ export class ExperimentalHybridService {
           '서로 다른 환경의 원종을 고르고, 두 환경 중 하나와 중급 또는 상급 변이세포를 선택하세요.',
         );
       reply.guidance = guidance;
-      requirements.push({
-        material: ResearchMaterial.MUTATION_CELL,
-        quality: guidance.quality,
-        amount: 1,
-      });
     }
-    if (selection.stabilizer)
-      requirements.push({
-        material: ResearchMaterial.STABILIZER,
-        quality:
-          selection.tier === Rarity.LEGENDARY ? MaterialQuality.HIGH : MaterialQuality.MIDDLE,
-        amount: 1,
-      });
     // The cell's paid grade determines its bonus. Never substitute a higher grade.
-    const stock = park.resourceInventory.filter(
-      (item) =>
-        item.material !== ResearchMaterial.MUTATION_CELL ||
-        item.quality === reply.guidance?.quality,
-    );
+    const stock = stockForPlan(park.resourceInventory, selection);
     const { debits, shortages } = spendIngredients(requirements, stock);
     const refunds = failureRefunds(
       debits,
@@ -328,6 +324,74 @@ export class ExperimentalHybridService {
     }
     reply.attempt = prior && !prior.success ? prior.attempt + 1 : 1;
     reply.successChance = reply.attempt >= rule.guaranteedAttempt ? 1 : rule.successRate;
+    const plan = policyPlan(park.growthJournal);
+    const policies = plan.active;
+    const higher = debits.filter((batch) =>
+      requirements.some((r) => batch.material === r.material && batch.quality > r.quality),
+    );
+    if (higher.length && (policies.includes(20) || policies.includes(41))) {
+      const next =
+        policies.includes(41) && matchesFirst(plan, design.parentSpeciesIds, selection)
+          ? plan.secondLabPlan
+          : undefined;
+      let reservation: ReturnType<typeof compareReservation> | undefined;
+      if (next) {
+        const nextLine = await tx.experimentalHybridLineage.findUnique({
+          where: { key: reserveKey(next) },
+          select: { id: true },
+        });
+        const known =
+          nextLine &&
+          (await tx.experimentalHybridRecipe.findUnique({
+            where: { parkId_lineageId: { parkId: park.id, lineageId: nextLine.id } },
+            select: { lineageId: true },
+          }));
+        reservation = compareReservation(
+          next,
+          !!known,
+          levels,
+          labLevel,
+          park.resourceInventory,
+          debits,
+          higher,
+        );
+        if (reservation.lost.length)
+          blockers.push(
+            '다음 실험에 남길 재료가 부족해져요. ' +
+              reservation.lost.map(materialLabel).join(' · ') +
+              '을 확보하거나 정책에서 다음 실험 보호를 해제하세요.',
+          );
+      }
+      const latest = await tx.experimentalHybridJob.findFirst({
+        where: { parkId: park.id },
+        orderBy: { sequence: 'desc' },
+        select: { sequence: true },
+      });
+      const signature = createHash('sha256')
+        .update(
+          JSON.stringify([
+            park.id,
+            latest?.sequence ?? 0,
+            selection.parentIds,
+            selection.focus,
+            selection.tier,
+            selection.guidance?.environment,
+            selection.guidance?.quality,
+            !!selection.stabilizer,
+            next,
+            reservation?.after,
+            reply.gold,
+            reply.successChance,
+            debits,
+            refunds,
+          ]),
+        )
+        .digest('hex');
+      reply.qualityException = {
+        signature,
+        items: higher.map(materialLabel),
+      };
+    }
     reply.reasons = [
       ...design.reasons,
       registered ? '등록한 연구자료로 연구비와 시간을 줄였어요.' : '새 조합의 실험 비용이에요.',
@@ -351,6 +415,14 @@ export class ExperimentalHybridService {
     );
     if (lineup?.artworkState !== 'ready' && !this.artist.enabled)
       throw new BadRequestException('새 외형 생성이 가능할 때 조사할 수 있어요.');
+    if (activePolicies(park.growthJournal).includes(20)) {
+      for (const ingredient of quote.ingredients) {
+        ingredient.available =
+          park.resourceInventory.find(
+            (item) => item.material === ingredient.material && item.quality === ingredient.quality,
+          )?.amount ?? 0;
+      }
+    }
     return quote;
   }
 
@@ -539,7 +611,10 @@ export class ExperimentalHybridService {
     if (active) await advanceSurvey(tx, await loadScoutWorld(tx, userId, now), now);
   }
 
-  async start(userId: string, { requestId, ...selection }: ExperimentalHybridStart) {
+  async start(
+    userId: string,
+    { requestId, qualityApproval, ...selection }: ExperimentalHybridStart,
+  ) {
     const state = await this.locked(userId, async (tx, now) => {
       const { park, quote, lineup, design, debits, refunds } = await this.quoteFor(
         tx,
@@ -562,6 +637,8 @@ export class ExperimentalHybridService {
       }
       assertNormalParkOperation(park);
       lockedAction(quote.blockers);
+      if (quote.qualityException?.signature !== qualityApproval)
+        throw new BadRequestException('상위 재료 사용량을 확인하고 이번 실험에만 허용해주세요.');
       if (!design) throw new BadRequestException('실험할 수 없는 원종 조합이에요.');
       await this.settleDepartures(tx, userId, park.id, now);
       const lineage = lineup ?? (await this.registerLineage(tx, design));
@@ -786,6 +863,12 @@ export class ExperimentalHybridService {
         where: { parkId_lineageId: { parkId: park.id, lineageId: lineage.id } },
         create: { parkId: park.id, lineageId: lineage.id, source: 'archive' },
         update: {},
+      });
+      await tx.storyFlag.createMany({
+        data: [
+          { userId, flagId: 'policy:archive', value: { report: report.id, lineage: lineage.id } },
+        ],
+        skipDuplicates: true,
       });
       return this.stateFor(tx, userId, now);
     });

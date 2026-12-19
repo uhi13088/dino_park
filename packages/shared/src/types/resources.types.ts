@@ -87,6 +87,8 @@ export interface ResourcesResponse {
     unavailableReason?: string;
     building: {
       id: string;
+      /** Last completed level, including during an upgrade. */
+      level?: number;
       status: string;
       completesAt: string | null;
       startsAt?: string | null;

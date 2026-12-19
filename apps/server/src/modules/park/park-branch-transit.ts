@@ -1,3 +1,4 @@
+import { TrafficLedger } from './policy-traffic-ledger';
 import { getParkEntranceStats } from '@dino-park/game-data';
 import {
   PARK_BRANCH,
@@ -51,6 +52,17 @@ export function splitTraffic(
 }
 
 export function suspendRoute(b: BranchState, now: number) {
+  // An interrupted trip cannot complete a sighting on a later reopening.
+  if (b.traffic?.current.length) {
+    const ledger = new TrafficLedger(b, null, now);
+    for (const ticket of ledger.data.current) {
+      ticket.interrupted = true;
+      ticket.end = now;
+      delete ticket.weights;
+    }
+    ledger.advance(Infinity);
+    b.traffic = ledger.data;
+  }
   b.waiting = 0;
   b.landing = null;
   b.allowance = 0;
@@ -74,10 +86,15 @@ export class BranchTransit {
     private readonly visitSeconds: number,
     private readonly receipt: (amount: number) => void,
     private readonly visit: (id: string, species: string[], at: number) => void,
+    private readonly ledger?: TrafficLedger,
   ) {
     this.vehicle = PARK_BRANCH.vehicles[site.vehicle!];
     this.round = branchRoundTripSeconds(site.road.length) * 1000;
     this.half = this.round / 2;
+  }
+
+  finishInterval(now: number) {
+    this.ledger?.advance(now);
   }
 
   reserve = (at: number, period: number, available: number) => {
@@ -117,6 +134,7 @@ export class BranchTransit {
 
   advance(now: number, gold: number, cap: number) {
     const b = this.site;
+    const ledger = this.ledger;
     if (b.landing && b.landing.at <= now + EPS) {
       b.waiting += b.landing.count;
       b.landing = null;
@@ -131,10 +149,35 @@ export class BranchTransit {
           continue;
         }
         g.paid = true;
-        const id = ids[b.totalVisitors % ids.length];
-        g.exhibit = id;
-        const arrival = g.enterAt + this.exhibits.walkSeconds[id] * 1000;
-        if (arrival < g.leavesAt) g.visitAt = arrival;
+        if (ledger) {
+          // A reserved return seat is the hard deadline. The branch keeps its own
+          // ticket numbers, interests, observation windows and vehicle trips.
+          const ticket = b.totalVisitors + 1;
+          const base = ledger.branchDestination(ticket, ids);
+          const visit = ledger.offer(
+            ticket,
+            g.enterAt,
+            (g.leavesAt - g.enterAt) / 1000,
+            base,
+            base,
+            false,
+            {
+              price,
+              online: g.enterAt < ledger.onlineUntil,
+              ferry: { departAt: g.departure ?? g.enterAt, gateAt: g.enterAt, seat: ticket },
+            },
+          );
+          g.policyTicket = ticket;
+          if (visit.id) {
+            g.exhibit = visit.id;
+            g.visitAt = visit.at;
+          }
+        } else {
+          const id = ids[b.totalVisitors % ids.length];
+          g.exhibit = id;
+          const arrival = g.enterAt + this.exhibits.walkSeconds[id] * 1000;
+          if (arrival < g.leavesAt) g.visitAt = arrival;
+        }
         this.receipt(price);
         gold += price;
         b.totalVisitors++;
@@ -142,10 +185,13 @@ export class BranchTransit {
       }
       if (g.visitAt !== undefined && g.visitAt <= now + EPS) {
         const id = g.exhibit!;
-        if (ids.includes(id)) this.visit(id, this.exhibits.speciesByExhibit[id], g.visitAt);
+        const record = ledger?.data.current.find((t) => t.ticket === g.policyTicket);
+        if ((!g.policyTicket || (record && !record.interrupted)) && ids.includes(id))
+          this.visit(id, this.exhibits.speciesByExhibit[id], g.visitAt);
         delete g.visitAt;
       }
     }
+    ledger?.advance(now);
     // Stay on the same timetable while return seats are outstanding.
     if (b.guests.length && b.nextDeparture !== null && b.nextDeparture < now - EPS)
       b.nextDeparture += Math.ceil((now - b.nextDeparture - EPS) / this.round) * this.round;
@@ -176,7 +222,7 @@ export class BranchTransit {
       let returnAt = now + (1 + Math.ceil((leavesAt - now - this.half) / this.round)) * this.round;
       while ((reserved.get(returnAt) ?? 0) >= this.vehicle.seats) returnAt += this.round;
       reserved.set(returnAt, (reserved.get(returnAt) ?? 0) + 1);
-      b.guests.push({ enterAt, leavesAt, returnAt, paid: false });
+      b.guests.push({ enterAt, leavesAt, returnAt, paid: false, departure: now });
     }
   }
 }

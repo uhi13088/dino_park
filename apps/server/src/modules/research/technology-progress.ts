@@ -142,8 +142,7 @@ export function quoteResearchRank(
     ? { ...earlyPlan.plan.costs, metal: 0 }
     : { ...rank.costs, gold: Math.ceil((rank.costs.gold * (100 - budgetReduction)) / 100) };
   if (context.leaderId === 'ines' && technology.family === 'gene') {
-    if (context.parkLevel >= 20)
-      costs.gold = leaderDiscountedAmount(costs.gold, PARK_LEADER_BENEFITS.inesResearchGoldPercent);
+    costs.gold = leaderDiscountedAmount(costs.gold, PARK_LEADER_BENEFITS.inesResearchGoldPercent);
     for (const material of RESEARCH_MATERIALS) {
       costs[material] = leaderDiscountedAmount(
         costs[material],

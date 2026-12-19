@@ -7,6 +7,12 @@ import { admissionResearch, admissionSnapshot } from './park-admission.logic';
 import { ParkOperationsService } from './park-operations.service';
 import { assertNormalParkOperation } from './park-recovery.state';
 import { readShuttleService } from './park-shuttle.logic';
+import { journey, journeyStops, timeJourneys } from './design-journey';
+import { qualifiedShuttleStops } from './park-design-field-transport';
+import { policyInclude, policyPlan } from './policy-types';
+import { readBudget } from './policy-build-budget';
+import { investmentPlans } from './policy-build-investment';
+import type { ParkDesign } from '@dino-park/shared';
 
 type Tx = Prisma.TransactionClient;
 
@@ -33,6 +39,51 @@ export class ParkShuttleService {
         saved.requestIds.push(requestId);
         await tx.park.update({ where: { id: park.id }, data: { shuttleService: saved } });
       }
+      return this.operations.readOperationsInTransaction(tx, userId);
+    });
+  }
+
+  dispatch(userId: string, zone: string, revision: number, stops: string[]) {
+    return this.prisma.$transaction(async (tx) => {
+      const { settledAt } = await this.operations.settleInTransaction(tx, userId, true);
+      const now = settledAt.getTime();
+      const park = await tx.park.findUniqueOrThrow({ where: { userId }, include: policyInclude });
+      const saved = readShuttleService(park.shuttleService);
+      const design = (park.growthJournal as unknown as { design?: ParkDesign })?.design;
+      if (park.leaderId !== 'yujin' || park.level < 25 || !design || design.revision !== revision)
+        throw new BadRequestException('유진의 최신 교통 설계안을 확인해주세요.');
+      if (saved.journey?.revision === revision && saved.journey.zone === zone)
+        return this.operations.readOperationsInTransaction(tx, userId);
+      assertNormalParkOperation(park);
+      const snap = admissionSnapshot(park, now);
+      const { distances, full } = qualifiedShuttleStops(park, snap, now);
+      const selected = journeyStops(park.growthJournal, zone, full);
+      if (
+        !selected.length ||
+        selected.length > (park.level >= 50 ? 3 : park.level >= 40 ? 2 : 1) ||
+        JSON.stringify(selected) !== JSON.stringify(stops)
+      )
+        throw new BadRequestException(
+          '만석 여부 또는 운행 조건이 바뀌었어요. 시간표를 다시 확인하세요.',
+        );
+      if (
+        !snap.admittingVisitors ||
+        !snap.shuttle.state.unassignedBusCount ||
+        journey(park.shuttleService, now)
+      )
+        throw new BadRequestException('정상 개장 중 귀환한 대기 차량 한 대가 필요해요.');
+      const trips = timeJourneys(stops, distances, now);
+      const wallet = await tx.currency.findUniqueOrThrow({ where: { userId } });
+      const ctx = { ...policyPlan(park.growthJournal), tx, park, now, gold: wallet.gold };
+      const budget = await readBudget(ctx, investmentPlans(ctx));
+      const cost = trips.length * PARK_SHUTTLE.goldPerDeparture;
+      if (budget.available < cost)
+        throw new BadRequestException('예약과 보호 금액을 제외하면 운행비가 모자라요.');
+      await this.resources.spendGold(tx, userId, cost, '대기 차량 왕복 운행');
+      await tx.park.update({
+        where: { id: park.id },
+        data: { shuttleService: { ...saved, journey: { zone, revision, trips } } },
+      });
       return this.operations.readOperationsInTransaction(tx, userId);
     });
   }

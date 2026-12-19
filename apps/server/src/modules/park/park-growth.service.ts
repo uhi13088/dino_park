@@ -38,6 +38,7 @@ import {
 } from './park-admission.logic';
 import { readParkMidgameGrowth } from './park-midgame-growth';
 import { goalReceiptId, routeReceiptId } from './park-growth-evidence';
+import { operationsVisitorTarget } from './park-growth-operations.logic';
 import { ParkOperationsService, getParkOccupancy } from './park-operations.service';
 import { assertNormalParkOperation } from './park-recovery.state';
 
@@ -156,7 +157,11 @@ export class ParkGrowthService {
         growthClaims: { select: { goalId: true, xp: true } },
         technologyResearch: {
           where: {
-            OR: [{ technologyId, level: technologyLevel }, { completesAt: { gt: now } }],
+            OR: [
+              { technologyId, level: technologyLevel },
+              { technologyId: 'ops-flow' },
+              { completesAt: { gt: now } },
+            ],
           },
           select: { technologyId: true, level: true, completesAt: true },
         },
@@ -243,12 +248,13 @@ export class ParkGrowthService {
       const claimedRoute = routeIds.find((id) => receipts.has(routeReceiptId(stage, id))) ?? null;
       const milestone = PARK_GROWTH_OPERATIONS_MILESTONES[stage];
       const snapshot = admissionSnapshot(park, now.getTime());
+      const targetVisitors = operationsVisitorTarget(milestone.visitors, snapshot.visitSeconds);
       const exhibits = snapshot.exhibits.size;
       const visitors = getParkOccupancy(park.visitorDepartures, now.getTime());
       const achieved =
         (snapshot.admittingVisitors &&
           exhibits >= milestone.exhibits &&
-          visitors >= milestone.visitors) ||
+          visitors >= targetVisitors) ||
         !!(await tx.storyFlag.findUnique({
           where: { userId_flagId: { userId, flagId: milestone.flagId } },
           select: { id: true },
@@ -307,7 +313,7 @@ export class ParkGrowthService {
           exhibits,
           visitors,
           targetExhibits: milestone.exhibits,
-          targetVisitors: milestone.visitors,
+          targetVisitors,
         },
         exploration: {
           status: status(expeditionReady),

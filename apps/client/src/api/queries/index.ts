@@ -12,6 +12,7 @@ import { cancelResourceReads, resourcesQueryKey } from './resources';
 // ========================================
 // Shared Types Import
 // ========================================
+import { FIRST_EXPEDITION } from '@dino-park/game-data';
 import type {
   // Auth
   LoginResponse,
@@ -539,6 +540,9 @@ export function usePlaceDinosaur() {
       api.post<DinosaurResponse>(`/dinosaurs/${id}/place`, position),
     onSuccess: (dinosaur) => {
       syncDinosaurPlacement(queryClient, dinosaur);
+      if (dinosaur.speciesId === FIRST_EXPEDITION.speciesId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.firstExpedition() });
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.dinosaurList() });
       queryClient.invalidateQueries({ queryKey: queryKeys.park });
       void queryClient.invalidateQueries({ queryKey: queryKeys.firstSynthesis() });
@@ -605,9 +609,18 @@ export function useFeedDinosaur() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => api.post<FeedDinosaurResponse>(`/dinosaurs/${id}/feed`),
+    mutationFn: (target: string | { id: string; stockOnly: true }) =>
+      typeof target === 'string'
+        ? api.post<FeedDinosaurResponse>(`/dinosaurs/${target}/feed`)
+        : api.post<FeedDinosaurResponse>(`/dinosaurs/${target.id}/feed`, { stockOnly: true }),
     onMutate: () => cancelResourceReads(queryClient),
-    onSuccess: (dinosaur, id) => {
+    onError: () => {
+      // A keeper may have used the displayed stock while the panel was open.
+      queryClient.invalidateQueries({ queryKey: resourcesQueryKey });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dinosaurList() });
+    },
+    onSuccess: (dinosaur) => {
+      const { id } = dinosaur;
       queryClient.setQueryData<DinosaurListResponse>(queryKeys.dinosaurList(), (current) =>
         current
           ? {
@@ -634,6 +647,7 @@ export function useInteractDinosaur() {
     onSuccess: (_, id) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.dinosaurDetail(id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.dinosaurList() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.parkOperations() });
     },
   });
 }
@@ -1081,12 +1095,15 @@ export interface StoryChapterEntry {
   };
   isUnlocked: boolean;
   isStarted: boolean;
+  currentSceneId?: string | null;
+  readThrough?: number;
   isCompleted: boolean;
   completedScenes?: number;
   unlockRequirement?: string;
 }
 
 export interface StoryRequirement {
+  firstStep?: 'admission' | 'platform' | 'scout' | 'hatch' | 'place';
   message: string;
   kind: 'research' | 'facility' | 'exploration' | 'operations';
   technologyId?: string;
@@ -1097,6 +1114,8 @@ export interface StoryRequirement {
 
 export interface StoryPlaybackState {
   currentScene: StoryScene | null;
+  readThrough?: number;
+  releasedIguanodon?: boolean;
   requirement?: StoryRequirement | null;
   isChapterComplete?: boolean;
   rewards?: StoryReward[];
@@ -1157,22 +1176,43 @@ export function useAdvanceScene() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: queryKeys.stories,
     mutationFn: ({
       chapterId,
       sceneId,
       choiceId,
+      readThrough,
     }: {
       chapterId: string;
       sceneId: string;
       choiceId?: string;
+      readThrough?: number;
     }) =>
       api.post<StoryPlaybackState>(`/stories/chapters/${chapterId}/advance`, {
         sceneId,
         choiceId,
+        readThrough,
       }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.stories });
-      queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
+    onSuccess: (state, { chapterId, readThrough }) => {
+      if (chapterId === 'chapter-1') {
+        // The next screen can mount before the chapter list is fetched again.
+        queryClient.setQueryData<StoryChapterEntry[]>(queryKeys.stories, (entries) =>
+          entries?.map((entry) =>
+            entry.chapter.id === chapterId
+              ? {
+                  ...entry,
+                  isStarted: true,
+                  currentSceneId: state.currentScene?.id,
+                  readThrough: state.readThrough,
+                  isCompleted: !!state.isChapterComplete,
+                }
+              : entry,
+          ),
+        );
+      }
+      if (readThrough !== undefined) return;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stories });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.greatFigures });
     },
   });
 }

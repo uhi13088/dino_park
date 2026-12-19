@@ -1,3 +1,4 @@
+import { PARK_LEADER_BENEFITS } from '@dino-park/shared';
 import {
   reserveResearch,
   reservedLab,
@@ -38,6 +39,7 @@ import {
 import { ParkOperationsService } from '../park/park-operations.service';
 import { assertNormalParkOperation } from '../park/park-recovery.state';
 import { applyRecoveryLoanCredit, payRecoveryPurchase } from '../park/park-recovery-loan-plan';
+import { checkpointFeedUpgrade } from '../resources/production-quote';
 import { initializePassiveProduction } from '../resources/passive-production';
 import { retainDemolishedGrowthFacility } from '../park/park-midgame-growth';
 import { harborSnapshot } from '../park/park-harbor.logic';
@@ -72,6 +74,7 @@ import {
 import {
   GOLD_VAULT_ID,
   ORIGINAL_CONSTRUCTION_GOLD,
+  FEED_FACTORY_TYPE_ID,
   passiveProductionMaterial,
   RESEARCH_STORAGE_ID,
   PARK_LEVEL_EIGHT_GROWTH,
@@ -83,8 +86,12 @@ import {
   exhibitFacilityPlan,
   exhibitFacilityRequirement,
   calculateMiraBuildingGold,
+  calculateMiraBuildingSeconds,
   getBuildingById,
   getEarlyProductionRecipe,
+  FEED_FACTORY_UNLOCK_LEVELS,
+  getFeedFactoryLimit,
+  getFeedFactoryUpgrade,
   getGenericBuildingUpgradeQuote,
   getParkEntranceUpgrade,
   getResearchFacilityUpgrade,
@@ -106,6 +113,8 @@ import { getViewingPlatformProgressBlock, hasClaimedFirstHero } from './building
 import {
   miraConstructionStartsAt,
   releaseMiraConstruction,
+  miraFollowup,
+  pendingMiraConstruction,
   saveMiraConstruction,
   scheduleMiraConstruction,
 } from './mira-construction-queue';
@@ -411,10 +420,6 @@ export class BuildingService {
         if (park.buildings.some((building) => building.typeId === typeId))
           throw new BadRequestException('소형 리조트는 파크에 한 곳만 지을 수 있어요.');
       }
-      const startsAt =
-        freeVault && !reserve
-          ? settledAt
-          : await scheduleMiraConstruction(tx, park, typeId, settledAt, reserve, claimedFirstHero);
       const levels = researchAt(park.technologyResearch, settledAt.getTime());
       if (facility && park.buildings.some((building) => building.typeId === typeId))
         throw new BadRequestException('이 시설은 파크에 하나만 배치할 수 있어요.');
@@ -425,13 +430,27 @@ export class BuildingService {
         throw new BadRequestException(
           '관람시설 설계를 연구하면 관람대를 최대 4곳까지 지을 수 있어요.',
         );
-      if (
+      if (typeId === FEED_FACTORY_TYPE_ID) {
+        const limit = getFeedFactoryLimit(park.level);
+        if (park.buildings.filter((b) => b.typeId === typeId).length >= limit) {
+          const next = FEED_FACTORY_UNLOCK_LEVELS[limit];
+          throw new BadRequestException(
+            next
+              ? `파크 Lv.${next}부터 사료 공장을 ${limit + 1}곳까지 지을 수 있어요.`
+              : `사료 공장은 파크에 최대 ${limit}곳까지 지을 수 있어요.`,
+          );
+        }
+      } else if (
         getEarlyProductionRecipe(typeId) &&
         park.buildings.some((building) => building.typeId === typeId)
       )
         throw new BadRequestException(
           '이 생산 시설은 이미 준비돼 있어요. 기존 시설에서 생산을 시작해주세요.',
         );
+      const startsAt =
+        freeVault && !reserve
+          ? settledAt
+          : await scheduleMiraConstruction(tx, park, typeId, settledAt, reserve, claimedFirstHero);
       if (!this.operations.positionFree(park, null, positionX, positionY, typeId))
         throw new BadRequestException(
           '파크 안에서 다른 시설·공룡과 겹치지 않는 칸을 선택해주세요.',
@@ -451,7 +470,13 @@ export class BuildingService {
         (await tx.userGreatFigure?.findMany?.({ where: { userId } })) ?? [],
         'build',
       );
-      const seconds = shortened(baseSeconds, builder, facility?.minimumDurationSeconds);
+      const buildSeconds = calculateMiraBuildingSeconds(
+        typeId,
+        park,
+        baseSeconds,
+        facility?.minimumDurationSeconds,
+      );
+      const seconds = shortened(buildSeconds, builder, facility?.minimumDurationSeconds);
       const completesAt = freeVault ? null : new Date(startsAt.getTime() + seconds * 1000);
       const now = settledAt.getTime();
       const proposed = {
@@ -530,7 +555,7 @@ export class BuildingService {
           ...(loanSpent > 0 && { recoveryLoanGold: loanSpent }),
         },
       });
-      if (completesAt && seconds < baseSeconds)
+      if (completesAt && seconds < buildSeconds)
         await scheduleSupport(tx, userId, builder, 'build:' + building.id, completesAt);
       if (park.level >= 20 && localStock >= 20)
         await markLocalBuild(tx, park.id, building.id, typeId, 1);
@@ -543,7 +568,7 @@ export class BuildingService {
         const currency = await tx.currency.findUniqueOrThrow({ where: { userId } });
         await tx.transaction.create({
           data: {
-            ...(facility || typeId === AVIARY_ID
+            ...(facility || typeId === FEED_FACTORY_TYPE_ID || typeId === AVIARY_ID
               ? { id: researchFacilityReceiptId(building.id, 1) }
               : cost !== baseGold
                 ? { id: miraBuildingReceiptId(building.id, 1) }
@@ -626,6 +651,9 @@ export class BuildingService {
         building.status === BuildingStatus.UPGRADING &&
         (getResearchFacilityUpgrade(building.typeId, building.level)?.minimumDurationSeconds ??
           exhibitFacilityPlan(building.typeId, building.level)?.minimumDurationSeconds ??
+          (building.typeId === FEED_FACTORY_TYPE_ID
+            ? getFeedFactoryUpgrade(building.level)?.minimumDurationSeconds
+            : undefined) ??
           0) > 0
       )
         throw new BadRequestException('이 강화는 공사 시간이 지나면 완공돼요.');
@@ -649,6 +677,11 @@ export class BuildingService {
         building.status === BuildingStatus.CONSTRUCTING
       )
         await initializePassiveProduction(tx, building.id, settledAt);
+      else if (
+        building.typeId === FEED_FACTORY_TYPE_ID &&
+        building.status === BuildingStatus.UPGRADING
+      )
+        await checkpointFeedUpgrade(tx, building, settledAt);
       await expediteReservedResearch(tx, building.park, userId, buildingId, settledAt);
       await releaseMiraConstruction(tx, building.park, building, settledAt);
       await recordParkActions(tx, building.park, [
@@ -660,7 +693,17 @@ export class BuildingService {
           upgrade: building.status === BuildingStatus.UPGRADING,
         },
       ]);
-      return { ...this.enrichBuildingData(updated, building.park), diamondSpent: 10 };
+      const advanced = miraFollowup(building.park.miraConstructionQueue)?.buildingId === buildingId;
+      return {
+        ...this.enrichBuildingData(
+          advanced ? await tx.building.findUniqueOrThrow({ where: { id: buildingId } }) : updated,
+          {
+            ...building.park,
+            miraConstructionQueue: advanced ? null : building.park.miraConstructionQueue,
+          },
+        ),
+        diamondSpent: 10,
+      };
     });
   }
 
@@ -699,7 +742,25 @@ export class BuildingService {
           throw new BadRequestException('현재 시설의 다음 레벨을 확인해주세요.');
       }
       if (!isRestorationBuilding(building.typeId)) assertNormalParkOperation({ recoveryOpening });
-      if (building.status !== BuildingStatus.ACTIVE)
+      const queued = miraFollowup(building.park.miraConstructionQueue);
+      if (reserve && queued?.buildingId === buildingId && queued.chainLevel === targetLevel)
+        return { ...this.enrichBuildingData(building, building.park), goldSpent: 0 };
+      const chaining =
+        reserve &&
+        !research &&
+        targetLevel === nextLevel &&
+        building.park.leaderId === 'mira' &&
+        building.park.level >= PARK_LEADER_BENEFITS.miraChainLevel &&
+        isMiraBuildingEligible(building.typeId) &&
+        (building.status === 'UPGRADING' || building.status === 'CONSTRUCTING') &&
+        building.completesAt &&
+        building.completesAt > settledAt;
+      if (
+        chaining &&
+        pendingMiraConstruction(building.park.miraConstructionQueue, settledAt.getTime())
+      )
+        throw new BadRequestException('예정된 공사가 시작되면 다음 공사를 예약할 수 있어요.');
+      if (!chaining && building.status !== BuildingStatus.ACTIVE)
         throw new BadRequestException('완공된 시설을 선택해주세요.');
       const type = getBuildingById(building.typeId);
       const maximumLevel = type?.maxLevel ?? MAX_BUILDING_LEVEL;
@@ -715,12 +776,19 @@ export class BuildingService {
           : undefined;
       if (entranceUpgrade && building.park.level < entranceUpgrade.parkLevel)
         throw new BadRequestException(`파크 Lv.${entranceUpgrade.parkLevel}부터 강화할 수 있어요.`);
-      const configuredUpgrade = platformUpgrade ?? exhibitPlan ?? entranceUpgrade;
+      const feedUpgrade =
+        building.typeId === FEED_FACTORY_TYPE_ID ? getFeedFactoryUpgrade(nextLevel) : undefined;
+      const configuredUpgrade = platformUpgrade ?? exhibitPlan ?? entranceUpgrade ?? feedUpgrade;
       const facility = getResearchFacilityUpgrade(building.typeId, nextLevel);
       const claimedFirstHero =
-        platformUpgrade?.materials.metal || facility?.afterFirstHero || exhibitPlan?.afterFirstHero
+        platformUpgrade?.materials.metal ||
+        feedUpgrade?.materials.metal ||
+        facility?.afterFirstHero ||
+        exhibitPlan?.afterFirstHero
           ? await hasClaimedFirstHero(tx, building.parkId)
           : undefined;
+      if (feedUpgrade?.materials.metal && !claimedFirstHero)
+        throw new BadRequestException('첫 스테고케라톱스를 수령하세요.');
       if (exhibitPlan) {
         if (exhibitPlan.afterFirstHero && !claimedFirstHero)
           throw new BadRequestException('첫 스테고케라톱스를 수령하세요.');
@@ -730,7 +798,9 @@ export class BuildingService {
           throw new BadRequestException('시설 고도화 Lv.' + required + ' 연구를 먼저 완료하세요.');
       }
       const minimumSeconds =
-        facility?.minimumDurationSeconds ?? exhibitPlan?.minimumDurationSeconds;
+        facility?.minimumDurationSeconds ??
+        exhibitPlan?.minimumDurationSeconds ??
+        feedUpgrade?.minimumDurationSeconds;
       if (platformUpgrade) {
         const block = getViewingPlatformProgressBlock(
           building.park.level,
@@ -755,14 +825,16 @@ export class BuildingService {
         );
         if (block) throw new BadRequestException(block);
       }
-      const startsAt = await scheduleMiraConstruction(
-        tx,
-        building.park,
-        building.typeId,
-        settledAt,
-        reserve,
-        claimedFirstHero,
-      );
+      const startsAt = chaining
+        ? building.completesAt!
+        : await scheduleMiraConstruction(
+            tx,
+            building.park,
+            building.typeId,
+            settledAt,
+            reserve,
+            claimedFirstHero,
+          );
       const genericUpgrade = getGenericBuildingUpgradeQuote(building.typeId, nextLevel);
       const baseGold = facility?.costs.gold ?? configuredUpgrade?.gold ?? genericUpgrade.gold;
       const {
@@ -773,7 +845,13 @@ export class BuildingService {
         researchAt(building.park.technologyResearch, settledAt.getTime()),
         calculateMiraBuildingGold(building.typeId, building.park.leaderId, baseGold),
         facility?.durationSeconds ?? configuredUpgrade?.seconds ?? genericUpgrade.seconds,
-        facility ? researchFacilityMaterials(facility) : configuredUpgrade?.materials,
+        facility
+          ? researchFacilityMaterials(facility)
+          : feedUpgrade
+            ? Object.fromEntries(
+                Object.entries(feedUpgrade.materials).filter(([, amount]) => amount > 0),
+              )
+            : configuredUpgrade?.materials,
         minimumSeconds,
       );
       const localStock = materials
@@ -796,9 +874,15 @@ export class BuildingService {
         (await tx.userGreatFigure?.findMany?.({ where: { userId } })) ?? [],
         'build',
       );
-      const upgradeTime = shortened(baseUpgradeTime, builder, minimumSeconds);
+      const miraSeconds = calculateMiraBuildingSeconds(
+        building.typeId,
+        building.park,
+        baseUpgradeTime,
+        minimumSeconds,
+      );
+      const upgradeTime = shortened(miraSeconds, builder, minimumSeconds);
       const completesAt = new Date(startsAt.getTime() + upgradeTime * 1000);
-      if (upgradeTime < baseUpgradeTime)
+      if (upgradeTime < miraSeconds)
         await scheduleSupport(
           tx,
           userId,
@@ -806,14 +890,16 @@ export class BuildingService {
           'upgrade:' + buildingId + ':' + nextLevel,
           completesAt,
         );
-      const updated = await tx.building.update({
-        where: { id: buildingId },
-        data: { status: BuildingStatus.UPGRADING, level: { increment: 1 }, completesAt },
-      });
+      const updated = chaining
+        ? building
+        : await tx.building.update({
+            where: { id: buildingId },
+            data: { status: BuildingStatus.UPGRADING, level: { increment: 1 }, completesAt },
+          });
       const currency = await tx.currency.findUniqueOrThrow({ where: { userId } });
       await tx.transaction.create({
         data: {
-          ...(facility || (exhibitPlan && !securityUpgrade)
+          ...(facility || feedUpgrade || (exhibitPlan && !securityUpgrade)
             ? { id: researchFacilityReceiptId(buildingId, nextLevel) }
             : securityUpgrade
               ? { id: securityCenterUpgradeReceiptId(buildingId) }
@@ -838,12 +924,13 @@ export class BuildingService {
         buildingId,
         settledAt,
         startsAt,
+        chaining ? { chainLevel: nextLevel, durationSeconds: upgradeTime } : undefined,
       );
       return {
         ...this.enrichBuildingData(updated, { ...building.park, miraConstructionQueue: queue }),
         goldSpent: upgradeCost,
         upgradeTime,
-        completesAt,
+        completesAt: chaining ? building.completesAt : completesAt,
       };
     });
   }
@@ -966,6 +1053,8 @@ export class BuildingService {
       if (!building) throw new NotFoundException('건물을 찾을 수 없습니다.');
       if (building.park.userId !== userId)
         throw new ForbiddenException('이 건물에 접근할 권한이 없습니다.');
+      if (miraFollowup(building.park.miraConstructionQueue)?.buildingId === building.id)
+        throw new BadRequestException('예약한 연속 강화가 시작된 뒤에 철거할 수 있어요.');
       if (reservedLab(building.park.researchReservation) === buildingId)
         throw new BadRequestException('연구 예약을 먼저 해제해주세요.');
       if ([PARK_ADMISSION.entranceTypeId, 'habitat-grassland'].includes(building.typeId))
@@ -1029,6 +1118,7 @@ export class BuildingService {
             })
           : null;
       const facilityReceipts =
+        building.typeId === FEED_FACTORY_TYPE_ID ||
         getResearchFacilityUpgrade(building.typeId, 1) ||
         building.typeId === AVIARY_ID ||
         building.typeId === MARINE_AQUARIUM_TYPE_ID ||
@@ -1101,6 +1191,10 @@ export class BuildingService {
           (rideReceipt && level === 1 ? -rideReceipt.amount : undefined) ??
           (level === 1 ? initialInvestment : undefined) ??
           stepPrice ??
+          // Before the level table, unreceipted feed upgrades used the generic 1.5x price.
+          (building.typeId === FEED_FACTORY_TYPE_ID && level >= 2 && level <= 20
+            ? Math.floor(4000 * Math.pow(1.5, level - 1))
+            : undefined) ??
           getGenericBuildingUpgradeQuote(building.typeId, level).gold;
       }
       const refund = Math.floor(Math.max(0, invested - financedConstruction) * 0.5);
@@ -1200,6 +1294,8 @@ export class BuildingService {
     return {
       ...building,
       currentBonus: Math.floor(currentBonus),
+      reservedUpgradeLevel:
+        miraFollowup(park?.miraConstructionQueue)?.buildingId === building.id ? nextLevel : null,
       nextLevelCost:
         nextLevelCost === null
           ? null

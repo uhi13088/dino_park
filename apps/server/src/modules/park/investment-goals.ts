@@ -13,6 +13,7 @@ import {
   getDinosaurById,
   canPairExperimentalHybridParents,
   getExperimentalHybridDesign,
+  leaderSynthesisGold,
   hybridGuidanceOdds,
 } from '@dino-park/game-data';
 import { readResearch } from '../research/read-research';
@@ -89,7 +90,13 @@ export async function investmentCost(
       )
         return;
     }
-    return { key, title: a.nameKo + ' × ' + b.nameKo, gold: design.cost.gold, wood: 0, stone: 0 };
+    return {
+      key,
+      title: a.nameKo + ' × ' + b.nameKo,
+      gold: leaderSynthesisGold(design.cost.gold, context.leaderId, tier),
+      wood: 0,
+      stone: 0,
+    };
   }
   const level = Number(raw);
   const { park, pending, context } = await readResearch(tx, userId, now);

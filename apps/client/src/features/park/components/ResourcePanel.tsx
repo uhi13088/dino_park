@@ -12,6 +12,9 @@ import {
   BASIC_PURCHASE_STOCK_LIMIT,
   EARLY_RESOURCES,
   FUEL_BUY_PRICE,
+  FEED_FACTORY_UNLOCK_LEVELS,
+  FEED_FACTORY_MAX_LEVEL,
+  getFeedFactoryLimit,
   getMaterialBulkBuyPrice,
   getMaterialPurchaseCost,
   getProductionDurationSeconds,
@@ -28,6 +31,7 @@ import {
 } from '@/api/queries/resources';
 import { createRequestId } from '@/utils/requestId';
 import { buildingArtwork } from '@/game/parkArtwork';
+import { facilityName, feedHarvestAmount, productionInterval } from '../feedFactory';
 import PassiveProductionStatus from './PassiveProductionStatus';
 import PlatformAdmissionPreview, { type PlatformImpact } from './PlatformAdmissionPreview';
 import './ParkPanel.css';
@@ -37,6 +41,7 @@ import './ResourcePanel.css';
 
 interface Props {
   onPlaceBuilding: (typeId: string) => void;
+  onInspectFactory?: (buildingId: string) => void;
   onClose?: () => void;
   focusPlatformUpgrade?: boolean;
   focusPurchase?: boolean;
@@ -60,6 +65,7 @@ function countdown(milliseconds: number) {
 
 export default function ResourcePanel({
   onPlaceBuilding,
+  onInspectFactory,
   onClose,
   focusPlatformUpgrade,
   focusPurchase,
@@ -108,6 +114,19 @@ export default function ResourcePanel({
     return () => window.clearInterval(timer);
   }, []);
   const state = resources.data;
+  const mills =
+    state?.facilities.filter(({ recipe, building }) => recipe.material === 'feed' && building) ??
+    [];
+  const millLimit = getFeedFactoryLimit(state?.parkLevel ?? 0);
+  const nextMillLevel = FEED_FACTORY_UNLOCK_LEVELS[millLimit];
+  const focus = focusFuel ? 'fuel' : focusProduction;
+  const focusedFacility = focus
+    ? (state?.facilities.find(({ building }) => building?.id === focus) ??
+      state?.facilities.find(
+        ({ recipe, job }) => recipe.material === focus && job?.ready && !job.claimBlocked,
+      ) ??
+      state?.facilities.find(({ recipe }) => recipe.material === focus))
+    : undefined;
   const platform = state?.platformUpgrade;
   const platformBuildingId = platform?.buildingId;
   const platformReserve = !!platform?.canReserve && !platform.available;
@@ -443,13 +462,8 @@ export default function ResourcePanel({
                 const canBuyFuel =
                   Number.isInteger(fuelQuantity) && fuelQuantity > 0 && fuelQuantity <= fuelSpace;
                 const { building, job, passive, recipe } = facility;
-                const cycleSeconds = getProductionDurationSeconds(recipe, 1);
-                const cycleDuration =
-                  cycleSeconds % 3600 === 0
-                    ? `${cycleSeconds / 3600}시간`
-                    : cycleSeconds % 60 === 0
-                      ? `${cycleSeconds / 60}분`
-                      : countdown(cycleSeconds * 1000);
+                const name = facilityName(facility, state.facilities);
+                const cycleDuration = productionInterval(getProductionDurationSeconds(recipe, 1));
                 const constructionMaterials = state.inventory.flatMap(
                   ({ material, name, amount }) => {
                     const required = facility.constructionMaterials?.[material] ?? 0;
@@ -465,22 +479,37 @@ export default function ResourcePanel({
                     ? `${missingMaterials.map(({ name }) => name).join('·')}가 부족해요.`
                     : undefined);
                 const startTimeLeft = building?.startsAt ? Date.parse(building.startsAt) - now : 0;
-                const focused =
-                  (focusFuel && isFuel) ||
-                  (!!focusProduction &&
-                    (focusProduction === building?.id || focusProduction === recipe.material));
+                const upgradingMill =
+                  isFeed &&
+                  (building?.status.toUpperCase() === 'UPGRADING' ||
+                    (building?.status.toUpperCase() === 'ACTIVE' && startTimeLeft > 0));
+                const harvestable = job && isFeed ? feedHarvestAmount(job, state.feed) : undefined;
+                const focused = facility === focusedFacility;
                 return (
                   <article
                     className="resource-panel__facility"
-                    aria-label={facility.name}
+                    aria-label={name}
                     key={building?.id ?? facility.typeId}
                     ref={focused ? productionSection : undefined}
                     tabIndex={focused ? -1 : undefined}
                   >
                     <div className="resource-panel__facility-title">
-                      <img src={buildingArtwork(facility.typeId)} alt="" width="60" height="48" />
+                      {buildingArtwork(facility.typeId) && (
+                        <img src={buildingArtwork(facility.typeId)} alt="" width="60" height="48" />
+                      )}
                       <div>
-                        <h4>{facility.name}</h4>
+                        <h4>
+                          {name}
+                          {isFeed && building && ' · Lv.' + (building.level ?? 1)}
+                        </h4>
+                        {mills[0] === facility && (
+                          <p>
+                            공장 {mills.length} / {millLimit}곳
+                            {nextMillLevel &&
+                              mills.length === millLimit &&
+                              ' · 파크 Lv.' + nextMillLevel + '에 1곳 추가'}
+                          </p>
+                        )}
                         {focused &&
                           material &&
                           need > 0 &&
@@ -576,12 +605,13 @@ export default function ResourcePanel({
                         <p>
                           {fuel
                             ? `연료 ${fuel.amount} / ${fuel.capacity}`
-                            : passive
+                            : passive || isFeed
                               ? `${cycleDuration}마다 ${materialName} ${recipe.batchQuantity}개 자동 생산`
                               : `${materialName} 생산 · 대기 유지비 없음`}
                         </p>
-                        {passive && <p>생산비 없음</p>}
-                        {isFeed && building && state.feed && (
+                        {passive && !isFeed && <p>생산비 없음</p>}
+                        {isFeed && !building && <p>보관 {recipe.maxLots}개 · 생산비 없음</p>}
+                        {mills[0] === facility && state.feed && (
                           <p>
                             파크 사료 재고 {state.feed.amount} / {state.feed.capacity}개
                           </p>
@@ -636,7 +666,10 @@ export default function ResourcePanel({
                             </span>
                           ))}
                           {' · 건설 '}
-                          {Math.ceil(facility.constructionSeconds / 60)}분 · 파크 Lv.
+                          {isFeed
+                            ? productionInterval(facility.constructionSeconds)
+                            : Math.ceil(facility.constructionSeconds / 60) + '분'}{' '}
+                          · 파크 Lv.
                           {facility.unlockLevel}
                         </p>
                         {unavailableReason && (
@@ -651,17 +684,33 @@ export default function ResourcePanel({
                           }
                           onClick={() => onPlaceBuilding(facility.typeId)}
                         >
-                          {facility.name} 배치 · {facility.cost.toLocaleString()}골드
+                          {name} 배치 · {facility.cost.toLocaleString()}골드
                         </Button>
                       </>
-                    ) : building.status.toUpperCase() !== 'ACTIVE' ? (
+                    ) : building.status.toUpperCase() !== 'ACTIVE' && !upgradingMill ? (
                       <p role="status">
                         {startTimeLeft > 0
                           ? `공사 예약 · 시작까지 ${countdown(startTimeLeft)}`
                           : `건설 중 · ${building.completesAt ? countdown(Date.parse(building.completesAt) - now) : '완공 확인 중'}`}
                       </p>
-                    ) : passive || job ? (
+                    ) : passive || job || isFeed ? (
                       <>
+                        {upgradingMill && (
+                          <p role="status">
+                            {startTimeLeft > 0
+                              ? '강화 예약 · 시작까지 ' + countdown(startTimeLeft)
+                              : '강화 중 · ' +
+                                (building.completesAt
+                                  ? productionInterval(
+                                      Math.max(
+                                        0,
+                                        Math.ceil((Date.parse(building.completesAt) - now) / 1000),
+                                      ),
+                                    )
+                                  : '완공 확인 중')}
+                            {' · 기존 속도 유지'}
+                          </p>
+                        )}
                         {passive ? (
                           <PassiveProductionStatus {...passive} />
                         ) : job ? (
@@ -679,6 +728,12 @@ export default function ResourcePanel({
                                 : '완료된 생산품을 보관 중이에요. 자재를 사용해 공간을 만든 뒤 수령하세요.'}
                           </p>
                         )}
+                        {job && harvestable !== undefined && job.quantity > harvestable && (
+                          <p className="resource-panel__hint">
+                            창고에 들어가지 않는 사료 {job.quantity - harvestable}개는 공장에
+                            남아요.
+                          </p>
+                        )}
                         {job && (
                           <Button
                             disabled={working || !job.ready || job.claimBlocked}
@@ -688,12 +743,14 @@ export default function ResourcePanel({
                             }}
                           >
                             {materialName}{' '}
-                            {isFuel || isFeed || job.claimBlocked
-                              ? job.quantity
-                              : Math.min(
-                                  job.quantity,
-                                  state.capacityPerMaterial - (material?.amount ?? 0),
-                                )}
+                            {harvestable !== undefined
+                              ? harvestable
+                              : isFuel || job.claimBlocked
+                                ? job.quantity
+                                : Math.min(
+                                    job.quantity,
+                                    state.capacityPerMaterial - (material?.amount ?? 0),
+                                  )}
                             개 {passive ? '수확' : '수령'}
                           </Button>
                         )}
@@ -746,6 +803,20 @@ export default function ResourcePanel({
                           {materialName} {quantity}개 생산 시작
                         </Button>
                       </>
+                    )}
+                    {isFeed && building && onInspectFactory && (
+                      <Button
+                        variant="outline"
+                        className={job ? 'ml-2' : ''}
+                        onClick={() => onInspectFactory(building.id)}
+                      >
+                        {!upgradingMill &&
+                        building.status.toUpperCase() === 'ACTIVE' &&
+                        building.level !== undefined &&
+                        building.level < FEED_FACTORY_MAX_LEVEL
+                          ? '강화 보기'
+                          : '공장 상세'}
+                      </Button>
                     )}
                     {fuel && (
                       <Link

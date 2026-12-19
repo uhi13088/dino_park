@@ -39,6 +39,16 @@ class ReserveScoutDto extends DispatchScoutDto {
   @IsString() @IsNotEmpty() @MaxLength(96) afterAssignmentId!: string;
 }
 
+class ConditionalScoutDto {
+  @IsString() @Length(1, 96) zone!: string;
+  @IsString() @Length(1, 96) after!: string;
+  @IsString() @Length(1, 120) target!: string;
+  @IsString() @Length(1, 240) found!: string;
+  @IsString() @Length(1, 240) missed!: string;
+  @IsInt() @Min(0) gold!: number;
+  @IsInt() @Min(0) fuel!: number;
+}
+
 class SurveyDto extends HybridQuoteDto {
   @IsString() @IsNotEmpty() @MaxLength(96) scoutId!: string;
 }
@@ -101,6 +111,11 @@ export class ScoutExpeditionController {
 
   @Post('reserve') reserve(@CurrentUser('id') userId: string, @Body() dto: ReserveScoutDto) {
     return this.service.reserve(userId, dto);
+  }
+
+  @Post('conditional')
+  conditional(@CurrentUser('id') userId: string, @Body() dto: ConditionalScoutDto) {
+    return this.service.conditional(userId, dto);
   }
 
   @Post('reports/:id/claim') claim(@CurrentUser('id') userId: string, @Param('id') id: string) {

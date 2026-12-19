@@ -1,7 +1,9 @@
 import type { Prisma } from '@prisma/client';
+import { journey } from './design-journey';
 import {
   PARK_SHUTTLE,
   estimateShuttleRoute,
+  walkingTime,
   parkTravelSatisfactionPenalty,
   type ParkShuttleDestination,
   type ParkShuttleResponse,
@@ -40,7 +42,8 @@ export function readShuttleService(value: Prisma.JsonValue | undefined) {
     routes.push({ exhibitId, busCount, departureIntervalSeconds });
     unassigned -= busCount;
   }
-  return { requestIds: purchases, routes };
+  const booked = journey(value, -Infinity);
+  return { requestIds: purchases, routes, ...(booked && { journey: booked }) };
 }
 
 function jsonRecord(value: Prisma.JsonValue | undefined) {
@@ -52,7 +55,9 @@ function isShuttleInterval(value: unknown): value is ShuttleDepartureInterval {
 }
 
 type ShuttleContext = {
+  now?: number;
   parkLevel: number;
+  shortWalk?: boolean;
   shuttleService?: Prisma.JsonValue;
   buildings: readonly { id: string; typeId: string }[];
   exhibits: ReadonlyMap<string, { interest: number }>;
@@ -62,8 +67,18 @@ type ShuttleContext = {
   isOperating: boolean;
 };
 
+export function parkPathDistance(path: readonly Tile[]) {
+  return Math.round(
+    path.slice(1).reduce((length, tile, i) => {
+      const previous = path[i];
+      return length + Math.hypot(tile.x - previous.x, tile.y - previous.y);
+    }, 0),
+  );
+}
+
 export function shuttleSnapshot(context: ShuttleContext) {
   const { requestIds, routes } = readShuttleService(context.shuttleService);
+  const booked = journey(context.shuttleService, context.now ?? Infinity);
   const unavailableReason =
     context.parkLevel < PARK_SHUTTLE.minimumParkLevel
       ? `파크 Lv.${PARK_SHUTTLE.minimumParkLevel}에 도달해주세요.`
@@ -79,12 +94,7 @@ export function shuttleSnapshot(context: ShuttleContext) {
   for (const exhibitId of new Set([...availableExhibits, ...routeByExhibit.keys()])) {
     const exhibit = context.exhibits.get(exhibitId);
     const path = exhibit ? (context.visitorPaths.get(exhibitId) ?? []) : [];
-    const distance = Math.round(
-      path.slice(1).reduce((length, tile, i) => {
-        const previous = path[i];
-        return length + Math.hypot(tile.x - previous.x, tile.y - previous.y);
-      }, 0),
-    );
+    const distance = parkPathDistance(path);
     const reachable = distance >= PARK_SHUTTLE.minimumDistance;
     const config = routeByExhibit.get(exhibitId);
     if (!config && !reachable) continue;
@@ -102,7 +112,13 @@ export function shuttleSnapshot(context: ShuttleContext) {
       const estimate =
         status === 'disconnected'
           ? null
-          : estimateShuttleRoute(distance, demandPerMinute, busCount, departureIntervalSeconds);
+          : estimateShuttleRoute(
+              distance,
+              demandPerMinute,
+              busCount,
+              departureIntervalSeconds,
+              context.shortWalk,
+            );
       route = { busCount, departureIntervalSeconds, status, estimate };
       if (status === 'running' && estimate) hourlyGold += estimate.hourlyGold;
     }
@@ -110,10 +126,11 @@ export function shuttleSnapshot(context: ShuttleContext) {
       const travelSeconds =
         route?.status === 'running' && route.estimate
           ? route.estimate.averageTravelSeconds
-          : distance * PARK_SHUTTLE.secondsPerWalkingTile;
+          : walkingTime(distance, context.shortWalk);
       penaltyByExhibit.set(exhibitId, parkTravelSatisfactionPenalty(travelSeconds));
     }
     destinations.push({
+      ...(context.shortWalk && reachable && { shortWalk: true }),
       exhibitId,
       typeId: context.buildings.find(({ id }) => id === exhibitId)?.typeId ?? null,
       distance: reachable ? distance : null,
@@ -126,7 +143,10 @@ export function shuttleSnapshot(context: ShuttleContext) {
     unlocked,
     unavailableReason,
     ownedBusCount: requestIds.length,
-    unassignedBusCount: requestIds.length - routes.reduce((sum, route) => sum + route.busCount, 0),
+    unassignedBusCount: Math.max(
+      0,
+      requestIds.length - routes.reduce((sum, route) => sum + route.busCount, 0) - Number(!!booked),
+    ),
     destinations,
   };
   return { state, penaltyByExhibit, hourlyGold };

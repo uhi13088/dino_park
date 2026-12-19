@@ -344,6 +344,20 @@ describe('DinosaurService', () => {
       expect(mockPrismaService.currency.updateMany).not.toHaveBeenCalled();
     });
 
+    it('never substitutes gold when a keeper used the last displayed ration first', async () => {
+      mockPrismaService.dinosaur.findUniqueOrThrow.mockResolvedValue({
+        ...mockDinosaur,
+        hunger: 50,
+        park: { userId: 'user-1', buildings: [] },
+      });
+      mockPrismaService.resourceInventory.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(service.feed('dino-1', 'user-1', true)).rejects.toThrow(
+        '사료 재고가 바뀌었어요.',
+      );
+      expect(mockPrismaService.currency.updateMany).not.toHaveBeenCalled();
+      expect(mockPrismaService.dinosaur.update).not.toHaveBeenCalled();
+    });
+
     it('should feed dinosaur and update stats', async () => {
       const hungryDinosaur = {
         ...mockDinosaur,
@@ -359,6 +373,9 @@ describe('DinosaurService', () => {
       const result = await service.feed('dino-1', 'user-1');
 
       expect(result.goldSpent).toBe(100);
+      expect(mockPrismaService.transaction.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ type: 'SPEND', amount: -100 }),
+      });
       expect(result.hunger).toBe(0);
       expect(mockPrismaService.currency.updateMany).toHaveBeenCalledWith({
         where: { userId: 'user-1', gold: { gte: 100 } },

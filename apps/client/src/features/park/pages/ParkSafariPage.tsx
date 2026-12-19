@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   getSafariBarrierGold,
   getSafariBarrierLayoutIssue,
@@ -18,7 +19,7 @@ import {
   type SafariTile,
   type SafariZoneKind,
 } from '@dino-park/shared';
-import { ApiError, useBuildings, useParkOperations } from '@/api';
+import { api, ApiError, useBuildings, useParkOperations } from '@/api';
 import { useParkSafari, useSaveParkSafari } from '@/api/queries/safari';
 import SafariMap from './SafariMap';
 import SafariBarrierPanel, { SafariBarrierStatus, SafariRotateButton } from './SafariBarrierPanel';
@@ -121,25 +122,84 @@ function SafariStatus({ children }: { children: ReactNode }) {
 }
 
 export default function ParkSafariPage() {
+  const [params] = useSearchParams();
+  const cache = useQueryClient();
+  const suggestedTool = params.get('tool');
+  const selectedTool =
+    suggestedTool === 'barrier' || suggestedTool === 'stop' ? suggestedTool : undefined;
+  const suggestedStop =
+    selectedTool === 'stop' && params.has('x') && params.has('y')
+      ? { x: Number(params.get('x')), y: Number(params.get('y')) }
+      : undefined;
   const safariRead = useParkSafari();
   const buildingRead = useBuildings();
   const operationsRead = useParkOperations();
   const save = useSaveParkSafari();
   const [edit, setEdit] = useState<EditState | null>(null);
   const liveEdit = useRef<EditState | null>(null);
-  const [selectedZone, setSelectedZone] = useState<SafariZoneKind>('herbivore');
-  const [tool, setTool] = useState<SafariMapTool | null>('fence');
+  const [selectedZone, setSelectedZone] = useState<SafariZoneKind>(
+    selectedTool ? 'carnivore' : 'herbivore',
+  );
+  const [tool, setTool] = useState<SafariMapTool | null>(selectedTool ?? 'fence');
   const [barrierSelection, setBarrierSelection] = useState<BarrierSelection>();
   const [selectedCorner, setSelectedCorner] = useState<BoundaryCornerCut>();
   const [blockedEdge, setBlockedEdge] = useState<SafariBarrierEdge>();
   const [notice, setNotice] = useState('');
   const [stage, setStage] = useState<EditorStage>();
   const [traveling, setTraveling] = useState(false);
-  const arrive = useCallback(() => {
-    setStage(1);
-    setTraveling(false);
-  }, []);
   const safari = safariRead.data;
+  const [tourPending, setTourPending] = useState(false);
+  const trip = useRef<{ id: string; revision: number }>();
+  const requestLeg = async () => {
+    if (!safari || tourPending || traveling || stage === undefined) return;
+    setTourPending(true);
+    try {
+      const request =
+        stage === 0
+          ? { revision: safari.revision, stage: 'depart' }
+          : { ...trip.current, stage: 'return' };
+      const result = await api.post<{ id: string }>('/parks/me/safari/tour', request);
+      trip.current = { id: result.id, revision: safari.revision };
+      setTraveling(true);
+    } catch (error) {
+      setStage(undefined);
+      setNotice(
+        error instanceof ApiError ? error.message : '지프 경로를 확인하고 다시 출발하세요.',
+      );
+    } finally {
+      setTourPending(false);
+    }
+  };
+  const arrive = useCallback(() => {
+    setTraveling(false);
+    if (stage === 0) {
+      setStage(1);
+      return;
+    }
+    if (stage !== 1 || !trip.current) return;
+    setTourPending(true);
+    void api
+      .post<{ returns: number; stops: number }>('/parks/me/safari/tour', {
+        ...trip.current,
+        stage: 'finish',
+      })
+      .then((result) => {
+        void cache.invalidateQueries({ queryKey: ['park', 'policies'] });
+        setNotice(`안전 귀환 ${result.returns}회 · 이번 투어 관찰 가능 정차 ${result.stops}곳`);
+      })
+      .catch((error: unknown) =>
+        setNotice(
+          error instanceof ApiError
+            ? error.message
+            : '귀환을 확인하지 못했어요. 경로를 다시 확인하세요.',
+        ),
+      )
+      .finally(() => {
+        setStage(undefined);
+        setTourPending(false);
+        trip.current = undefined;
+      });
+  }, [cache, stage]);
   const blocked = useMemo(
     () => new Set(safari?.blockedTiles.map(safariTileKey)),
     [safari?.blockedTiles],
@@ -513,7 +573,11 @@ export default function ParkSafariPage() {
                 <span aria-current={stage === 1 ? 'step' : undefined}>2 육식</span>
               </div>
               <h2>
-                {traveling ? '육식 우리로 이동 중' : stopLabels[viewing?.zoneKind ?? 'herbivore']}
+                {traveling
+                  ? stage === 1
+                    ? '초식 정차점으로 귀환 중'
+                    : '육식 우리로 이동 중'
+                  : stopLabels[viewing?.zoneKind ?? 'herbivore']}
               </h2>
               {viewing && (
                 <>
@@ -548,19 +612,24 @@ export default function ParkSafariPage() {
               )}
             </div>
             <div className="park-safari__rail-footer">
-              {stage === 0 && (
-                <button
-                  className="park-safari__primary"
-                  type="button"
-                  disabled={traveling}
-                  onClick={() => setTraveling(true)}
-                >
-                  {traveling ? '지프 이동 중' : '다음 정차'}
-                </button>
-              )}
               <button
-                className={stage === 1 ? 'park-safari__primary' : 'park-safari__secondary'}
+                className="park-safari__primary"
                 type="button"
+                disabled={traveling || tourPending}
+                onClick={() => void requestLeg()}
+              >
+                {tourPending
+                  ? '운행 확인 중'
+                  : traveling
+                    ? '지프 이동 중'
+                    : stage === 1
+                      ? '출발점으로 귀환'
+                      : '다음 정차'}
+              </button>
+              <button
+                className="park-safari__secondary"
+                type="button"
+                disabled={tourPending}
                 onClick={() => {
                   setTraveling(false);
                   setStage(undefined);
@@ -639,6 +708,20 @@ export default function ParkSafariPage() {
                   {tool === 'stop' && canEdit && (
                     <div className="park-safari__route-steps">
                       <span>정차 지점 {stopCount} / 2</span>
+                      {suggestedStop &&
+                        selectedZone === 'carnivore' &&
+                        !changed &&
+                        zone.tiles.some(
+                          (t) => t.x === suggestedStop.x && t.y === suggestedStop.y,
+                        ) && (
+                          <button
+                            type="button"
+                            disabled={unavailable}
+                            onClick={() => applyTool(suggestedStop, false)}
+                          >
+                            추천 위치 미리보기
+                          </button>
+                        )}
                       {stopCount > 0 && (
                         <button
                           type="button"

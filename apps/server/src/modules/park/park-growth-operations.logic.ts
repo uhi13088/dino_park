@@ -1,3 +1,4 @@
+import { PARK_ADMISSION } from '@dino-park/shared';
 import {
   admissionDiagnosis,
   buildingExtraTiles,
@@ -6,6 +7,11 @@ import {
 } from './park-admission.logic';
 
 type Snapshot = ReturnType<typeof admissionSnapshot>;
+
+// Keep the same admissions pace when research shortens visits. Never scale the guests themselves.
+export function operationsVisitorTarget(baseVisitors: number, visitSeconds: number) {
+  return Math.ceil((baseVisitors * visitSeconds) / PARK_ADMISSION.visitSeconds);
+}
 
 export const connectedExhibitsGrowthFlag = (amount: number) =>
   `park-growth-safe-connected-exhibits-${amount}-v1`;

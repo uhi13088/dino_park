@@ -1,3 +1,4 @@
+import { leaderDiscountedAmount, PARK_LEADER_BENEFITS } from '@dino-park/shared';
 import { recordParkActions } from './late-guide-progress';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { hasEditableHabitatFence } from '@dino-park/game-data';
@@ -35,7 +36,7 @@ function metrics(
 ): ParkHabitatViewingMetrics | null {
   if (!snapshot.exhibits.has(habitatId)) return null;
   const guests = Math.round(
-    (Math.min(snapshot.demand, snapshot.capacity) * PARK_ADMISSION.visitSeconds) / 60,
+    (Math.min(snapshot.demand, snapshot.capacity) * snapshot.visitSeconds) / 60,
   );
   const exhibit = admissionDiagnosis(snapshot, undefined, at, guests).exhibits.find(
     ({ id }) => id === habitatId,
@@ -137,7 +138,11 @@ export class ParkExhibitViewingService {
     if (level === 3) return { park, saved, state, snapshot };
 
     const target = (level + 1) as ParkHabitatViewingLevel;
-    const price = PARK_HABITAT_VIEWING.levels[target].gold;
+    const basePrice = PARK_HABITAT_VIEWING.levels[target].gold;
+    const price =
+      park.leaderId === 'mira' && park.level >= PARK_HABITAT_VIEWING.unlockParkLevel
+        ? leaderDiscountedAmount(basePrice, PARK_LEADER_BENEFITS.miraBuildingGoldPercent)
+        : basePrice;
     const frontage = snapshot.viewingFrontages.get(habitatId);
     const spots = connectedViewingSpots(frontage, target);
     const projected = spots.length

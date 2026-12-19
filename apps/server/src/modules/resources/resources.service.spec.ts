@@ -1,7 +1,12 @@
-import { ResourcesService } from './resources.service';
+import { projectProduction } from './production-quote';
+import { projectPassiveProduction } from './passive-production';
+import { ResourcesService, nadiaBatchSeconds } from './resources.service';
 import { MaterialQuality, ResearchMaterial, type ResourcesResponse } from '@dino-park/shared';
 import {
   FEED_FACTORY_FIRST_HARVEST_FLAG,
+  FEED_FACTORY_MAX_LEVEL,
+  getEarlyProductionRecipe,
+  getFeedFactoryStats,
   FEED_FACTORY_TYPE_ID,
   FUEL_DEPOT_TYPE_ID,
   METAL_WORKSHOP_TYPE_ID,
@@ -12,6 +17,8 @@ import {
 import { BuildingService } from '../building/building.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ParkOperationsService } from '../park/park-operations.service';
+import { drawKeeperFeed, keeperFactories } from '../park/keeper-feed';
+import { setup as operationsFixture } from '../park/park-operations.fixtures';
 import { AT, building, world } from '../park/park-admission.fixtures';
 
 interface Where {
@@ -24,9 +31,11 @@ interface Where {
   quality?: number;
   amount?: { gte: number };
   gold?: { gte: number };
+  diamond?: { gte: number };
   parkId_material_quality?: { parkId: string; material: string; quality: number };
 }
 interface Stock {
+  produced?: number;
   id: string;
   parkId: string;
   material: string;
@@ -51,6 +60,7 @@ interface PassiveProduction {
   buildingId: string;
   checkpointAt: Date;
   progress: number;
+  remaining?: number;
 }
 const patch = (target: object, data: Record<string, unknown>) => {
   const row = target as Record<string, unknown>;
@@ -70,12 +80,24 @@ function fixture() {
       ...world(),
       id: 'park',
       userId: 'user',
+      user: {
+        greatFigures: [] as {
+          figureId: string;
+          level: number;
+          assignedBuildingId: string | null;
+        }[],
+      },
       level: 3,
       exp: 0,
       leaderId: null as string | null,
       technologyResearch: [] as { technologyId: string; level: number; completesAt: Date }[],
     },
-    currency: { gold: 10000, explorationEnergy: 30, energyLastRechargedAt: new Date(AT) },
+    currency: {
+      gold: 10000,
+      diamond: 10,
+      explorationEnergy: 30,
+      energyLastRechargedAt: new Date(AT),
+    },
     inventory: [] as Stock[],
     jobs: [] as Job[],
     passiveProduction: [] as PassiveProduction[],
@@ -85,6 +107,8 @@ function fixture() {
   };
   state.park.buildings.push(building('lumber', 'production-lumberyard', 12, 8));
   const tx = {
+    userGreatFigure: { findMany: async () => state.park.user.greatFigures },
+    parkGrowthClaim: { findMany: async () => [] },
     parkTechnologyResearch: { findMany: async () => state.park.technologyResearch },
     park: {
       findUnique: jest.fn(async () => state.park),
@@ -104,7 +128,11 @@ function fixture() {
       ),
       updateMany: jest.fn(
         async ({ where, data }: { where: Where; data: Record<string, unknown> }) => {
-          if (state.currency.gold < (where.gold?.gte ?? 0)) return { count: 0 };
+          if (
+            state.currency.gold < (where.gold?.gte ?? 0) ||
+            state.currency.diamond < (where.diamond?.gte ?? 0)
+          )
+            return { count: 0 };
           patch(state.currency, data);
           return { count: 1 };
         },
@@ -328,6 +356,289 @@ describe('feed factory auto-production', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  const mills = (state: ResourcesResponse) =>
+    state.facilities.filter(({ typeId }) => typeId === FEED_FACTORY_TYPE_ID);
+
+  it('increases throughput and storage at every factory level independently of processing research', () => {
+    const recipe = getEarlyProductionRecipe(FEED_FACTORY_TYPE_ID)!;
+    const plant = building('mill', FEED_FACTORY_TYPE_ID, 14, 3);
+    const research = ['ops-batch', 'ops-processing'].map((technologyId) => ({
+      technologyId,
+      level: 3,
+      completesAt: new Date(AT),
+    }));
+    const output = (elapsed: number) =>
+      projectProduction(
+        recipe,
+        { checkpointAt: new Date(AT), progress: 0 },
+        new Date(AT + elapsed),
+        research,
+        { leaderId: 'nadia', level: 50 },
+        plant,
+      );
+    let previous = Infinity;
+    for (let level = 1; level <= FEED_FACTORY_MAX_LEVEL; level++) {
+      plant.level = level;
+      const interval = getFeedFactoryStats(level).batchSeconds * 1000;
+      expect(interval).toBeLessThan(previous);
+      previous = interval;
+      expect(output(interval - 1).storedLots).toBe(0);
+      expect(output(interval).storedLots).toBe(1);
+      expect(output(7 * 24 * 60 * MINUTE)).toMatchObject({
+        capacityLots: level + 3,
+        storedLots: level + 3,
+        progress: 0,
+        nextReadyAt: null,
+      });
+    }
+  });
+
+  it('quotes the same factory cost and duration as construction with Mira, research and engineering support', async () => {
+    const f = fixture();
+    const { park } = f.state();
+    park.level = 10;
+    park.leaderId = 'mira';
+    for (const technologyId of ['ops-building-budget', 'ops-construction']) {
+      park.technologyResearch.push({ technologyId, level: 2, completesAt: new Date(AT) });
+    }
+    const [before] = mills(await f.service.getResources('user'));
+    park.user.greatFigures.push({ figureId: 'gf-011', level: 10, assignedBuildingId: null });
+    const [quote] = mills(await f.service.getResources('user'));
+    expect(quote.constructionSeconds).toBeLessThan(before.constructionSeconds);
+    expect(quote.cost).toBeLessThan(4000);
+    const plant = await f.buildings.construct('user', FEED_FACTORY_TYPE_ID, 14, 3);
+    expect(plant.completesAt!.getTime() - AT).toBe(quote.constructionSeconds * 1000);
+    expect(f.state().currency.gold).toBe(10000 - quote.cost);
+  });
+
+  it('lists completed mills in build order and offers one extra plot at levels 20 and 35', async () => {
+    const f = fixture();
+    const { park } = f.state();
+    const list = async (level: number) => {
+      park.level = level;
+      return mills(await f.service.getResources('user')).map((m) => [
+        m.building?.id,
+        m.unlockLevel,
+      ]);
+    };
+    expect(await list(5)).toEqual([[undefined, 5]]);
+    const first = building('z', FEED_FACTORY_TYPE_ID, 7, 4);
+    first.createdAt = new Date(AT - 1000);
+    park.buildings.push(first);
+    expect(await list(19)).toEqual([['z', 5]]);
+    expect(await list(20)).toEqual([
+      ['z', 5],
+      [undefined, 20],
+    ]);
+    park.buildings.unshift(building('a', FEED_FACTORY_TYPE_ID, 11, 4));
+    expect(await list(34)).toEqual([
+      ['z', 5],
+      ['a', 20],
+    ]);
+    expect(await list(35)).toEqual([
+      ['z', 5],
+      ['a', 20],
+      [undefined, 35],
+    ]);
+    park.buildings.push(building('b', FEED_FACTORY_TYPE_ID, 15, 4));
+    expect(await list(50)).toEqual([
+      ['z', 5],
+      ['a', 20],
+      ['b', 35],
+    ]);
+  });
+
+  // Exercise the production settlement loop itself, sharing exactly the same mill
+  // and receipt rows used by the building and manual harvest services.
+  async function settleMill(f: ReturnType<typeof fixture>, at: number) {
+    const s = operationsFixture();
+    s.park.isOpen = false;
+    s.park.level = f.state().park.level;
+    s.park.buildings = f.state().park.buildings;
+    Object.assign(s.tx, {
+      passiveProduction: f.tx.passiveProduction,
+      productionJob: f.tx.productionJob,
+    });
+    await s.settle((at - AT) / 1000);
+    expect(s.park.buildings.find((b) => b.id === 'mill')?.status).toBe('ACTIVE');
+  }
+
+  async function startUpgrade(at: number) {
+    const f = fixture();
+    const { park } = f.state();
+    park.level = 10;
+    park.buildings.push(building('mill', FEED_FACTORY_TYPE_ID, 14, 3));
+    f.stock('wood', 10);
+    f.stock('stone', 10);
+    await f.service.getResources('user');
+    jest.setSystemTime(at);
+    expect(await f.buildings.upgrade('mill', 'user', 2)).toMatchObject({
+      upgradeTime: 90,
+      goldSpent: 1500,
+      completesAt: new Date(at + 90_000),
+    });
+    return f;
+  }
+
+  it('settles the original mill rate up to the instant completion and never charges for a duplicate', async () => {
+    const f = await startUpgrade(AT + 89.5 * MINUTE);
+    const instant = AT + 90 * MINUTE;
+    jest.setSystemTime(instant);
+    await f.buildings.instantComplete('mill', 'user');
+    await f.buildings.instantComplete('mill', 'user');
+    expect(f.state().currency.diamond).toBe(0);
+    expect(f.state().passiveProduction[0]).toMatchObject({
+      checkpointAt: new Date(instant),
+      remaining: 1,
+      progress: 0.5,
+    });
+    const next = instant + 27.5 * MINUTE;
+    expect(mills(await f.service.getResources('user'))[0].passive?.nextReadyAt).toBe(
+      new Date(next).toISOString(),
+    );
+    jest.setSystemTime(next);
+    expect(mills(await f.service.getResources('user'))[0].passive?.stored).toBe(2);
+  });
+
+  it('keeps completed stock and converts partial progress at the upgrade boundary without retroactive output', async () => {
+    const f = await startUpgrade(AT + 88.5 * MINUTE);
+    const { park } = f.state();
+    const next = AT + 117.5 * MINUTE;
+    const [before] = mills(await f.service.getResources('user'));
+    expect(before).toMatchObject({
+      building: { level: 1, status: 'UPGRADING' },
+      recipe: { batchSeconds: 3600, maxLots: 4 },
+      passive: { stored: 1, capacity: 4, nextReadyAt: new Date(next).toISOString() },
+    });
+    expect((await keeperFactories(f.tx as never, park)).ready(Date.now())).toBe(1);
+    jest.setSystemTime(next - 1);
+    await settleMill(f, next - 1);
+    expect(mills(await f.service.getResources('user'))[0]).toMatchObject({
+      building: { level: 2, status: 'ACTIVE' },
+      recipe: { batchSeconds: 3300, maxLots: 5 },
+      passive: { stored: 1, capacity: 5 },
+    });
+    expect(f.state().passiveProduction[0]).toMatchObject({ remaining: 1, progress: 0.5 });
+    jest.setSystemTime(next);
+    const stale = await f.service.claimProduction('user', before.job!.id);
+    expect(stale.harvestedQuantity).toBe(0);
+    const fresh = await f.service.claimProduction('user', mills(stale)[0].job!.id);
+    expect(fresh.harvestedQuantity).toBe(2);
+  });
+
+  it('does not rewind an offline keeper round after completion or bank pre-upgrade overflow', async () => {
+    const f = fixture();
+    const { park } = f.state();
+    park.level = 20;
+    const plant = building('mill', FEED_FACTORY_TYPE_ID, 14, 3);
+    plant.status = 'UPGRADING';
+    plant.level = 2;
+    plant.completesAt = new Date(AT + 600 * MINUTE);
+    park.buildings.push(plant);
+    await f.service.getResources('user');
+    const next = AT + 655 * MINUTE;
+    const preview = await keeperFactories(f.tx as never, park);
+    expect(preview.ready(next - 1)).toBe(4);
+    expect(preview.ready(next)).toBe(5);
+    jest.setSystemTime(next);
+    expect(await drawKeeperFeed(f.tx as never, park, next, 3)).toMatchObject({ feedSpent: 3 });
+    await settleMill(f, next);
+    expect(mills(await f.service.getResources('user'))[0].passive?.stored).toBe(2);
+    expect(f.state().passiveProduction[0].checkpointAt.getTime()).toBe(next);
+  });
+
+  it('shares the keeper projection across independent mills and respects remaining warehouse space', async () => {
+    const f = fixture();
+    const { park } = f.state();
+    park.level = 35;
+    const second = building('second', FEED_FACTORY_TYPE_ID, 14, 3);
+    second.level = 2;
+    park.buildings.push(second, building('first', FEED_FACTORY_TYPE_ID, 7, 4));
+    await f.service.getResources('user');
+    const at = AT + 330 * MINUTE;
+    jest.setSystemTime(at);
+    const preview = await keeperFactories(f.tx as never, park);
+    expect(preview.ready(at)).toBe(9);
+    const planned = preview.take(at, 6);
+    expect(planned.map((p) => p.quantity)).toEqual([4, 2]);
+    expect(preview.ready(at)).toBe(3);
+    const draw = await drawKeeperFeed(f.tx as never, park, at, 6);
+    expect(draw.harvested).toEqual(planned);
+    expect(f.state().inventory[0]).toMatchObject({ amount: 0, produced: 6 });
+    f.state().inventory[0].amount = 98;
+    jest.setSystemTime(at + 240 * MINUTE);
+    const [a, b] = mills(await f.service.getResources('user'));
+    const ids = [a.job!.id, b.job!.id, a.job!.id];
+    expect(await f.service.harvestSelected(f.tx as never, 'user', ids, true)).toEqual([
+      { material: 'feed', quantity: 2 },
+    ]);
+    const state = await f.service.getResources('user');
+    expect(state.feed?.amount).toBe(100);
+    expect(mills(state).map((m) => m.passive?.stored)).toEqual([2, 5, 0]);
+  });
+
+  it('reserves only the missing meals and rejects a stale manual harvest without losing fractional output', async () => {
+    const f = fixture();
+    const { park } = f.state();
+    park.level = 10;
+    park.buildings.push(building('mill', FEED_FACTORY_TYPE_ID, 14, 3));
+    f.state().passiveProduction.push({
+      buildingId: 'mill',
+      checkpointAt: new Date(AT),
+      progress: 0,
+    });
+    const at = AT + 165 * MINUTE;
+    jest.setSystemTime(at);
+    const mill = (state: ResourcesResponse) =>
+      state.facilities.find(({ typeId }) => typeId === FEED_FACTORY_TYPE_ID)!;
+    const old = mill(await f.service.getResources('user')).job!;
+    expect(old.quantity).toBe(2);
+    f.stock('feed', 1);
+    f.state().inventory[0].produced = 1;
+    const draw = await drawKeeperFeed(f.tx as never, park, at, 2);
+    expect(draw).toMatchObject({ feedSpent: 2, factoryFeedSpent: 1 });
+    expect(f.state().inventory[0]).toMatchObject({ amount: 0, produced: 2 });
+    expect(f.state().passiveProduction[0]).toMatchObject({ remaining: 1, progress: 0.75 });
+    expect(f.tx.storyFlag.createMany).toHaveBeenCalledWith({
+      data: [{ userId: 'user', flagId: FEED_FACTORY_FIRST_HARVEST_FLAG, value: true }],
+      skipDuplicates: true,
+    });
+    const stale = await f.service.claimProduction('user', old.id);
+    expect(stale.harvestedQuantity).toBe(0);
+    expect(mill(stale).passive).toMatchObject({
+      stored: 1,
+      nextReadyAt: new Date(at + 15 * MINUTE).toISOString(),
+    });
+    const fresh = await f.service.claimProduction('user', mill(stale).job!.id);
+    expect(fresh).toMatchObject({ harvestedQuantity: 1, feed: { amount: 1 } });
+    jest.setSystemTime(at + 15 * MINUTE);
+    expect(mill(await f.service.getResources('user')).passive?.stored).toBe(1);
+    await drawKeeperFeed(f.tx as never, park, Date.now(), 1);
+    expect(f.state().inventory[0].amount).toBe(0);
+    expect(mill(await f.service.getResources('user')).passive?.stored).toBe(1);
+  });
+
+  it('does not borrow from the next round, rewind the factory or bank time past its storage limit', async () => {
+    const f = fixture();
+    const { park } = f.state();
+    park.level = 10;
+    park.buildings.push(building('mill', FEED_FACTORY_TYPE_ID, 14, 3));
+    f.state().passiveProduction.push({
+      buildingId: 'mill',
+      checkpointAt: new Date(AT),
+      progress: 0,
+    });
+    const at = AT + 350 * MINUTE;
+    const draw = (time: number, quantity: number) =>
+      drawKeeperFeed(f.tx as never, park, time, quantity);
+    expect(await draw(at, 3)).toMatchObject({ factoryFeedSpent: 3 });
+    expect(await draw(at - 1, 1)).toMatchObject({ factoryFeedSpent: 0 });
+    expect(await draw(at, 3)).toMatchObject({ factoryFeedSpent: 1 });
+    expect(await draw(at + 60 * MINUTE - 1, 1)).toMatchObject({ factoryFeedSpent: 0 });
+    expect(await draw(at + 60 * MINUTE, 1)).toMatchObject({ factoryFeedSpent: 1 });
+    expect(f.state().inventory[0]).toMatchObject({ amount: 0, produced: 5 });
   });
 
   it('builds at the trial price, caps free output at four and only counts a successful harvest', async () => {
@@ -987,7 +1298,7 @@ describe('ordinary resources and production transactions', () => {
   });
 });
 
-it('enforces Nadia and completed research lot limits while preserving unit cost and time', async () => {
+it('discounts Nadia’s first wood order independently of completed lot research', async () => {
   jest.useFakeTimers().setSystemTime(AT);
   try {
     const f = fixture();
@@ -1009,7 +1320,7 @@ it('enforces Nadia and completed research lot limits while preserving unit cost 
     expect(f.state().jobs[0]).toMatchObject({
       lots: 5,
       quantity: 100,
-      costGold: 1000,
+      costGold: 900,
       readyAt: new Date(AT + 1501_000),
     });
   } finally {
@@ -1040,6 +1351,44 @@ it('rounds the whole production order after completed processing research and re
       costGold: 600,
       readyAt: new Date(AT + 664_000),
     });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('starts the wood speed bonus at 20 and applies passive steel speed only to time after 35', async () => {
+  const park = {
+    leaderId: 'nadia',
+    level: 35,
+    growthClaims: [{ claimedAt: new Date(AT + 300000) }],
+  };
+  const metal = { material: 'metal' as const, batchSeconds: 600 };
+  expect(nadiaBatchSeconds(metal, { ...park, level: 34 })).toBe(600);
+  expect(nadiaBatchSeconds(metal, park)).toBe(540);
+  expect(nadiaBatchSeconds({ ...metal, material: 'fuel' }, park)).toBe(600);
+  const result = projectPassiveProduction(
+    { checkpointAt: new Date(AT), progress: 0 },
+    new Date(AT + 570000),
+    [],
+    (_batch, _processing, at) => ({
+      capacityLots: 4,
+      intervalMs: 1000 * nadiaBatchSeconds(metal, park, at),
+    }),
+    AT + 300000,
+  );
+  expect(result.storedLots).toBe(1);
+  expect(result.progress).toBeCloseTo(0);
+  expect(result.nextReadyAt).toEqual(new Date(AT + 1110000));
+  jest.useFakeTimers().setSystemTime(AT);
+  try {
+    const f = fixture();
+    Object.assign(f.state().park, { leaderId: 'nadia', level: 20 });
+    const quote = (await f.service.getResources('user')).facilities.find(
+      (row) => row.building?.id === 'lumber',
+    )!.recipe;
+    expect(quote).toMatchObject({ batchCost: 180, batchSeconds: 270 });
+    await f.service.startProduction('user', 'lumber', 2);
+    expect(f.state().jobs[0]).toMatchObject({ costGold: 360, readyAt: new Date(AT + 540000) });
   } finally {
     jest.useRealTimers();
   }

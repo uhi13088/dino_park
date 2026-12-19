@@ -77,14 +77,21 @@ export class GuestFacilityVisits {
     });
   }
 
-  offer(choices: readonly GuestFacilityStop[], ticket: number, at: number, visitSeconds: number) {
+  offer(
+    choices: readonly GuestFacilityStop[],
+    ticket: number,
+    at: number,
+    visitSeconds: number,
+    timetable?: ReadonlyMap<string, number>,
+  ) {
     if (!choices.length) return;
     this.turns.eligible = (this.turns.eligible + 1) % 4;
     if (this.turns.eligible) return;
     for (let i = 0; i < choices.length; i++) {
       const index = (this.turns.cursor + i) % choices.length;
       const stop = choices[index];
-      const arrives = at + (1 + stop.distance) * 2000;
+      const arrives = timetable ? timetable.get(stop.building) : at + (1 + stop.distance) * 2000;
+      if (arrives === undefined) continue;
       const leaves = arrives + 12000;
       if (
         leaves > at + visitSeconds * 1000 ||
@@ -105,7 +112,7 @@ export class GuestFacilityVisits {
       });
       this.changed = true;
       this.turns.cursor = (index + 1) % choices.length;
-      break;
+      return { arrives, leaves, stop };
     }
   }
 

@@ -78,7 +78,10 @@ export default function ParkGrowthRoutesPanel({
       <div className="park-growth__route-list">
         <article className="park-growth__route" aria-labelledby="park-growth-route-operations">
           <h3 id="park-growth-route-operations">운영 경로</h3>
-          <p className="park-growth__detail">공룡을 배치하고 관람길을 연결하면 전시가 열려요.</p>
+          <p className="park-growth__detail">
+            공룡을 배치하고 관람길을 연결하세요. 관람 동선을 연구해 손님이 더 빨리 나가면 목표
+            인원도 줄어요.
+          </p>
           <dl className="park-growth__route-counts">
             <div>
               <dt>연결된 운영 전시</dt>

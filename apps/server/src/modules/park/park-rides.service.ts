@@ -19,10 +19,28 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertParkBuilderSlot } from '../building/building-upgrade.logic';
 import { ResourcesService } from '../resources/resources.service';
-import { activeAt, admissionResearch, admissionSnapshot } from './park-admission.logic';
+import { policyPlan } from './policy-types';
+import { rideWalkingEstimate, walkingGraph } from './policy-traffic-course';
+import {
+  activeAt,
+  admissionDiagnosis,
+  admissionResearch,
+  admissionSnapshot,
+} from './park-admission.logic';
 import { ParkOperationsService } from './park-operations.service';
 import { assertNormalParkOperation } from './park-recovery.state';
-import { hasRideVenueRoad, rideBuildingReceiptId, rideDinosaurIssue } from './park-rides.logic';
+import {
+  loadRideTraining,
+  saveRideTraining,
+  trainingView,
+  type RideTraining,
+} from './park-ride-training';
+import {
+  candidateForRide,
+  hasRideVenueRoad,
+  rideBuildingReceiptId,
+  rideDinosaurIssue,
+} from './park-rides.logic';
 
 type Transaction = Prisma.TransactionClient;
 type RideInput = { dinosaurId: string; positionX: number; positionY: number };
@@ -34,7 +52,9 @@ const rideParkInclude = {
   technologyResearch: admissionResearch,
   rideVenues: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
 } satisfies Prisma.ParkInclude;
-type RidePark = Prisma.ParkGetPayload<{ include: typeof rideParkInclude }>;
+type RidePark = Prisma.ParkGetPayload<{ include: typeof rideParkInclude }> & {
+  training: RideTraining;
+};
 
 function assertMateo(park: RidePark) {
   if (park.leaderId !== 'mateo')
@@ -78,6 +98,32 @@ export class ParkRidesService {
       if (park.leaderId) throw new ConflictException('이 파크의 리더는 이미 선택했어요.');
       await tx.park.update({ where: { id: park.id }, data: { leaderId, leaderSelectedAt: now } });
       return this.response(tx, { ...park, leaderId, leaderSelectedAt: now }, now);
+    });
+  }
+
+  train(userId: string, dinosaurId: string) {
+    return this.withPark(userId, async (tx, park, now) => {
+      assertMateo(park);
+      const dinosaur = park.dinosaurs.find((d) => d.id === dinosaurId);
+      if (!dinosaur) throw new NotFoundException('보유한 공룡을 골라주세요.');
+      const state = park.training;
+      if (state.completed.includes(dinosaurId) || state.active?.dinosaurId === dinosaurId)
+        return this.response(tx, park, now);
+      assertNormalParkOperation(park);
+      const at = now.getTime();
+      const plan = trainingView(park, admissionSnapshot(park, at), dinosaur, at, state);
+      if (plan?.status !== 'available')
+        throw new BadRequestException(plan?.reason ?? '훈련 대상이 아닌 공룡이에요.');
+      await this.resources.spendGold(
+        tx,
+        userId,
+        plan.gold,
+        '체험관 탑승 훈련',
+        'ride-train:' + dinosaurId,
+      );
+      state.active = { dinosaurId, remainingMs: plan.seconds * 1000 };
+      await saveRideTraining(tx, park, state);
+      return this.response(tx, park, now);
     });
   }
 
@@ -129,7 +175,13 @@ export class ParkRidesService {
       const snapshot = admissionSnapshot(placedPark, now.getTime());
       if (!hasRideVenueRoad(preview, snapshot))
         throw new BadRequestException('입구와 이어진 관람길의 옆 칸에 체험관을 지어주세요.');
-      const issue = rideDinosaurIssue(placedPark, snapshot, dinosaur, now.getTime());
+      const issue = rideDinosaurIssue(
+        placedPark,
+        snapshot,
+        dinosaur,
+        now.getTime(),
+        park.training.completed,
+      );
       if (issue) throw new BadRequestException(issue);
       const building = await tx.building.create({
         data: {
@@ -188,7 +240,13 @@ export class ParkRidesService {
         if (!dinosaur || dinosaur.speciesId !== venue.speciesId)
           throw new BadRequestException('이 체험관에 등록된 종과 같은 보유 공룡을 선택해주세요.');
         const at = now.getTime();
-        const issue = rideDinosaurIssue(park, admissionSnapshot(park, at), dinosaur, at);
+        const issue = rideDinosaurIssue(
+          park,
+          admissionSnapshot(park, at),
+          dinosaur,
+          at,
+          park.training.completed,
+        );
         if (issue) throw new BadRequestException(issue);
       }
       const updated = await tx.parkRideVenue.update({
@@ -221,7 +279,7 @@ export class ParkRidesService {
     return this.prisma.$transaction(async (tx) => {
       const { settledAt } = await this.operations.settleInTransaction(tx, userId, true);
       const park = await tx.park.findUniqueOrThrow({ where: { userId }, include: rideParkInclude });
-      return use(tx, park, settledAt);
+      return use(tx, { ...park, training: await loadRideTraining(tx, park) }, settledAt);
     });
   }
 
@@ -234,7 +292,7 @@ export class ParkRidesService {
     const snapshot = admissionSnapshot(park, at);
     const buildings = new Map(park.buildings.map((building) => [building.id, building]));
     const dinosaurs = park.dinosaurs.flatMap((dinosaur) => {
-      const info = getRideSpecies(dinosaur.speciesId);
+      const info = candidateForRide(dinosaur);
       if (!info) return [];
       return [
         {
@@ -243,14 +301,33 @@ export class ParkRidesService {
           speciesName: info.name,
           name: dinosaur.nickname || info.name,
           ticketGold: info.ticketGold,
-          unavailableReason: rideDinosaurIssue(park, snapshot, dinosaur, at),
+          training: trainingView(park, snapshot, dinosaur, at, park.training),
+          unavailableReason: rideDinosaurIssue(
+            park,
+            snapshot,
+            dinosaur,
+            at,
+            park.training.completed,
+          ),
         },
       ];
     });
+    const policy = policyPlan(park.growthJournal);
+    const routing =
+      policy.active.includes(38) && park.rideVenues.length
+        ? {
+            rows: admissionDiagnosis(snapshot, undefined, at).exhibits,
+            graph: walkingGraph(snapshot),
+          }
+        : null;
     const venues = park.rideVenues.flatMap((venue) => {
       const building = buildings.get(venue.buildingId);
-      const info = getRideSpecies(venue.speciesId);
-      if (!building || !info) return [];
+      if (!building) return [];
+      const species = dinosaurs.find((d) => d.speciesId === venue.speciesId);
+      const info = getRideSpecies(venue.speciesId) ?? {
+        name: species?.speciesName ?? '미배정',
+        ticketGold: species?.ticketGold ?? 0,
+      };
       const dinosaur = dinosaurs.find(({ id }) => id === venue.dinosaurId);
       const active = activeAt(building, at);
       const unavailableReason = venueUnavailableReason(
@@ -271,6 +348,17 @@ export class ParkRidesService {
           positionY: building.positionY,
           status: active ? ('ACTIVE' as const) : ('CONSTRUCTING' as const),
           enabled: venue.enabled,
+          ...(routing &&
+            active &&
+            venue.enabled && {
+              walkingRoute: rideWalkingEstimate(
+                snapshot,
+                routing.rows,
+                routing.graph,
+                building.id,
+                policy.manual,
+              ),
+            }),
           unavailableReason,
           completesAt: active ? null : (building.completesAt?.toISOString() ?? null),
           nextAvailableAt: venue.nextAvailableAt?.toISOString() ?? null,
@@ -285,6 +373,9 @@ export class ParkRidesService {
     return {
       leaderId: isParkLeaderId(park.leaderId) ? park.leaderId : null,
       parkLevel: park.level,
+      interestedPerHour: snapshot.isRecovery
+        ? 0
+        : Math.floor((snapshot.visitorsPerMinute * 60 * PARK_DINOSAUR_RIDES.interestPercent) / 100),
       gold,
       venueLimit: getParkRideSlotLimit(park.level),
       nextVenueLevel: getNextParkRideSlotLevel(park.level),

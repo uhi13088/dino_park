@@ -24,6 +24,7 @@ describe('지정 하이브리드 합성 견적', () => {
           recipe: getSynthesisRecipe('ankylodocus'),
           availableRecipeIds: ['ankylodocus'],
           gold: 24000,
+          leaderGoldSaved: 180,
           attempt: 1,
           successChance: 0.5,
           guaranteedAttempt: 5,
@@ -48,6 +49,7 @@ describe('지정 하이브리드 합성 견적', () => {
         </MemoryRouter>,
       );
       expect(screen.getByText(hint)).toBeVisible();
+      expect(screen.getByText(/이네스 180골드 절약/)).toBeVisible();
     },
   );
 });

@@ -1,3 +1,5 @@
+import type { StaffPlan } from './park-staff.types';
+
 export const ICE_CREAM_STALL_UNLOCK_LEVEL = 10;
 export const ICE_CREAM_STALL_ID = 'amenity-ice-cream-shop';
 
@@ -17,6 +19,11 @@ export interface ParkIceCreamServiceResponse {
   mainRoadStopSeconds: number;
   cleaner: {
     revision: number;
+    employed?: boolean;
+    staffing?: StaffPlan;
+    hourlyGold?: number;
+    legacyBooking?: boolean;
+    /** Compatibility quote for a prepaid period. Never debited on hire. */
     gold: number;
     hours: number;
     activeUntil: string | null;

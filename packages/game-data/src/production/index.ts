@@ -1,5 +1,27 @@
 import type { EarlyResourceMaterial, ResourceProductionRecipe } from '@dino-park/shared';
 
+import feedLevels from './feed-factory.generated.json';
+
+// One row per completed rank. Regenerate from the guide with
+// python3 docs/models/render_feed_factory.py --write
+export const FEED_FACTORY_UNLOCK_LEVELS = [5, 20, 35] as const;
+export const FEED_FACTORY_MAX_LEVEL = feedLevels.length;
+export const FEED_FACTORY_CONSTRUCTION = feedLevels[0];
+
+export function getFeedFactoryLimit(parkLevel: number) {
+  return FEED_FACTORY_UNLOCK_LEVELS.filter((level) => level <= parkLevel).length;
+}
+
+export function getFeedFactoryStats(level: number) {
+  const rank = Math.max(1, Math.min(Math.floor(level) || 1, FEED_FACTORY_MAX_LEVEL));
+  const { batchSeconds, maxLots } = feedLevels[rank - 1];
+  return { batchSeconds, maxLots };
+}
+
+export function getFeedFactoryUpgrade(targetLevel: number) {
+  return targetLevel >= 2 ? feedLevels[targetLevel - 1] : undefined;
+}
+
 /** Runtime numeric owner for the first ordinary-resource flow. */
 export const EARLY_RESOURCE_CAPACITY = 100;
 export const FUEL_DEPOT_TYPE_ID = 'production-fuel-depot';
@@ -71,8 +93,7 @@ export const EARLY_PRODUCTION_RECIPES: Array<
     material: 'feed',
     batchQuantity: 1,
     batchCost: 0,
-    batchSeconds: 3600,
-    maxLots: 4,
+    ...getFeedFactoryStats(1),
   },
   {
     buildingTypeId: FUEL_DEPOT_TYPE_ID,

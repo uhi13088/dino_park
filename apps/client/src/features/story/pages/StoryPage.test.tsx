@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { getChapterById } from '@dino-park/game-data';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import StoryPage from './StoryPage';
 
@@ -20,6 +21,12 @@ vi.mock('@/api/queries', () => ({
   useStoryChapters: () => ({
     isPending: false,
     data: [
+      {
+        chapter: { id: 'chapter-1', order: 1, titleKo: '새로운 시작', totalScenes: 3 },
+        isUnlocked: true,
+        isStarted: true,
+        isCompleted: false,
+      },
       {
         chapter: { id: 'chapter-3', order: 3, titleKo: '첫 실험', totalScenes: 6 },
         isUnlocked: true,
@@ -82,6 +89,49 @@ beforeEach(() => {
 });
 
 describe('story handoff', () => {
+  it.each([
+    ['admission', 0, '파크 운영 보기', '/park?returnChapter=chapter-1&panel=operations'],
+    ['platform', 0, '관람대 확인하기', '/park?returnChapter=chapter-1&panel=operations'],
+    [
+      'scout',
+      1,
+      '초원 조사하기',
+      '/exploration?returnChapter=chapter-1&mission=first-iguanodon-v1',
+    ],
+    ['hatch', 1, '첫 알 확인하기', '/exploration?returnChapter=chapter-1&hatch=iguanodon'],
+    ['place', 1, '파크 운영 보기', '/park?returnChapter=chapter-1&panel=operations'],
+  ] as const)(
+    'opens the real task for %s without advancing a blocked scene',
+    async (firstStep, sceneIndex, label, href) => {
+      mocks.start.mockResolvedValue({
+        currentScene: getChapterById('chapter-1')!.scenes[sceneIndex],
+        requirement: { message: '다음 목표', firstStep, missionId: 'first-iguanodon-v1' },
+      });
+      const { container } = render(
+        <MemoryRouter initialEntries={['/story?chapter=chapter-1']}>
+          <StoryPage />
+        </MemoryRouter>,
+      );
+      await screen.findByRole('region', { name: '1장 새로운 시작' });
+      const jump = screen.queryByRole('button', { name: '대사 넘기기' });
+      if (jump) fireEvent.click(jump);
+      expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', href);
+      if (sceneIndex === 1) {
+        expect(container.querySelector('img')?.src).toContain(
+          firstStep === 'scout'
+            ? 'jin-and-para.webp'
+            : firstStep === 'place'
+              ? 'hatchling.webp'
+              : 'nest.webp',
+        );
+      }
+      expect(mocks.advance).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: '목록' }));
+      expect(screen.getByRole('button', { name: /1장 새로운 시작/ })).toBeEnabled();
+      expect(mocks.start).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('sends chapter 3 players with a missing first result to restoration', async () => {
     mocks.firstSynthesis.mockReturnValue({
       data: { firstExhibition: 'needs-restore', job: { exhibitedAt: null } },

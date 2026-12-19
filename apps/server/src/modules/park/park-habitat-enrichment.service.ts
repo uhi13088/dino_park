@@ -1,3 +1,8 @@
+import { cancelLegacyBooking, duties } from './park-duty';
+import { keeperCount, keeperPlan } from './park-keeper-staff';
+import { globalKeeperPlan } from './park-keeper-roster';
+import { nextKeeperAppointment } from './design-keeper';
+import { shiftGold, staffHourlyGold } from './park-leader-effects';
 import { support, teamOf, teamInclude } from '../great-figure/figure-support';
 import {
   BadRequestException,
@@ -70,7 +75,20 @@ export class ParkHabitatEnrichmentService {
       const { settledAt } = await this.operations.settleInTransaction(tx, userId, true);
       const { park, habitat, gold, stock, state } = await this.read(tx, userId, habitatId);
       this.checkRevision(state, draft?.revision);
-      return this.show(park, habitat, state, settledAt.getTime(), gold, draft?.props, stock);
+      const result = this.show(
+        park,
+        habitat,
+        state,
+        settledAt.getTime(),
+        gold,
+        draft?.props,
+        stock,
+      );
+      if (result.keeper.activeUntil)
+        result.keeper.legacyBooking = (await duties(tx, userId)).some(
+          (row) => row.id === habitatId && row.status === 'pending',
+        );
+      return result;
     });
   }
 
@@ -126,7 +144,14 @@ export class ParkHabitatEnrichmentService {
     });
   }
 
-  assignKeeper(userId: string, habitatId: string, revision: number) {
+  assignKeeper(
+    userId: string,
+    habitatId: string,
+    revision: number,
+    employed?: boolean,
+    targetCount?: number,
+    cancellationOnly = false,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const { settledAt, recoveryOpening } = await this.operations.settleInTransaction(
         tx,
@@ -135,25 +160,86 @@ export class ParkHabitatEnrichmentService {
       );
       const { park, habitat, gold, state } = await this.read(tx, userId, habitatId);
       const at = settledAt.getTime();
-      if ((keeperEndsAt(state) ?? 0) > at) return this.show(park, habitat, state, at, gold);
-      assertNormalParkOperation({ recoveryOpening });
-      this.checkRevision(state, revision);
+      const old = state.keeper;
+      const end = keeperEndsAt(state) ?? 0;
+      const prepaidUntil = old?.employed ? (old.prepaidUntil ?? 0) : end;
+      const paid = prepaidUntil > at && old;
+      const count = keeperCount(old);
+      if (cancellationOnly && (count || employed !== false || targetCount !== undefined))
+        throw new BadRequestException('운영의 직원 관리에서 사육사 수를 조절해주세요.');
       if (
-        !park.dinosaurs.some(
-          (dino) => dino.isInPark && contains(habitat, { x: dino.positionX, y: dino.positionY }),
-        )
+        (employed !== undefined && typeof employed !== 'boolean') ||
+        (targetCount !== undefined &&
+          (employed !== undefined || !Number.isSafeInteger(targetCount) || targetCount < 0))
       )
-        throw new BadRequestException('공룡을 배치한 뒤 사육사를 맡겨주세요.');
-      await this.resources.spendGold(tx, userId, KEEPER_SHIFT.gold, '초원 사육사 12시간 근무');
-      const lastReport = state.keeper?.report ?? state.lastReport;
-      const saved = {
+        throw new BadRequestException('변경할 사육사 인원을 다시 확인해주세요.');
+      if (targetCount === undefined && !!old?.employed === (employed ?? true)) {
+        // A legacy hire request is idempotent and must not change the size of an existing team.
+        if (!employed && paid && count === 0) {
+          this.checkRevision(state, revision);
+          await cancelLegacyBooking(tx, userId, habitatId);
+        }
+        return this.show(park, habitat, state, at, gold);
+      }
+      this.checkRevision(state, revision);
+      const next = targetCount ?? (employed === false ? 0 : 1);
+      if (Math.abs(next - count) !== 1)
+        throw new BadRequestException('사육사는 한 번에 한 명씩 조절해주세요.');
+      if (next > count) {
+        assertNormalParkOperation({ recoveryOpening });
+        const residents = park.dinosaurs.filter(
+          (dino) => dino.isInPark && contains(habitat, { x: dino.positionX, y: dino.positionY }),
+        );
+        const plan = keeperPlan(residents, old, at);
+        if (!plan.recommended)
+          throw new BadRequestException('공룡을 배치한 뒤 사육사를 고용해주세요.');
+        if (next > plan.recommended)
+          throw new BadRequestException(
+            paid
+              ? '선결제 근무가 끝나면 추가로 고용할 수 있어요.'
+              : '현재 사육사로 이 초원의 모든 공룡을 돌볼 수 있어요.',
+          );
+      }
+      await cancelLegacyBooking(tx, userId, habitatId);
+      const completedShiftAt =
+        state.completedShiftAt ??
+        (old && end <= at
+          ? end
+          : state.lastReport
+            ? Date.parse(state.lastReport.completedAt) || at
+            : 0);
+      const saved: HabitatEnrichmentState = {
         ...state,
         revision: state.revision + 1,
-        keeper: { startedAt: at, usesSharedFeed: true },
-        ...(lastReport && { lastReport }),
+        completedShiftAt,
       };
+      if (old?.employed && next > 0) {
+        // A change in team size never restarts a patrol or clears a completed meal.
+        saved.keeper = { ...old, count: next };
+      } else if (paid) {
+        // Retain the paid patrol, including its timestamp and result, across toggles.
+        saved.keeper = {
+          ...paid,
+          employed: next > 0,
+          count: next,
+          prepaidUntil,
+          ...(next > 0 && { hiredAt: at, allowance: 0, usesSharedFeed: true }),
+        };
+      } else {
+        if (old?.report) saved.lastReport = old.report;
+        if (next > 0)
+          saved.keeper = {
+            count: next,
+            startedAt: at,
+            hiredAt: at,
+            employed: true,
+            usesSharedFeed: true,
+            allowance: 0,
+          };
+        else delete saved.keeper;
+      }
       await this.write(tx, habitatId, saved);
-      return this.show(park, habitat, saved, at, gold - KEEPER_SHIFT.gold);
+      return this.show(park, habitat, saved, at, gold);
     });
   }
 
@@ -273,7 +359,12 @@ export class ParkHabitatEnrichmentService {
       issues.push(`목재 ${priceMaterials.wood - stock.wood}개가 부족해요.`);
     if (priceMaterials.stone > stock.stone)
       issues.push(`석재 ${priceMaterials.stone - stock.stone}개가 부족해요.`);
-    const endsAt = keeperEndsAt(state);
+    const endsAt = state.keeper?.employed ? state.keeper.prepaidUntil : keeperEndsAt(state);
+    const home = { ...habitat, habitatEnrichment: state as unknown as Prisma.JsonValue };
+    const world = { ...park, buildings: park.buildings.map((b) => (b.id === home.id ? home : b)) };
+    const due = nextKeeperAppointment(world, home, at)?.at;
+    const { staffing } = globalKeeperPlan(world, at);
+    const report = state.keeper?.report;
     return {
       habitatId: habitat.id,
       gold,
@@ -287,11 +378,19 @@ export class ParkHabitatEnrichmentService {
       before,
       after,
       keeper: {
-        gold: KEEPER_SHIFT.gold,
+        employed: endsAt && endsAt > at ? !!state.keeper?.employed : staffing.count > 0,
+        staffing,
+        hourlyGold: staffHourlyGold(park, 'keeper'),
+        gold: shiftGold(park, 'keeper', KEEPER_SHIFT.gold),
         hours: KEEPER_SHIFT.hours,
-        feedGoldPerShortage: FEEDING_GOLD_COST,
+        feedGoldPerShortage:
+          state.keeper && !state.keeper.employed && endsAt && endsAt > at ? FEEDING_GOLD_COST : 0,
+        nextRoundAt: due ? new Date(due).toISOString() : null,
         activeUntil: endsAt && endsAt > at ? new Date(endsAt).toISOString() : null,
-        report: state.keeper?.report ?? state.lastReport ?? null,
+        report:
+          report && (!state.lastReport || report.completedAt >= state.lastReport.completedAt)
+            ? report
+            : (state.lastReport ?? null),
       },
     };
   }

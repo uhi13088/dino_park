@@ -22,7 +22,7 @@ MATERIALS = ('wood', 'stone', 'metal', 'feed')
 MISSIONS = {r['id']: r for r in building.table('missions')}
 EARLY_XP = {r['id']: int(r['amount']) for r in building.table('xp')}
 PRICES = {row['material']: int(row['buy']) for row in building.PROD.values()}
-AUTOMATIC_PRODUCERS = {'metalshop': ('metal', 3), 'feedmill': ('feed', 4)}
+AUTOMATIC_PRODUCERS = {'metalshop': ('metal', 3), 'feedmill': ('feed', None)}
 MANUAL_PRODUCERS = {row['material']: bid for bid, row in building.PROD.items() if bid in ('lumber', 'quarry')}
 CARE = (ROOT / 'packages/shared/src/constants/balance.constants.ts').read_text()
 START = (ROOT / 'packages/game-data/src/starter/index.ts').read_text()
@@ -205,6 +205,12 @@ class Week:
                 self.stock[name] += payload
                 self.day['produced'][name] += payload
             elif kind == 'build':
+                if name == 'feedmill' and payload > 1:
+                    current = self.production_next[name]
+                    previous = building.production(name, self.facilities[name])['seconds']
+                    duration = building.production(name, payload)['seconds']
+                    left = 1 if current is None else max(0, current - self.t) / previous
+                    self.production_next[name] = self.t + round(duration * left)
                 self.facilities[name] = payload
                 if name in AUTOMATIC_PRODUCERS and payload == 1:
                     self.production_next[name] = self.t + building.production(name, payload)['seconds']
@@ -270,7 +276,7 @@ class Week:
             if building_id not in self.facilities:
                 continue
             recipe = building.production(building_id, self.facilities[building_id])
-            capacity = recipe['quantity'] * lots
+            capacity = recipe['quantity'] * (lots or building.FEED_OUTPUT[self.facilities[building_id]][1])
             next_at = self.production_next[building_id]
             if next_at is not None and self.t >= next_at:
                 self.production_stored[material] += recipe['quantity']

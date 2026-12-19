@@ -1,10 +1,10 @@
 import { Navigate, Routes, Route } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
 import MainLayout from '@components/layout/MainLayout';
-import LoadingScreen from '@components/ui/LoadingScreen';
+import TitleScreen from '@components/ui/TitleScreen';
+import HomePage from '@features/park/pages/HomePage';
 
 // Lazy load pages
-const HomePage = lazy(() => import('@features/park/pages/HomePage'));
 const ParkPage = lazy(() => import('@features/park/pages/ParkPage'));
 const ParkSafariPage = lazy(() => import('@features/park/pages/ParkSafariPage'));
 const DinosaurPage = lazy(() => import('@features/dinosaur/pages/DinosaurPage'));
@@ -18,7 +18,7 @@ const GreatFigurePage = lazy(() => import('@features/greatFigure/pages/GreatFigu
 import { ReturningReports } from './features/exploration/components/CollectResults';
 function App() {
   return (
-    <Suspense fallback={<LoadingScreen />}>
+    <Suspense fallback={<TitleScreen />}>
       <ReturningReports />
       <Routes>
         <Route path="/" element={<MainLayout />}>

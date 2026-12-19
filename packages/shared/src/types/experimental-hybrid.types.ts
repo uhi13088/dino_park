@@ -44,6 +44,8 @@ export interface ExperimentalHybridSelection {
 
 export interface ExperimentalHybridStart extends ExperimentalHybridSelection {
   requestId: string;
+  /** One-time permission for the exact higher-grade items on the confirmed quote. */
+  qualityApproval?: string;
 }
 
 export interface ExperimentalHybridMaterial {
@@ -66,6 +68,9 @@ export interface HybridHabitatOption {
 }
 
 export interface ExperimentalHybridQuote {
+  qualityException?: { signature: string; items: string[] };
+  /** Gold already deducted by the leader after technology discounts. */
+  leaderGoldSaved?: number;
   guidance?: HybridGuidanceOdds;
   habitats?: HybridHabitatOption[];
   selection: ExperimentalHybridSelection;

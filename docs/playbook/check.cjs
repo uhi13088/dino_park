@@ -39,7 +39,48 @@ for (const image of ['live-park.png', 'live-gate.png']) {
 // Reconstruct the targets from the published HTML. A dangling entry in the
 // name index must fail even when its owner chapter is still present.
 const { topics, anchors } = data.guide;
-assert.equal(topics.length, 275);
+assert.equal(topics.length, 279);
+const design = topics.find((t) => t.id === 'park-design');
+const workshop = topics.find((t) => t.id === 'design-workshop');
+const programs = topics.find((t) => t.id === 'design-leaders');
+assert(design && workshop && programs, '파크 설계 안내 누락');
+for (let level = 25; level <= 50; level++) {
+  assert(design.html.includes('<tr><td>' + level + '</td>'), '파크 설계 Lv.' + level);
+}
+for (const name of ['알렉스', '미라', '레오', '이네스', '소라', '나디아', '유진', '마테오'])
+  assert(programs.html.includes(name + ' · '), name + ' 운영안 누락');
+assert(programs.html.includes('알렉스는 4.5골드'), '알렉스 사육사 급여');
+const payroll = topics.find((t) => t.html.includes('id="staff"'));
+assert(payroll && ['시간당 유지비에 포함', '소라 3.6골드', '알렉스 4.5골드', '1명 고용', '1명 줄이기', '직원 관리', '모든 초원', '시설관리원', '수의사', '보안요원', '약 5분', '30분간', '고용 해제', '이전 예약'].every((v) => payroll.html.includes(v)), '상시 고용과 급여');
+assert(!topics.some((t) => t.html.includes('다음 근무 한 번 예약')), '구 근무 예약 안내가 남음');
+const grass = topics.find((t) => t.html.includes('id="gb_5dc321045c451fe742943533e0"')).html;
+const shop = topics.find((t) => t.html.includes('id="gb_964980e31c7f1c49f330b09958"')).html;
+assert(grass.includes('시간당 5골드') && grass.includes('시간당 4.5골드') && grass.includes('중형 공룡 5마리') && shop.includes('기본 4골드, 소라는 3.6골드') && shop.includes('두 명이면 60분'), '상시 직원 급여');
+const care = topics.find((t) => t.html.includes('id="care-viewing"'));
+assert(care && care.html.includes('허기 60 이하, 행복 50 이상') && care.html.includes('시간당 최대 20골드'), '돌봄 감점 및 절약 상한');
+assert(grass.includes('공장에서 완성된 사료') && grass.includes('골드를 쓰지 않고'), '사육사 공장 수확 및 추가 지출 금지');
+const mill = topics.find((t) => t.id === 'gb_a31344c0df0c4ff7cabca80755');
+const millCare = topics.find((t) => t.html.includes('id="gb_88476780ec38b9ddb3e36b5fd3"'));
+assert(mill && millCare && millCare.html.includes('Lv.35에 세 번째') && millCare.html.includes('사료 공장 단계별 비용과 생산량'), '사료 공장 증설 안내');
+const millLevels = require('../../packages/game-data/src/production/feed-factory.generated.json');
+assert.equal(millLevels.length, 25);
+for (const { level, batchSeconds, maxLots } of millLevels)
+  assert(mill.html.includes(`${batchSeconds / 60}분마다 1개 · ${maxLots}개 보관`), '사료 공장 생산량 Lv.' + level);
+const firstExhibit = topics.find((t) => t.id === 'first-exhibit').html;
+assert(firstExhibit.includes('46·42·38명') && firstExhibit.includes('65·59·53명'), '관람 동선 연구별 성장 목표');
+assert(topics.find((t) => t.id === 'leaders').html.includes('최단 코스가 125초'), '체험관 동선 진단');
+assert.equal((workshop.html.match(/<tr><td>\d+ · /g) ?? []).length, 11);
+const policyPage = topics.find((topic) => topic.id === 'policies');
+assert(policyPage, '전문가 조언과 운영 정책 누락');
+for (const card of require('../../packages/game-data/src/park-policies.json')) {
+  assert(policyPage.html.includes(card.name + ' · ' + card.mode), card.name);
+  assert(policyPage.html.includes(card.unlock), card.title);
+  for (const copy of [card.heading, card.story, card.quote]) {
+    assert(copy && policyPage.html.includes(copy), card.name + ' 이야기 누락');
+  }
+}
+for (const plans of Object.values(require('../../packages/game-data/src/park-policy-plans.json')))
+  for (const plan of plans) assert(policyPage.html.includes('<td>' + plan.name + '</td>'), plan.name);
 const targets = new Map();
 const links = [];
 const pictures = new Set();
@@ -329,6 +370,14 @@ async function test() {
       console.log(width, routes.length, 'pages', failed.length, 'issues', failed.slice(0, 12));
       if (failed.length) errors.push(...failed.slice(0, 12));
     }
+    await page.goto(new URL('park-levels.html#sora/35', local).href);
+    assert.equal(await page.locator('#people button').count(), 8);
+    assert.equal(await page.locator('#levels button').count(), 26);
+    assert.match(await page.locator('#slots').innerText(), /소라의 운영 정책 6칸/);
+    await page.locator('#people [data-value="mateo"]').click();
+    await page.locator('#levels [data-value="50"]').click();
+    assert.match(await page.locator('#step').innerText(), /섬 대회/);
+    assert.match(await page.locator('#mission').innerText(), /기존 보급 미션/);
     await page.goto(local + '#dino/parasaurolophus');
     await page.waitForSelector('#large');
     assert.equal(await page.evaluate(() => window.BOOK.revision), data.revision);

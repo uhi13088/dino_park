@@ -837,8 +837,13 @@ class GateManifest {
       }
       rider.ticket = ticket;
       const old = rider.stop;
-      let stop = stops.find((s) => s.id === old?.id);
-      if (!stop && !old) {
+      const fixed = ticket.firstStop;
+      let stop = stops.find((s) => s.id === (fixed === undefined ? old?.id : fixed?.exhibitId));
+      if (fixed !== undefined && old?.id !== stop?.id) {
+        rider.stop = undefined;
+        rider.slot = -1;
+      }
+      if (!stop && !old && fixed === undefined) {
         // Attribute each person to a single destination. A shop customer
         // uses their existing ticket instead of adding a second character.
         stop = stops.find((s) => s.shop && s.slots.size < s.capacity);
@@ -929,9 +934,16 @@ class GateManifest {
   private visit(rider: Rider, stop: Stop, ticket: ParkGateVisit) {
     const { passage, slot, releaseAt } = rider;
     const duration = Math.max(1, ticket.leavesAt - releaseAt);
-    const inbound = Math.min(duration * 0.35, stop.arrival.seconds * 1000);
-    const outbound = Math.min(duration * 0.35, stop.departure.seconds * 1000);
-    const elapsed = this.at - releaseAt;
+    const depart = Math.max(releaseAt, ticket.firstStop?.busAt ?? releaseAt);
+    const inbound = ticket.firstStop
+      ? Math.max(0, ticket.firstStop.arrivesAt - depart)
+      : Math.min(duration * 0.35, stop.arrival.seconds * 1000);
+    const outbound = Math.min(
+      duration * 0.35,
+      stop.departure.seconds * 1000,
+      Math.max(0, ticket.leavesAt - depart - inbound - 3000),
+    );
+    const elapsed = Math.max(0, this.at - depart);
     const remaining = ticket.leavesAt - this.at;
     const col = slot % 3;
     const row = Math.floor(slot / 3);

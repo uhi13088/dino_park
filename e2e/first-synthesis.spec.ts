@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIResponse } from '@playwright/test';
 import type { DinosaurCodexResponse, FirstSynthesisState, LoginResponse } from '@dino-park/shared';
 import { isIsolatedParkConfigured, isolatedParkSetup, test } from './isolated-park';
+import { selectTestLeader } from './park-entry-api';
 
 test.skip(!isIsolatedParkConfigured, isolatedParkSetup);
 const api = '/api';
@@ -41,6 +42,7 @@ test('first synthesis debits once, keeps parents, and completes story at a valid
       post(`/dinosaurs/${id}/place`, { positionX, positionY });
 
     expect((await checkState()).available).toBe(false);
+    await selectTestLeader(request, headers);
     await data(await post('/parks/me/starter'));
     const starter = await prisma.dinosaur.findFirstOrThrow({
       where: { parkId, speciesId: 'parasaurolophus' },

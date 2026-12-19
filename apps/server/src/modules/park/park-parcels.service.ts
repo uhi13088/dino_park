@@ -78,7 +78,7 @@ function unownedTiles(bounds: ParkParcelBounds, plots: ParkParcelBounds[]) {
   return count;
 }
 
-export function getIslandParcelOffers(park: IslandParcelPark): IslandParkParcelOffer[] {
+export function getIslandParcelOffers(park: IslandParcelPark, credit = 0): IslandParkParcelOffer[] {
   const { gridSizeX, gridSizeY, earlyParcel, islandParcelIds = [] } = park;
   const layout = resolveParkIslandLayout(gridSizeX, gridSizeY, readParkParcelBounds(earlyParcel));
   const originalPlots = getParkOwnedPlots(gridSizeX, gridSizeY, earlyParcel);
@@ -126,7 +126,7 @@ export function getIslandParcelOffers(park: IslandParcelPark): IslandParkParcelO
       region,
       tileCount,
       baseGold,
-      gold,
+      gold: status === 'available' ? Math.max(0, gold - credit) : gold,
       status,
       center,
       ...(unavailableReason && { unavailableReason }),
@@ -198,11 +198,11 @@ export class ParkParcelsService {
       this.assertCurrentGrid(park, request);
       const offerState = await this.firstParcel(tx, park);
       if (offerState?.status === 'purchased')
-        throw new ConflictException('첫 부지를 이미 매입했어요.');
+        throw new ConflictException('첫 부지 혜택을 이미 사용했어요.');
       const offer = offerState?.offers.find(({ id }) => id === request.offerId);
       if (!offer)
         throw new BadRequestException(
-          '유진으로 시작해 Lv.3에 도달하고 이구아노돈을 수령하면 첫 부지를 살 수 있어요.',
+          '유진으로 시작해 Lv.3에 도달하고 이구아노돈을 수령하면 첫 부지를 무료로 받을 수 있어요.',
         );
       const { bounds } = offer;
       const earlyParcel = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
@@ -213,13 +213,7 @@ export class ParkParcelsService {
         earlyParcel,
         park.islandParcelIds,
       );
-      await this.resources.spendGold(
-        tx,
-        userId,
-        PARK_PARCELS.firstParcel.gold,
-        '유진 첫 부지 매입',
-        `park-first-parcel:${park.id}`,
-      );
+      await this.consumeSupport(tx, park);
       const updated = await tx.park.update({
         where: { id: park.id },
         data: {
@@ -284,7 +278,8 @@ export class ParkParcelsService {
         where: { userId },
         include: parcelInclude,
       });
-      const offer = getIslandParcelOffers(park).find(({ id }) => id === parcelId);
+      const credit = (await this.firstParcel(tx, park))?.creditGold ?? 0;
+      const offer = getIslandParcelOffers(park, credit).find(({ id }) => id === parcelId);
       if (offer?.status === 'owned') throw new ConflictException('이미 보유한 부지예요.');
       if (offer?.status !== 'available') {
         throw new BadRequestException(
@@ -306,13 +301,15 @@ export class ParkParcelsService {
         readParkRoadTiles(park.roadLayout) === null
           ? this.existingPaths(park, settledAt.getTime())
           : undefined;
-      await this.resources.spendGold(
-        tx,
-        userId,
-        offer.gold,
-        `파크 부지 매입 · ${offer.name}`,
-        `park-island-parcel:${park.id}:${parcelId}`,
-      );
+      if (credit) await this.consumeSupport(tx, park);
+      if (offer.gold)
+        await this.resources.spendGold(
+          tx,
+          userId,
+          offer.gold,
+          `파크 부지 매입 · ${offer.name}`,
+          `park-island-parcel:${park.id}:${parcelId}`,
+        );
       const updated = await tx.park.update({
         where: { id: park.id },
         data: {
@@ -343,24 +340,40 @@ export class ParkParcelsService {
       throw new ConflictException('부지가 바뀌었어요. 새 경계와 가격을 확인해주세요.');
   }
 
+  // A single marker covers both choices. A plot from before this change
+  // has no marker, so its owner can apply the old purchase price once.
+  private async consumeSupport(tx: Tx, park: ParcelPark) {
+    await tx.storyFlag.create({
+      data: { userId: park.userId, flagId: 'yujin-support:' + park.id, value: true },
+    });
+  }
+
   private async firstParcel(tx: Tx, park: ParcelPark): Promise<ParkParcelsResponse['firstParcel']> {
     if (park.leaderId !== 'yujin') return;
-    const { gold, unlockLevel } = PARK_PARCELS.firstParcel;
+    const { gold: credit, unlockLevel } = PARK_PARCELS.firstParcel;
     const owned = readParkParcelBounds(park.earlyParcel);
-    if (owned) return { status: 'purchased', gold, unlockLevel, offers: [], owned };
-    const receipt =
-      park.level >= unlockLevel &&
-      (await tx.storyFlag.findUnique({
-        where: { userId_flagId: { userId: park.userId, flagId: IGUANODON_CARE_RECEIPT } },
-        select: { value: true },
-      }));
-    const offers = receipt && receipt.value ? earlyOffers(park) : [];
+    const used = await tx.storyFlag.findUnique({
+      where: { userId_flagId: { userId: park.userId, flagId: 'yujin-support:' + park.id } },
+      select: { value: true },
+    });
+    if (used?.value) return { status: 'purchased', gold: 0, unlockLevel, offers: [], owned };
+    const eligible =
+      owned ||
+      (park.level >= unlockLevel &&
+        (
+          await tx.storyFlag.findUnique({
+            where: { userId_flagId: { userId: park.userId, flagId: IGUANODON_CARE_RECEIPT } },
+            select: { value: true },
+          })
+        )?.value);
+    const offers = eligible && !owned ? earlyOffers(park) : [];
     return {
-      status: offers.length ? 'available' : 'locked',
-      gold,
+      status: owned ? 'purchased' : eligible ? 'available' : 'locked',
+      gold: 0,
+      ...(eligible && park.level >= PARK_PARCELS.unlockLevel && { creditGold: credit }),
       unlockLevel,
       offers,
-      owned: null,
+      owned,
     };
   }
 
@@ -369,16 +382,17 @@ export class ParkParcelsService {
       where: { userId: park.userId },
       select: { gold: true },
     });
+    const firstParcel = await this.firstParcel(tx, park);
     return {
       parkLevel: park.level,
       unlockLevel: PARK_PARCELS.unlockLevel,
       gridSizeX: park.gridSizeX,
       gridSizeY: park.gridSizeY,
       gold,
-      firstParcel: await this.firstParcel(tx, park),
+      firstParcel,
       offers: [],
       islandParcelIds: park.islandParcelIds,
-      islandParcels: getIslandParcelOffers(park),
+      islandParcels: getIslandParcelOffers(park, firstParcel?.creditGold),
       branch: branchView(park, park.economySettledAt?.getTime() ?? Date.now()),
     };
   }

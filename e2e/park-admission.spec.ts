@@ -1,5 +1,7 @@
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import { isIsolatedParkConfigured, isolatedParkSetup, test } from './isolated-park';
+import { completePrologue, selectTestLeader } from './park-entry-api';
+import { closeFirstChapterMoment } from './park-entry-ui';
 import type { ParkOperationsResponse, BuildingResponse, DinosaurResponse } from '@dino-park/shared';
 
 test.skip(!isIsolatedParkConfigured, isolatedParkSetup);
@@ -46,6 +48,9 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize({ width: 430, height: 932 });
   const user = await account(request, 'admission-ui');
+  const headers = { Authorization: `Bearer ${user.accessToken}` };
+  await selectTestLeader(request, headers);
+  await completePrologue(request, headers);
   await page.addInitScript((account) => {
     localStorage.setItem('accessToken', account.accessToken);
     localStorage.setItem('refreshToken', account.refreshToken);
@@ -71,6 +76,7 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
   // Font CDN availability must not gate paid-admission or save checks.
   await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
   await page.goto('/park', { waitUntil: 'domcontentloaded' });
+  await closeFirstChapterMoment(page, 'welcome');
   const map = page.getByRole('region', { name: '파크 지도', exact: true });
   await expect(map).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('파크를 준비하고 있어요…', { exact: true })).toBeHidden({
@@ -98,6 +104,7 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
   await page.getByRole('button', { name: '먹이 주기 · 100골드', exact: true }).click();
   await expect(page.getByRole('button', { name: '배불러요', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '관리 패널 닫기', exact: true }).click();
+  await closeFirstChapterMoment(page, 'admission');
   if (await button('운영 패널 닫기').isVisible()) await button('운영 패널 닫기').click();
   await page.getByRole('button', { name: /^건설(?!자)/ }).click();
   await page.getByRole('button', { name: /관람대 잠김.*0\/10명/ }).click();
@@ -114,6 +121,7 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
   await expect(page.getByText(/첫 손님이 배를 타고/)).toBeVisible();
   if (await button('전체 보기').isVisible()) await button('전체 보기').click();
 
+  await closeFirstChapterMoment(page, 'platform');
   await expect(page.getByRole('button', { name: '관람대 짓기', exact: true })).toBeEnabled({
     timeout: 90_000,
   });
@@ -164,6 +172,7 @@ test('paid admission unlocks a previewed, timed and persisted first viewing plat
       intervals: [2000],
     })
     .toBe('ACTIVE');
+  await closeFirstChapterMoment(page, 'scout');
   await expect(
     page.getByRole('heading', { name: '초원에서 두 번째 친구를 찾아요', exact: true }),
   ).toBeVisible({ timeout: 10_000 });
@@ -206,6 +215,7 @@ test('admission rejects invalid opening and preserves existing entrance placemen
 }) => {
   const user = await account(request, 'entrance');
   const headers = { Authorization: `Bearer ${user.accessToken}` };
+  await selectTestLeader(request, headers);
   await request.post('/api/parks/me/starter', { headers });
   const before = (await (await request.get(operationsPath, { headers })).json()).data;
   const open = await request.patch('/api/parks/me/open', { headers, data: { isOpen: true } });

@@ -1,6 +1,7 @@
 import { footprintContains } from '@/game/logic/placement';
 import { HybridHabitats } from '@/features/dinosaur/components/HybridHabitats';
 import { HybridAppearance } from '@/features/dinosaur/components/HybridAppearance';
+import { useDinosaurFeeding } from '@/features/dinosaur/useDinosaurFeeding';
 import {
   AVIARY_ID,
   MARINE_AQUARIUM_TYPE_ID,
@@ -10,6 +11,8 @@ import {
 import { Link } from 'react-router-dom';
 import {
   calculateMiraBuildingGold,
+  calculateMiraBuildingSeconds,
+  getViewingPlatformUpgrade,
   getBuildingById,
   hasEditableHabitatFence,
   getGenericBuildingUpgradeQuote,
@@ -24,9 +27,13 @@ import {
   GOLD_VAULT_ID,
   SECURITY_CENTER_TYPE_ID,
   FUEL_DEPOT_TYPE_ID,
+  FEED_FACTORY_TYPE_ID,
+  getFeedFactoryStats,
+  getRequiredGoldVault,
   isMiraBuildingEligible,
 } from '@dino-park/game-data';
 import {
+  type StaffJob,
   FEEDING_GOLD_COST,
   FIRST_HYBRID_SPECIES_ID,
   HABITAT_ENRICHMENT_UNLOCK_LEVEL,
@@ -56,7 +63,6 @@ import {
 } from '@/game/parkArtwork';
 import {
   useCurrency,
-  useFeedDinosaur,
   useInteractDinosaur,
   useRemoveDinosaurFromPark,
   useUpgradeBuilding,
@@ -73,6 +79,12 @@ import PassiveProductionStatus from './PassiveProductionStatus';
 import ExhibitViewingPanel from './ExhibitViewingPanel';
 import HabitatKeeperPanel from './HabitatKeeperPanel';
 import { useParkHarvest } from './useParkHarvest';
+import {
+  facilityName,
+  feedHarvestAmount,
+  previewFeedUpgrade,
+  productionInterval,
+} from '../feedFactory';
 import { describeEntranceAdmission } from '../entranceAdmissionEstimate';
 import './ParkPanel.css';
 
@@ -96,7 +108,9 @@ interface ParkPanelProps {
   firstSynthesis?: FirstSynthesisState;
   leaderId?: ParkLeaderId | null;
   canReserveMiraProject?: boolean;
+  canChainMiraProject?: boolean;
   resortBuildIssue?: string;
+  onShowStaff?: (job: StaffJob) => void;
   onShowResources: () => void;
   onShowPlatformUpgrade?: () => void;
   onShowProduction?: (buildingId: string) => void;
@@ -117,7 +131,9 @@ export default function ParkPanel({
   firstSynthesis,
   leaderId,
   canReserveMiraProject,
+  canChainMiraProject,
   resortBuildIssue,
+  onShowStaff,
   onShowResources,
   onShowPlatformUpgrade,
   onShowProduction,
@@ -139,7 +155,6 @@ export default function ParkPanel({
   } = useUIStore();
   const { startPlacement, selectEntity } = useGameStore();
   const { data: currency } = useCurrency();
-  const feed = useFeedDinosaur();
   const interact = useInteractDinosaur();
   const withdraw = useRemoveDinosaurFromPark();
   const harvest = useParkHarvest();
@@ -149,6 +164,17 @@ export default function ParkPanel({
     firstSynthesis?.firstExhibition === 'protected' ? firstSynthesis.job?.resultDinosaurId : null;
   const protectedDinosaur = !!dinosaur && dinosaur.id === protectedDinosaurId;
   const freeStarterFeed = !!dinosaur && operations?.starterFeedDinosaurId === dinosaur.id;
+  const feed = useDinosaurFeeding(
+    resources,
+    harvest,
+    freeStarterFeed,
+    recovery?.status === 'active'
+      ? (recovery.loan?.actions.find(
+          ({ kind, id, gold }) =>
+            kind === 'feed' && id === dinosaur?.id && gold === FEEDING_GOLD_COST,
+        )?.coveredGold ?? 0)
+      : 0,
+  );
   const building = buildings.find((item) => item.id === modalData?.buildingId);
   const showDinosaur = activeModal === 'dinosaur_detail' && dinosaur;
   const showBuilding = activeModal === 'building_detail' && building;
@@ -176,9 +202,9 @@ export default function ParkPanel({
       ...(preferredTile && { preferredTile }),
     });
   };
-  const handleFeed = async (id: string) => {
+  const handleFeed = async (id: string, button: HTMLButtonElement) => {
     try {
-      await feed.mutateAsync(id);
+      await feed.submit(id, button);
     } catch (cause) {
       showToast({
         type: 'error',
@@ -230,6 +256,7 @@ export default function ParkPanel({
   const gate =
     mainGate && operations?.entrance?.id === building?.id ? operations?.entrance : undefined;
   const isPlatform = building?.typeId === PARK_ADMISSION.platformTypeId;
+  const isFeedFactory = building?.typeId === FEED_FACTORY_TYPE_ID;
   const isFuelDepot = building?.typeId === FUEL_DEPOT_TYPE_ID;
   const isSecurityCenter = showBuilding && building.typeId === SECURITY_CENTER_TYPE_ID;
   const isAquarium = showBuilding && building.typeId === MARINE_AQUARIUM_TYPE_ID;
@@ -243,12 +270,17 @@ export default function ParkPanel({
   const passiveProduction = production?.passive;
   const hasFenceUpgrade = building && hasHabitatFenceUpgrade(building.typeId);
   const eligibleMiraBuilding = !!building && isMiraBuildingEligible(building.typeId);
-  const reserveUpgrade = !!canReserveMiraProject && eligibleMiraBuilding;
+  const chaining =
+    canChainMiraProject &&
+    eligibleMiraBuilding &&
+    (isConstructing || isUpgrading) &&
+    !building?.reservedUpgradeLevel;
+  const reserveUpgrade = !!chaining || (!!canReserveMiraProject && eligibleMiraBuilding);
   const reservedUntil = building?.startsAt;
   const reserved = reservedUntil && Date.parse(reservedUntil) > Date.now();
   const hasGenericUpgrade =
     hasFenceUpgrade ||
-    building?.typeId === 'production-feed-factory' ||
+    isFeedFactory ||
     (leaderId === 'mira' &&
       eligibleMiraBuilding &&
       !isPlatform &&
@@ -257,7 +289,13 @@ export default function ParkPanel({
       !isAquarium);
   const artworkLevel = building ? getCompletedBuildingArtworkLevel(building) : 1;
   const shownLevel =
-    isAquarium || isAviary || isSecurityCenter || isPlatform || hasFenceUpgrade || mainGate
+    isFeedFactory ||
+    isAquarium ||
+    isAviary ||
+    isSecurityCenter ||
+    isPlatform ||
+    hasFenceUpgrade ||
+    mainGate
       ? artworkLevel
       : building?.level;
   const platformLevel = isPlatform ? artworkLevel : null;
@@ -285,42 +323,59 @@ export default function ParkPanel({
   const upgradeQuote =
     building &&
     buildingType &&
-    (hasGenericUpgrade || entranceUpgrade) &&
-    !isConstructing &&
-    !isUpgrading &&
+    (hasGenericUpgrade || entranceUpgrade || (chaining && isPlatform)) &&
+    (chaining || (!isConstructing && !isUpgrading)) &&
     building.level < buildingType.maxLevel
-      ? (entranceUpgrade ?? getGenericBuildingUpgradeQuote(building.typeId, building.level + 1))
+      ? isPlatform
+        ? getViewingPlatformUpgrade(building.level + 1)
+        : (entranceUpgrade ?? getGenericBuildingUpgradeQuote(building.typeId, building.level + 1))
       : null;
+  const millStats = isFeedFactory ? getFeedFactoryStats(artworkLevel) : undefined;
+  const millUpgrade =
+    isFeedFactory && upgradeQuote
+      ? previewFeedUpgrade(building.level + 1, leaderId, levels, resources)
+      : undefined;
   const habitatUpgrade =
     building && upgradeQuote
       ? {
           targetLevel: building.level + 1,
-          seconds: applyConstructionResearch(levels, 0, upgradeQuote.seconds).seconds,
+          seconds: calculateMiraBuildingSeconds(
+            building.typeId,
+            { leaderId, level: operations?.parkLevel ?? resources?.parkLevel },
+            millUpgrade?.seconds ??
+              applyConstructionResearch(levels, 0, upgradeQuote.seconds).seconds,
+            millUpgrade?.minimumDurationSeconds,
+          ),
           gold:
             building.nextLevelCost ??
+            millUpgrade?.gold ??
             calculateMiraBuildingGold(building.typeId, leaderId, upgradeQuote.gold),
         }
       : null;
   const gold = operations?.gold ?? resources?.gold ?? currency?.gold;
-  const feedBankPayment =
-    recovery?.status === 'active'
-      ? (recovery.loan?.actions.find(
-          ({ kind, id, gold }) =>
-            kind === 'feed' && id === dinosaur?.id && gold === FEEDING_GOLD_COST,
-        )?.coveredGold ?? 0)
-      : 0;
-  const feedInStock = (resources?.feed?.amount ?? 0) > 0;
-  const canAffordFeed =
-    feedInStock || freeStarterFeed || (gold ?? 0) + feedBankPayment >= FEEDING_GOLD_COST;
-  const canEditHabitat =
-    !!onEditHabitat &&
-    !isUpgrading &&
+  const needsFeed =
+    showDinosaur &&
+    dinosaur.isInPark &&
+    dinosaur.hunger > 0 &&
+    !protectedDinosaur &&
+    !dinosaur.isRelief;
+  const canAffordFeed = (gold ?? 0) >= feed.gold;
+  const canManageKeeper =
     building?.typeId === 'habitat-grassland' &&
-    (operations?.parkLevel ?? 0) >= HABITAT_ENRICHMENT_UNLOCK_LEVEL;
+    operations &&
+    operations.parkLevel >= HABITAT_ENRICHMENT_UNLOCK_LEVEL;
+  const canEditHabitat = !!onEditHabitat && !isUpgrading && canManageKeeper;
   const canExpandHabitat =
     !!onExpandHabitat && !isUpgrading && (operations?.parkLevel ?? 0) >= HABITAT_EXPANSION_LEVEL;
   const lacksHabitatUpgradeGold =
     habitatUpgrade && gold !== undefined && gold < habitatUpgrade.gold;
+  const millVault =
+    millUpgrade &&
+    habitatUpgrade &&
+    lacksHabitatUpgradeGold &&
+    habitatUpgrade.gold > (operations?.goldVault?.capacity ?? Infinity)
+      ? getRequiredGoldVault(habitatUpgrade.gold)
+      : undefined;
   const habitatUpgradeError =
     typeof upgrade.variables === 'object' && upgrade.variables.id === building?.id
       ? upgrade.error
@@ -328,13 +383,15 @@ export default function ParkPanel({
   const title = showDinosaur
     ? dinosaur.nickname || name
     : showBuilding
-      ? (buildingType?.nameKo ?? '시설 정보')
+      ? isFeedFactory && production && resources
+        ? facilityName(production, resources.facilities)
+        : (buildingType?.nameKo ?? '시설 정보')
       : showExhibits
         ? '전시 구역'
         : sidePanel === 'dinosaur_list'
           ? '내 공룡'
           : '시설·장식';
-  const result = dinosaur?.isInPark && feed.variables === dinosaur.id ? feed.data : undefined;
+  const result = dinosaur?.isInPark && feed.data?.id === dinosaur.id ? feed.data : undefined;
   const interactionResult = interact.variables === dinosaur?.id ? interact.data : undefined;
   const interactionError = interact.variables === dinosaur?.id ? interact.error : undefined;
   const withdrawing = withdraw.isPending && withdraw.variables === dinosaur?.id;
@@ -501,17 +558,9 @@ export default function ParkPanel({
                       dinosaur.hunger === 0 ||
                       !canAffordFeed
                     }
-                    onClick={() => void handleFeed(dinosaur.id)}
+                    onClick={({ currentTarget }) => void handleFeed(dinosaur.id, currentTarget)}
                   >
-                    {dinosaur.hunger === 0
-                      ? '배불러요'
-                      : feedInStock
-                        ? '먹이 주기 · 사료 1개'
-                        : freeStarterFeed
-                          ? '먹이 주기 · 무료'
-                          : feedBankPayment > 0
-                            ? '먹이 주기 · 복구 대출'
-                            : `먹이 주기 · ${FEEDING_GOLD_COST}골드`}
+                    {dinosaur.hunger === 0 ? '배불러요' : feed.label}
                   </Button>
                 )}
               </div>
@@ -540,20 +589,13 @@ export default function ParkPanel({
             {!dinosaur.isInPark && !protectedDinosaur && !dinosaur.isRelief && (
               <p className="text-xs text-slate-600">먼저 파크에 배치한 뒤 먹이를 주세요.</p>
             )}
-            {!protectedDinosaur && !dinosaur.isRelief && gold !== undefined && !canAffordFeed && (
-              <p className="text-sm text-red-700">
-                먹이를 주려면 {FEEDING_GOLD_COST}골드가 필요해요.
-              </p>
+            {needsFeed && gold !== undefined && !canAffordFeed && (
+              <p className="text-sm text-red-700">먹이를 주려면 {feed.gold}골드가 필요해요.</p>
             )}
-            {dinosaur.hunger > 0 && !feedInStock && !freeStarterFeed && feedBankPayment > 0 && (
+            {needsFeed && feed.bankPayment > 0 && (
               <p className="text-sm text-green-800">
-                은행 결제 {feedBankPayment.toLocaleString('ko-KR')}골드
-                {FEEDING_GOLD_COST > feedBankPayment && (
-                  <>
-                    {' '}
-                    · 내 골드 {(FEEDING_GOLD_COST - feedBankPayment).toLocaleString('ko-KR')}골드
-                  </>
-                )}
+                은행 결제 {feed.bankPayment.toLocaleString('ko-KR')}골드
+                {feed.gold > 0 && <> · 내 골드 {feed.gold.toLocaleString('ko-KR')}골드</>}
               </p>
             )}
           </div>
@@ -591,6 +633,19 @@ export default function ParkPanel({
                       </strong>
                       {' · '}유지비 <strong>{gateStats.maintenanceCost}골드/시간</strong>
                     </p>
+                  ) : millStats ? (
+                    <div className="park-context__capacity">
+                      <p>
+                        {isConstructing && '완공 후 '}사료 1개 생산{' '}
+                        {productionInterval(millStats.batchSeconds)}
+                        {millUpgrade && ' → ' + productionInterval(millUpgrade.batchSeconds)}
+                      </p>
+                      <p>
+                        공장 보관 {millStats.maxLots}개
+                        {millUpgrade && ' → ' + millUpgrade.maxLots + '개'}
+                      </p>
+                      {isUpgrading && <p>Lv.{building.level} 강화 중에도 현재 속도로 생산해요.</p>}
+                    </div>
                   ) : (
                     <p>{buildingType?.description}</p>
                   )}
@@ -630,7 +685,8 @@ export default function ParkPanel({
               <ParkIceCreamStatus
                 key={buildingStall.buildingId}
                 stall={buildingStall}
-                parkGold={operations.gold}
+                initiallyOpen={modalData?.cleaner === true}
+                onManage={onShowStaff && (() => onShowStaff('cleaner'))}
                 onEditRoads={onEditRoads}
               />
             )}
@@ -680,11 +736,12 @@ export default function ParkPanel({
                         parkGold={gold}
                       />
                     )}
-                  {canEditHabitat && (
+                  {canManageKeeper && (
                     <HabitatKeeperPanel
                       key={`keeper-${building.id}`}
                       habitatId={building.id}
-                      parkGold={gold}
+                      initiallyOpen={modalData?.keeper === true}
+                      onManage={onShowStaff && (() => onShowStaff('keeper'))}
                     />
                   )}
                 </div>
@@ -698,6 +755,23 @@ export default function ParkPanel({
               ) : (
                 <FacilityCountdown completesAt={building.completesAt} />
               ))}
+            {building.reservedUpgradeLevel && (
+              <p>완공 후 Lv.{building.reservedUpgradeLevel} 강화 예약됨 · 결제 완료</p>
+            )}
+            {chaining && isPlatform && habitatUpgrade && (
+              <p>
+                완공 후 Lv.{habitatUpgrade.targetLevel}
+                {Object.entries(
+                  getViewingPlatformUpgrade(habitatUpgrade.targetLevel)?.materials ?? {},
+                )
+                  .filter(([, n]) => n)
+                  .map(
+                    ([m, n]) =>
+                      ' · ' + ({ wood: '목재', stone: '석재', metal: '금속' }[m] ?? m) + ' ' + n,
+                  )
+                  .join('')}
+              </p>
+            )}
             {entranceUpgrade && habitatUpgrade && (
               <>
                 <p className="park-context__capacity mt-2">
@@ -729,14 +803,30 @@ export default function ParkPanel({
             {habitatUpgrade && !entranceUpgrade && (
               <p className="park-context__capacity mt-2">
                 <strong>{habitatUpgrade.gold.toLocaleString('ko-KR')}골드</strong> · 공사{' '}
-                <strong>{formatFacilityCountdown(habitatUpgrade.seconds)}</strong>
+                <strong>
+                  {millUpgrade
+                    ? '예상 ' + productionInterval(habitatUpgrade.seconds)
+                    : formatFacilityCountdown(habitatUpgrade.seconds)}
+                </strong>
                 {hasFenceUpgrade &&
                   habitatUpgrade.targetLevel === HABITAT_FENCE_UPGRADE_LEVEL &&
                   ' · 완공 후 울타리 변경'}
               </p>
             )}
+            {millUpgrade && (
+              <p className="text-xs">
+                {millUpgrade.materials
+                  .map(({ name, required }) => name + ' ' + required + '개')
+                  .join(' · ')}
+              </p>
+            )}
+            {millUpgrade?.issue && <p className="text-xs text-amber-900">{millUpgrade.issue}</p>}
             {lacksHabitatUpgradeGold && (
-              <p className="text-xs text-amber-900">강화할 골드가 부족해요.</p>
+              <p className="text-xs text-amber-900">
+                {millVault
+                  ? '강화 비용을 모으려면 파크 금고 Lv.' + millVault.level + '이 필요해요.'
+                  : '강화할 골드가 부족해요.'}
+              </p>
             )}
             {habitatUpgradeError && (
               <p className="text-xs text-red-800" role="alert">
@@ -884,8 +974,12 @@ export default function ParkPanel({
             <ul className="space-y-4" aria-label="보유 시설">
               {buildings.map((item) => {
                 const isViewingPlatform = item.typeId === PARK_ADMISSION.platformTypeId;
+                const mill =
+                  item.typeId === FEED_FACTORY_TYPE_ID &&
+                  resources?.facilities.find((row) => row.building?.id === item.id);
                 const level =
                   isViewingPlatform ||
+                  item.typeId === FEED_FACTORY_TYPE_ID ||
                   isParkEntrance(item.typeId) ||
                   hasHabitatFenceUpgrade(item.typeId)
                     ? getCompletedBuildingArtworkLevel(item)
@@ -904,7 +998,9 @@ export default function ParkPanel({
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">
-                        {getBuildingById(item.typeId)?.nameKo ?? item.typeId}
+                        {mill && resources
+                          ? facilityName(mill, resources.facilities)
+                          : (getBuildingById(item.typeId)?.nameKo ?? item.typeId)}
                       </p>
                       <p className="text-sm text-slate-600">
                         Lv.{level} · ({item.positionX}, {item.positionY})
@@ -915,6 +1011,7 @@ export default function ParkPanel({
                       item.typeId === AVIARY_ID ||
                       item.typeId === MARINE_AQUARIUM_TYPE_ID ||
                       item.typeId === SECURITY_CENTER_TYPE_ID ||
+                      item.typeId === FEED_FACTORY_TYPE_ID ||
                       item.typeId === FUEL_DEPOT_TYPE_ID ||
                       item.typeId === PARK_RESORT.buildingTypeId) && (
                       <Button
@@ -936,9 +1033,11 @@ export default function ParkPanel({
                                 ? '익룡 돔 상세'
                                 : item.typeId === SECURITY_CENTER_TYPE_ID
                                   ? '보안센터 상세'
-                                  : item.typeId === FUEL_DEPOT_TYPE_ID
-                                    ? '연료 보급소 상세'
-                                    : '리조트 상세'}
+                                  : item.typeId === FEED_FACTORY_TYPE_ID
+                                    ? '사료 공장 상세'
+                                    : item.typeId === FUEL_DEPOT_TYPE_ID
+                                      ? '연료 보급소 상세'
+                                      : '리조트 상세'}
                       </Button>
                     )}
                   </li>
@@ -955,7 +1054,10 @@ export default function ParkPanel({
               variant="gold"
               className="park-panel-action--primary"
               disabled={
-                !!lacksHabitatUpgradeGold || !!gateUnlock || missingGateMaterials.length > 0
+                !!lacksHabitatUpgradeGold ||
+                !!millUpgrade?.issue ||
+                !!gateUnlock ||
+                missingGateMaterials.length > 0
               }
               isLoading={upgrade.isPending}
               onClick={() =>
@@ -1002,7 +1104,7 @@ export default function ParkPanel({
                   : '생산 중'
                 : job
                   ? passiveProduction
-                    ? `${job.quantity}개 수확`
+                    ? `${isFeedFactory ? feedHarvestAmount(job, resources?.feed) : job.quantity}개 수확`
                     : '수확'
                   : '생산 준비'}
             </Button>

@@ -24,6 +24,8 @@ export interface ParkVoyage {
 }
 
 export interface ParkGateVisit {
+  /** Omitted for pre-ledger saves. Null means that no safe first stop is available. */
+  firstStop?: { exhibitId: string; arrivesAt: number; busAt?: number } | null;
   departAt: number;
   seat: number;
   enteredAt: number;

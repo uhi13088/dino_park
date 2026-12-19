@@ -19,7 +19,14 @@ function fixture() {
     rideVenues: [] as ParkRideVenue[],
   };
   let gold = 2000;
+  let saved: unknown;
   const tx = {
+    storyFlag: {
+      findMany: jest.fn(async () => (saved ? [{ value: structuredClone(saved) }] : [])),
+      upsert: jest.fn(async ({ update }) => {
+        saved = structuredClone(update.value);
+      }),
+    },
     park: {
       findUniqueOrThrow: jest.fn(async () => ({
         ...park,
@@ -152,4 +159,47 @@ it('cancels an unsettled ride when pausing and keeps the dinosaur rest timer', a
       { enabled: false, currentRideEndsAt: null, nextAvailableAt: nextAvailableAt.toISOString() },
     ],
   });
+});
+
+it('requires individual training and only charges once for a safe, eligible dinosaur', async () => {
+  const { service, park, resources } = fixture();
+  park.leaderId = 'mateo';
+  const dino = park.dinosaurs[0];
+  dino.speciesId = 'muttaburrasaurus';
+  await expect(service.train('owner', dino.id)).rejects.toThrow('Lv.10');
+  park.level = 10;
+  dino.speciesId = 'stegosaurus';
+  await expect(service.train('owner', dino.id)).rejects.toThrow('안장');
+  dino.speciesId = 'muttaburrasaurus';
+  await expect(service.construct('owner', input)).rejects.toThrow('훈련');
+  const state = await service.train('owner', dino.id);
+  expect(state.dinosaurs[0].training).toMatchObject({
+    status: 'training',
+    remainingSeconds: 1800,
+    gold: 300,
+  });
+  dino.hunger = 61;
+  const repeat = await service.train('owner', dino.id);
+  expect(repeat.dinosaurs[0].training?.status).toBe('paused');
+  expect(resources.spendGold).toHaveBeenCalledTimes(1);
+});
+
+it('reports walking time only for operating venues guided by policy 38', async () => {
+  const { service, park } = fixture();
+  park.leaderId = 'mateo';
+  await service.construct('owner', input);
+  const venue = park.rideVenues[0];
+  Object.assign(park.buildings.find((b) => b.id === venue.buildingId)!, {
+    status: 'ACTIVE',
+    completesAt: null,
+  });
+  const policy = { active: [38], paused: false, manual: [] as string[] };
+  Object.assign(park, { growthJournal: { policy } });
+  const route = async () => (await service.get('owner')).venues[0].walkingRoute;
+  expect(await route()).toMatchObject({ shortest: expect.any(Number), visit: 120, total: 1 });
+  policy.manual.push(venue.buildingId);
+  expect(await route()).toBeUndefined();
+  policy.manual = [];
+  policy.paused = true;
+  expect(await route()).toBeUndefined();
 });

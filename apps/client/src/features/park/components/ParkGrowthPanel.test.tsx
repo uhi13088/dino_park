@@ -148,9 +148,11 @@ describe('operation and exploration routes', () => {
 
   it('starts mapping inside the Lv.7 exploration route and exposes the survey on completion', () => {
     const state = routesState(7);
+    state.routes!.operations.targetVisitors = 65;
     mocks.state = state;
     const { rerender } = render(panel(vi.fn(), vi.fn(), vi.fn(), { stage: 7 }));
     const exploration = within(screen.getByRole('article', { name: '탐험 경로' }));
+    expect(screen.getByText('64 / 65명')).toBeVisible();
     expect(exploration.getByText('현장 지도화 Lv.1')).toBeVisible();
     expect(exploration.queryByRole('link', { name: '화석 계곡 재조사' })).not.toBeInTheDocument();
     expect(exploration.getByRole('link', { name: '버려진 연구소 촉매 회수' })).toHaveAttribute(

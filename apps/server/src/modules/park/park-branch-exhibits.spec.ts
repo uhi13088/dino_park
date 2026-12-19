@@ -31,9 +31,9 @@ const resident = { ...dinosaur('second'), positionX: 32, positionY: 15 };
 
 function fixture() {
   const park = world();
+  park.level = 25;
   const main = admissionSnapshot(park, AT);
   const branch = newBranch(remote, road);
-  park.level = 25;
   park.harborService = { branch };
   park.islandParcelIds = [remote];
   park.roadLayout = [...main.pathTiles, ...approach];
@@ -49,7 +49,7 @@ describe('branch exhibits', () => {
     expect(preview).toMatchObject({
       exhibitIds: ['remote'],
       speciesByExhibit: { remote: ['parasaurolophus'] },
-      walkSeconds: { remote: 6 },
+      walkSeconds: { remote: 10 }, // Two 5-second path segments, excluding the booth tile.
       capacity: PARK_ADMISSION.baseCapacity,
     });
     expect(preview.demandPerMinute).toBeGreaterThan(0);
@@ -156,6 +156,7 @@ describe('branch exhibits', () => {
     park.buildings.push(center);
     park.dinosaurs[1].speciesId = 'coelophysis';
     const comparison = world();
+    comparison.level = park.level;
     comparison.buildings.push(center, building('remote', 'habitat-desert', 4, 8));
     comparison.dinosaurs.push({ ...park.dinosaurs[1], positionX: 4, positionY: 8 });
     const normal = admissionSnapshot(comparison, AT).hourlyMaintenance;

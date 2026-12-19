@@ -70,7 +70,7 @@ export function travelTerms(
   const baseSeconds = earlyDnaRepeatTerms(world, mission)?.seconds ?? mission.seconds;
   const seconds = leaderDiscountedAmount(
     scoutTravelSeconds(baseSeconds, scoutAbilities(scout.experience).mobilityLevel),
-    scoutLeaderDurationReduction(world, mission),
+    scoutLeaderDurationReduction(world),
   );
   const gold = scoutPreparationGold(
     mission.gold,

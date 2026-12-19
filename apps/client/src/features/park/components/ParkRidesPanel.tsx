@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ParkRideVenueView, ParkRidesResponse } from '@dino-park/shared';
-import { useUpdateParkRide } from '@/api/queries/parkRides';
+import { PARK_DINOSAUR_RIDES, parkRideProceeds } from '@dino-park/shared';
+import { useUpdateParkRide, useTrainParkRide } from '@/api/queries/parkRides';
 import { useUIStore } from '@/stores';
 import FacilityCountdown from './FacilityCountdown';
 import { ParkIcon } from './ParkHud';
@@ -96,7 +97,10 @@ export default function ParkRidesPanel({
         ))}
       {data && data.leaderId !== 'mateo' && <p>파크 리더가 마테오일 때 이용할 수 있어요.</p>}
       {data?.leaderId === 'mateo' && (
-        <p>탑승 완료 시 접속 중에는 전액, 비접속 중에는 ⅓을 받아요. 1골드 미만은 이월돼요.</p>
+        <p>
+          본점 유료 손님 {100 / PARK_DINOSAUR_RIDES.interestPercent}명 중 1명이 체험을 원해요. 탑승
+          후 운영비를 뺀 수입을 받아요. 비접속 중에는 수입의 ⅓을 받고 소수점은 이월돼요.
+        </p>
       )}
       {data?.leaderId === 'mateo' && focus && (
         <>
@@ -116,12 +120,19 @@ export default function ParkRidesPanel({
               <dd>{number.format(focus.totalRiders)}명</dd>
             </div>
             <div>
-              <dt>누적 체험료</dt>
+              <dt>누적 수입</dt>
               <dd>{gold(focus.totalGold)}</dd>
             </div>
           </dl>
+          <p className="park-rides__hint">
+            한 번 탈 때 운영비 {gold(focus.ticketGold - parkRideProceeds(focus.ticketGold))} · 수입{' '}
+            {gold(parkRideProceeds(focus.ticketGold))}
+          </p>
           {focus.unavailableReason && focus.status === 'ACTIVE' && (
             <p className="park-rides__hint">{focus.unavailableReason}</p>
+          )}
+          {focus.walkingRoute && !focus.unavailableReason && (
+            <WalkingRoute route={focus.walkingRoute} />
           )}
           {focus.status === 'ACTIVE' && (
             <div className="park-rides__manage park-rides__manage--assignment">
@@ -174,7 +185,7 @@ export default function ParkRidesPanel({
               <dd>{number.format(data.totalRiders)}명</dd>
             </div>
             <div>
-              <dt>누적 체험료</dt>
+              <dt>누적 수입</dt>
               <dd>{gold(data.totalGold)}</dd>
             </div>
           </dl>
@@ -190,6 +201,7 @@ export default function ParkRidesPanel({
               ))}
             </ul>
           )}
+          {spareVenue && chosen && <RidePreview data={data} ticket={chosen.ticketGold} />}
           {spareVenue && chosen && (
             <div className="park-rides__manage">
               <label>
@@ -201,7 +213,7 @@ export default function ParkRidesPanel({
                 >
                   {buildCandidates.map(({ id, name, ticketGold }) => (
                     <option key={id} value={id}>
-                      {name} · 체험료 {gold(ticketGold)}
+                      {name} · 수입 {gold(parkRideProceeds(ticketGold))}
                     </option>
                   ))}
                 </select>
@@ -229,6 +241,7 @@ export default function ParkRidesPanel({
                 '전시 중인 공룡이 필요해요. 관람길과 돌봄 상태를 확인해주세요.'}
             </p>
           )}
+          <RideTraining data={data} />
           {!spareVenue && (
             <p className="park-rides__hint">
               {data.nextVenueLevel
@@ -242,11 +255,139 @@ export default function ParkRidesPanel({
   );
 }
 
+function WalkingRoute({ route }: { route: NonNullable<ParkRideVenueView['walkingRoute']> }) {
+  return (
+    <p className="park-rides__hint">
+      38번 · 첫 관람부터 탑승과 정문 귀환까지
+      <br />
+      {route.shortest === null
+        ? '안내할 첫 전시가 없어요. 관람길 연결과 직접 관리 설정을 확인하세요.'
+        : route.feasible === 0
+          ? `걸어서 최소 ${route.shortest}초가 필요해요. 체류 시간이 ${route.visit}초라서 체험관을 정문 쪽으로 옮기거나 길을 줄여야 해요.`
+          : `체류 ${route.visit}초 안에 가능한 첫 전시 ${route.feasible}/${route.total}곳 · 최단 ${route.shortest}초예요. 대기 시간은 별도예요.`}
+    </p>
+  );
+}
+
 function RideVenueSummary({ venue }: { venue: ParkRideVenueView }) {
   const { label, until } = getRideStatus(venue);
   return (
     <span className="park-rides__state">
       {label} {until && <FacilityCountdown completesAt={until} />}
     </span>
+  );
+}
+
+function RidePreview({ data, ticket }: { data: ParkRidesResponse; ticket: number }) {
+  const active = data.venues.filter(
+    (v) => v.enabled && v.status === 'ACTIVE' && !v.unavailableReason,
+  );
+  const hourly = (prices: number[]) => {
+    const riders = Math.min(
+      data.interestedPerHour,
+      Math.floor(3600 / (data.rideSeconds + data.restSeconds)) * prices.length,
+    );
+    const income = prices.length
+      ? Math.round(
+          (prices.reduce((sum, price) => sum + parkRideProceeds(price), 0) * riders) /
+            prices.length,
+        )
+      : 0;
+    return { riders, income };
+  };
+  const prices = active.map((v) => v.ticketGold);
+  const before = hourly(prices);
+  const after = hourly([...prices, ticket]);
+  const gain = after.income - before.income;
+  return (
+    <p className="park-rides__hint">
+      체험권 {gold(ticket)} · 운영비 {gold(ticket - parkRideProceeds(ticket))}
+      <br />
+      접속 1시간 예상 · 전체 {before.riders}→{after.riders}명, {gain >= 0 ? '+' : ''}
+      {gold(gain)}
+      <br />
+      손님을 고르게 나눠 받을 때예요. 이동·대기 시간이 길면 실제 탑승은 줄어요.
+    </p>
+  );
+}
+
+function RideTraining({ data }: { data: ParkRidesResponse }) {
+  const mutation = useTrainParkRide();
+  const [selected, setSelected] = useState('');
+  const showToast = useUIStore((state) => state.showToast);
+  const list = data.dinosaurs.filter((d) => d.training);
+  const candidate =
+    list.find((d) => d.training?.status === 'training' || d.training?.status === 'paused') ??
+    list.find((d) => d.id === selected) ??
+    list.find((d) => d.training?.status === 'available') ??
+    list[0];
+  const plan = candidate?.training;
+  if (!plan)
+    return data.parkLevel >= 10 ? (
+      <p className="park-rides__hint">
+        중형 이상 초식 공룡을 더 모으면 여기서 탑승 훈련 후보를 확인할 수 있어요.
+      </p>
+    ) : null;
+  const active = plan.status === 'training' || plan.status === 'paused';
+  const ready = plan.status === 'completed';
+  return (
+    <div className="park-rides__manage">
+      <label>
+        탑승 훈련
+        <select
+          className="park-rides__select"
+          disabled={active || mutation.isPending}
+          value={candidate.id}
+          onChange={(e) => setSelected(e.target.value)}
+        >
+          {list.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+              {d.training?.status === 'completed' ? ' · 완료' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {active || ready ? (
+        <strong>
+          {ready
+            ? '훈련 완료'
+            : (plan.status === 'paused' ? '일시 정지' : '훈련 중') +
+              ' · ' +
+              Math.ceil(plan.remainingSeconds / 60) +
+              '분 남음'}
+        </strong>
+      ) : (
+        <button
+          type="button"
+          className="park-rides__action"
+          disabled={mutation.isPending || plan.status !== 'available' || data.gold < plan.gold}
+          onClick={() =>
+            mutation.mutate(candidate.id, {
+              onError: (cause) =>
+                showToast({
+                  type: 'error',
+                  message: cause instanceof Error ? cause.message : '훈련을 시작하지 못했어요.',
+                }),
+            })
+          }
+        >
+          {plan.status === 'locked'
+            ? '훈련 대기'
+            : plan.seconds / 60 + '분 훈련 · ' + gold(plan.gold)}
+        </button>
+      )}
+      <p className="park-rides__hint">
+        {plan.reason ??
+          (ready
+            ? '완료한 개체는 다시 훈련하지 않아도 돼요.'
+            : active
+              ? '상태가 나빠지면 훈련이 멈추고 회복하면 이어져요.'
+              : data.gold < plan.gold
+                ? '훈련비가 부족해요.'
+                : '한 번에 한 마리씩 훈련해요.')}{' '}
+        {active && plan.reason ? '돌보면 추가 결제 없이 이어져요.' : ''}
+      </p>
+    </div>
   );
 }

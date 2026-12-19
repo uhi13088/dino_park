@@ -503,7 +503,7 @@ describe('실험 합성 연구소', () => {
     expect(materialCost).not.toBeVisible();
     fireEvent.click(screen.getByText('조합법 보기'));
     expect(materialCost).toBeVisible();
-    expect(screen.getByText('재현 · 4,000골드 · 1시간')).toBeVisible();
+    expect(screen.getByText('기본 재현 비용 · 4,000골드 · 1시간')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '2,700골드에 구매' }));
     expect(mock.action).toHaveBeenCalledWith({ kind: 'buy', id: 'listed' }, expect.any(Object));
   });

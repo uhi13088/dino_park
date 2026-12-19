@@ -2,6 +2,7 @@ import { expect, type APIRequestContext } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import type { DinosaurCodexResponse, LoginResponse } from '@dino-park/shared';
 import { isIsolatedParkConfigured, isolatedParkSetup, test } from './isolated-park';
+import { completePrologue, selectTestLeader } from './park-entry-api';
 
 test.skip(!isIsolatedParkConfigured, isolatedParkSetup);
 test.setTimeout(90_000);
@@ -15,6 +16,7 @@ async function account(request: APIRequestContext) {
   const login = (await response.json()).data as LoginResponse;
   testUsers.push(login.user.id);
   const headers = { Authorization: 'Bearer ' + login.accessToken };
+  await selectTestLeader(request, headers);
   expect((await request.post('/api/parks/me/starter', { headers })).ok()).toBeTruthy();
   return { login, headers };
 }
@@ -33,7 +35,8 @@ test('codex shows real collection, rarity/origin filters, Lux detail and current
   page,
   request,
 }) => {
-  const { login } = await account(request);
+  const { login, headers } = await account(request);
+  await completePrologue(request, headers);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(

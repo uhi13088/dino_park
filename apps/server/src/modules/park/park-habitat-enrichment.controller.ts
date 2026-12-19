@@ -1,8 +1,18 @@
-import { Body, Controller, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -32,6 +42,17 @@ class EnrichmentRevisionDto {
   @IsInt()
   @Min(0)
   revision!: number;
+}
+
+class KeeperEmploymentDto extends EnrichmentRevisionDto {
+  @IsOptional()
+  @IsBoolean()
+  employed?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  targetCount?: number;
 }
 
 class PreviewEnrichmentDto extends EnrichmentRevisionDto {
@@ -97,8 +118,17 @@ export class ParkHabitatEnrichmentController {
   assignKeeper(
     @CurrentUser('id') userId: string,
     @Param('habitatId') id: string,
-    @Body() request: EnrichmentRevisionDto,
+    @Body() request: KeeperEmploymentDto,
   ) {
-    return this.enrichment.assignKeeper(userId, id, request.revision);
+    if (request.employed !== false || request.targetCount !== undefined)
+      throw new BadRequestException('운영의 직원 관리에서 사육사 수를 조절해주세요.');
+    return this.enrichment.assignKeeper(
+      userId,
+      id,
+      request.revision,
+      request.employed,
+      undefined,
+      true,
+    );
   }
 }

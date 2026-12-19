@@ -47,6 +47,7 @@ export default function ParkRoadEditor({
   engine,
   mapRef,
   operations,
+  initialAdditions,
   branchGate,
   bounds,
   onClose,
@@ -54,6 +55,7 @@ export default function ParkRoadEditor({
   engine: GameEngine;
   mapRef: RefObject<HTMLDivElement>;
   operations: ParkOperationsResponse;
+  initialAdditions?: SafariTile[];
   branchGate?: SafariTile;
   bounds: { width: number; height: number };
   onClose: () => void;
@@ -76,7 +78,32 @@ export default function ParkRoadEditor({
   const [base] = useState(() => new Set(operations.pathTiles.map(key)));
   const [changes, setChanges] = useState<
     ReadonlyMap<string, { tile: SafariTile; state: 'add' | 'remove' }>
-  >(() => new Map());
+  >(() => {
+    // A stale suggestion may have acquired an obstacle since the policy was read.
+    // Never apply just a fragment of the suggested route.
+    const tiles = initialAdditions ?? [];
+    const occupied = new Set(operations.roadBlockedTiles?.map(key));
+    if (
+      tiles.some(
+        (t) =>
+          occupied.has(key(t)) ||
+          !ownsParkTile(
+            bounds.width,
+            bounds.height,
+            operations.earlyParcel,
+            t.x,
+            t.y,
+            operations.islandParcelIds,
+          ),
+      )
+    )
+      return new Map();
+    return new Map(
+      tiles
+        .filter((tile) => !base.has(key(tile)))
+        .map((tile) => [key(tile), { tile, state: 'add' as const }]),
+    );
+  });
   const [rejected, setRejected] = useState<SafariTile[]>([]);
   const [cursor, setCursor] = useState<SafariTile>();
   const cursorRef = useRef<SafariTile>();

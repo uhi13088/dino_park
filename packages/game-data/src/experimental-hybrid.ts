@@ -14,6 +14,8 @@ import {
   DinosaurOrigin,
   DinosaurSize,
   MaterialQuality,
+  PARK_LEADER_BENEFITS,
+  leaderDiscountedAmount,
   Rarity,
   ResearchMaterial,
   type DinosaurCompetitiveStats,
@@ -60,6 +62,20 @@ export type ExperimentalHybridDesign = {
 
 export function canUseExperimentalHybridParent(species: DinosaurSpecies): boolean {
   return !!experimentalHybridEnvironment(species);
+}
+
+/** Applied once, after research discounts. The guaranteed first synthesis has a fixed price. */
+export function leaderSynthesisGold(
+  gold: number,
+  leaderId: string | null | undefined,
+  tier: Rarity,
+) {
+  if (leaderId !== 'ines') return gold;
+  const percent =
+    tier === Rarity.LEGENDARY
+      ? PARK_LEADER_BENEFITS.inesLegendaryGoldPercent
+      : PARK_LEADER_BENEFITS.inesSynthesisGoldPercent;
+  return leaderDiscountedAmount(gold, percent);
 }
 
 export function synthesisTerms(

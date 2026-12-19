@@ -221,6 +221,43 @@ describe('Crescent Bay admission balance', () => {
     for (const { flagId } of milestones) expect(s.storyFlags.has(flagId)).toBe(true);
   });
 
+  it('earns Lv.7 operations with a single ferry after flow research without changing ticket sales', async () => {
+    const outcomes = [];
+    for (const flow of [0, 1]) {
+      const s = scenario({ level: 7, exhibits: 4, gate: 3, harbor: 1, vault: 1 });
+      s.park.buildings.push({ ...building('lab', RESEARCH_LAB_ID, 4, 14), level: 5 });
+      s.park.technologyResearch = [
+        { technologyId: 'ops-entry', level: 2, completesAt: new Date(AT) },
+      ];
+      if (flow) {
+        s.park.technologyResearch.push({
+          technologyId: 'ops-flow',
+          level: flow,
+          completesAt: new Date(AT),
+        });
+      }
+      await s.service.setOpen('user', true);
+      const snapshot = admissionSnapshot(s.park, AT);
+      expect(snapshot).toMatchObject({
+        visitSeconds: flow ? 110 : 120,
+        occupancyCapacity: 84,
+        visitorsPerMinute: 36,
+      });
+      const { flagId } = PARK_GROWTH_OPERATIONS_MILESTONES[7];
+      s.park.onlineUntil = new Date(AT + 3600_000);
+      await s.settle(120);
+      expect(s.park.visitorDepartures).toHaveLength(63);
+      expect(s.storyFlags.has(flagId)).toBe(false);
+      await s.settle(135);
+      expect(s.park.visitorDepartures).toHaveLength(flow ? 66 : 72);
+      expect(s.storyFlags.has(flagId)).toBe(true);
+      await s.settle(3600);
+      outcomes.push([s.park.totalVisitors, s.park.totalAdmissionGold, s.currency.gold]);
+    }
+    expect(outcomes[0].slice(0, 2)).toEqual([2151, 6453]);
+    expect(outcomes[1]).toEqual(outcomes[0]);
+  });
+
   if (extended) {
     it('keeps a gate upgrade profitable with the same six exhibits and two ferries', async () => {
       const layout = { level: 15, exhibits: 6, harbor: 2, vault: 4 };

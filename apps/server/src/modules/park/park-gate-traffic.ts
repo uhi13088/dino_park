@@ -150,6 +150,10 @@ export class ParkGateQueue {
     d.nextAt = departAt + period;
   }
 
+  nextDepartureAt(now: number) {
+    return Math.max(now, this.data.nextAt);
+  }
+
   private head() {
     return this.data.voyages.find((v) => v.processed < v.count);
   }
@@ -169,6 +173,7 @@ export class ParkGateQueue {
     const first = this.head();
     if (!first || readyAt(first) > enteredAt + TIME_EPSILON)
       throw new Error('Missing gate passenger');
+    const gateAt = readyAt(first);
     this.data.visits.push({
       departAt: first.departAt,
       seat: first.processed++,
@@ -176,6 +181,7 @@ export class ParkGateQueue {
       leavesAt,
       price,
     });
+    return { departAt: first.departAt, gateAt, seat: first.processed - 1 };
   }
 
   save(state: Prisma.JsonValue, now: number): Prisma.InputJsonObject {

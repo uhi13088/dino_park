@@ -7,6 +7,7 @@ import type {
   LoginResponse,
 } from '@dino-park/shared';
 import { isIsolatedParkConfigured, isolatedParkSetup, test } from './isolated-park';
+import { completePrologue, selectTestLeader } from './park-entry-api';
 
 test.skip(!isIsolatedParkConfigured, isolatedParkSetup);
 
@@ -42,24 +43,14 @@ test('earn separate starting career GP and spend husbandry points through the co
   const headers = { Authorization: `Bearer ${account.accessToken}` };
 
   try {
+    await selectTestLeader(request, headers);
+    await completePrologue(request, headers);
     const starter = await request.post('/api/parks/me/starter', { headers });
     expect(starter.ok()).toBeTruthy();
     const { data: park } = await (await request.get('/api/parks/me', { headers })).json();
     const para = park.dinosaurs[0];
     expect(para.speciesId).toBe('parasaurolophus');
 
-    const start = await request.post('/api/stories/chapters/prologue/start', { headers });
-    expect(start.ok()).toBeTruthy();
-    let { data: story } = await start.json();
-    for (let scene = 0; scene < 4; scene += 1) {
-      const advance = await request.post('/api/stories/chapters/prologue/advance', {
-        headers,
-        data: { sceneId: story.currentScene.id, choiceId: story.currentScene.choices?.[0]?.id },
-      });
-      expect(advance.ok()).toBeTruthy();
-      ({ data: story } = await advance.json());
-    }
-    expect(story.isChapterComplete).toBe(true);
     const placed = await request.post(`/api/dinosaurs/${para.id}/place`, {
       headers,
       data: { positionX: 9, positionY: 9 },
@@ -158,6 +149,7 @@ test('career spending stays separate and old common points transfer once', async
     const { user, park } = account;
     if (!park) throw new Error('The fixture account has no park');
     const headers = { Authorization: `Bearer ${account.accessToken}` };
+    await selectTestLeader(request, headers);
     await read(await request.post('/api/parks/me/starter', { headers }));
 
     // Both routes begin at the same checkpoint. Only the next completed job differs.

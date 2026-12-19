@@ -125,7 +125,7 @@ function branchPrices() {
   );
 }
 
-module.exports = function expandTables({ tech, figures, buildings, current, rows }) {
+module.exports = function expandTables({ tech, figures, leaders, buildings, current, rows }) {
   const included = new Set();
   const operations = current('operation-balance');
   function expand(type, key, from, to) {
@@ -133,6 +133,53 @@ module.exports = function expandTables({ tech, figures, buildings, current, rows
     assert(!included.has(marker), marker);
     included.add(marker);
     if (type === 'branch' && key === 'prices') return branchPrices();
+    if (type === 'policies') {
+      const cards = require('../../packages/game-data/src/park-policies.json');
+      const plans = require('../../packages/game-data/src/park-policy-plans.json');
+      assert.equal(cards.length, 50);
+      assert(cards.every((c, i) => c.id === i + 1));
+      if (key === 'plans') {
+        const presets = leaders.flatMap(({ id, name }) => plans[id].map((plan) => [
+          name, plan.name, plan.ids.map((n) => cards[n - 1].name).join(' → '),
+        ]));
+        assert.equal(presets.length, 22);
+        return table(['리더', '운영 방식', '먼저 맡길 순서'], presets);
+      }
+      if (key === 'cards') {
+        return [...new Set(cards.map((c) => c.field))].map((field) =>
+          '<h3>' + text(field) + ' 전문가</h3>' +
+          cards.filter((c) => c.field === field).map((c) => {
+            const speaker = leaders.find((l) => l.name === c.leader);
+            assert(speaker, c.name + ' 담당 리더 누락');
+            const incompatible = cards.filter((other) => other.id !== c.id && other.axis === c.axis)
+              .map((other) => other.name).join(', ');
+            return '<details class="policy-story"><summary><strong>' +
+              String(c.id).padStart(2, '0') + ' ' + text(c.name) + ' · ' + text(c.mode) +
+              '</strong><span>' + text(c.heading) + '</span></summary><p>' + text(c.story) +
+              '</p><div class="policy-voice"><img loading="lazy" src="' + text(speaker.preview) +
+              '" alt=""><p><strong>' + text(speaker.name) + '</strong> ' + text(c.quote) + '</p></div>' +
+              '<p><strong>효과</strong> ' + text(c.effect) +
+              '</p><p><strong>획득</strong> ' + text(c.title) + ' · ' + text(c.unlock) +
+              '</p><p><strong>판단 기준</strong> ' + text(c.when) +
+              '</p><p><strong>직접 결정</strong> ' + text(c.ask) +
+              '</p><p><strong>살펴볼 점</strong> ' + text(c.cost) + '</p>' +
+              (incompatible ? '<p><strong>함께 쓸 수 없는 카드</strong> ' + text(incompatible) + '</p>' : '') +
+              '</details>';
+          }).join(''),
+        ).join('');
+      }
+    }
+    if (type === 'leaders' && key === 'start') {
+      return table(
+        ['리더와 직함', '자기소개', '성향', '특기'],
+        leaders.map(({ name, group, background, description, benefit }) => [
+          name + ' · ' + group,
+          background,
+          description,
+          benefit,
+        ]),
+      );
+    }
     if (type === 'operations') {
       const start = '| ' + operatingTables[key] + ' |';
       const header = operations.split('\n').find((line) => line.startsWith(start));
@@ -218,6 +265,8 @@ module.exports = function expandTables({ tech, figures, buildings, current, rows
       return value;
     },
     verify() {
+      assert(included.has('policies:plans::') && included.has('policies:cards::'), '정책 표 누락');
+      assert(included.has('leaders:start::'), '시작 리더 표 누락');
       for (const t of tech) assert(included.has('research:' + t.id + '::'), t.id);
       for (const f of figures)
         for (const kind of ['figure', 'recruit'])

@@ -108,7 +108,7 @@ SCENARIOS = {
 ASSUMPTIONS = [
     "이미 첫 영웅을 수령한 4개 독립 파크의 하루를 계산했다. 해당 파크까지 성장한 기간을 합산하지 않았다.",
     "12시간 간격으로 30분 접속한 운영 예시다. 방문객당 입장료는 접속 여부와 관계없이 3골드다. 비접속에는 금고 한도까지 파크 레벨에 따른 입장 속도와 유지비를 적용한다.",
-    "호환 공룡을 전시한 서식지마다 관람길이 닿는다고 가정한다. 같은 서식지에 사는 종들은 전시 구역 한 곳을 공유한다. 12시간마다 영양 급식 2의 사료 1개로 행복 최대24와 허기 최대100을 회복한다. 매 회차 행복100·허기0 회복 가능 여부를 확인했으며 비전시 보유종은 골드 유지비를 계산한다.",
+    "호환 공룡을 전시한 서식지마다 관람길이 닿는다고 가정한다. 같은 서식지에 사는 종들은 전시 구역 한 곳을 공유한다. 12시간마다 영양 관리 Lv.2에서 사료 1개로 행복 최대34와 허기 최대100을 회복한다. 매 회차 행복100·허기0 회복 가능 여부를 확인했으며 비전시 보유종은 골드 유지비를 계산한다.",
     "이 표는 정문 대기열에 손님이 계속 있다는 가정으로 분 단위로 정산하며 같은 분의 유지비를 먼저 차감한다. 금고가 차면 여유 공간이 생길 때까지 입장과 기본 유지비가 멈춘다.",
     "기준 수입일은 골드 잔액 0에서 시작하고 지출 없이 유지비만 정산한다. 급식 사료는 미리 확보했다고 가정한다. 당일 사료 보충비를 다음 투자 여력에서 별도로 뺀다.",
     "건설자2명과 연구원1명을 사용한다. 유료 고용·광고·가속·위인·테마 전시·별도 보너스 수입은 계산에서 제외한다.",
@@ -373,7 +373,8 @@ def resources(facilities, tech, bcost, rcost, scouts, exhibit_count):
         mat = rule["material"]
         level = facilities[identifier]
         production[mat] = effect.production(identifier, level, 1, processing, batches)
-        max_lots = min(effect.batch_lots(batches), storage // production[mat]["quantity"])
+        limit = building.FEED_OUTPUT[level][1] if mat == "feed" else effect.batch_lots(batches)
+        max_lots = min(limit, storage // production[mat]["quantity"])
         assert max_lots >= 1
         production[mat].update(
             max_lots=max_lots, building=identifier,
@@ -386,7 +387,8 @@ def resources(facilities, tech, bcost, rcost, scouts, exhibit_count):
     for mat, need in {**quantities, "feed": 2 * exhibit_count}.items():
         recipe = production[mat]
         if mat == "feed":
-            harvested = min(need, 2 * 4)
+            per_visit = min(recipe["max_lots"], 12 * 3600 // recipe["seconds"])
+            harvested = min(need, 2 * per_visit)
             fallback = (need - harvested) * int(building.PROD["feedmill"]["buy"])
             batch_plan[mat] = {"needed": need, "produced": harvested, "gold": fallback}
             continue

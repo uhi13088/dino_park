@@ -250,7 +250,7 @@ function RecipeDisclosure({
     <details className="hybrid-lab__recipe">
       <summary>조합법 보기</summary>
       <p>
-        재현 · {number.format(gold)}골드 · {formatDuration(durationSeconds * 1000)}
+        기본 재현 비용 · {number.format(gold)}골드 · {formatDuration(durationSeconds * 1000)}
       </p>
       <p>
         {ingredients
@@ -356,10 +356,13 @@ function Quote({
   error: Error | null;
   loading: boolean;
   busy: boolean;
-  onStart: () => void;
+  onStart: (approval?: string) => void;
   onRetry: () => void;
 }) {
   const stats = quote?.estimatedStats;
+  const [approved, setApproved] = useState<string>();
+  const exception = quote?.qualityException;
+  useEffect(() => setApproved(undefined), [exception?.signature]);
   const missingMaterials = quote?.ingredients.some(({ available, amount }) => available < amount);
   return (
     <section className="hybrid-lab__quote" aria-labelledby="experiment-quote">
@@ -369,8 +372,13 @@ function Quote({
           <button
             className="hybrid-lab__action"
             type="button"
-            onClick={onStart}
-            disabled={busy || loading || !!quote.blockers.length}
+            onClick={() => onStart(exception ? approved : undefined)}
+            disabled={
+              busy ||
+              loading ||
+              !!quote.blockers.length ||
+              (!!exception && approved !== exception.signature)
+            }
           >
             {busy ? '합성 요청 중…' : '합성 시작'}
           </button>
@@ -405,6 +413,9 @@ function Quote({
               </div>
               <p className="hybrid-lab__stats">
                 {quote.registered ? '조합 재현' : '새 조합 실험'} · {number.format(quote.gold)}골드
+                {quote.leaderGoldSaved
+                  ? ` (이네스 ${number.format(quote.leaderGoldSaved)}골드 절약)`
+                  : ''}{' '}
                 · {formatDuration(quote.durationSeconds * 1000)}
               </p>
               <p className="hybrid-lab__stats">
@@ -447,6 +458,16 @@ function Quote({
                 </div>
               ))}
             </dl>
+          )}
+          {exception && !active && (
+            <label className="hybrid-lab__check">
+              <input
+                type="checkbox"
+                checked={approved === exception.signature}
+                onChange={(e) => setApproved(e.target.checked ? exception.signature : undefined)}
+              />
+              이번 실험에만 상위 재료 대체 허용 · {exception.items.join(' · ')}
+            </label>
           )}
           {stats && (
             <details>
@@ -1053,15 +1074,25 @@ export default function ExperimentalHybridPage() {
       onError: (error) => setFeedback({ message: error.message, error: true }),
     });
   }
-  function start() {
+  function start(qualityApproval?: string) {
     if (!selection) return;
     const signature = JSON.stringify(selection);
     if (pending.current?.signature !== signature)
       pending.current = { signature, id: createRequestId() };
-    run({ kind: 'start', request: { ...selection, requestId: pending.current.id } }, () => {
-      pending.current = undefined;
-      setPreparing(false);
-    });
+    run(
+      {
+        kind: 'start',
+        request: {
+          ...selection,
+          requestId: pending.current.id,
+          ...(qualityApproval && { qualityApproval }),
+        },
+      },
+      () => {
+        pending.current = undefined;
+        setPreparing(false);
+      },
+    );
   }
   function useDocument(lineage: ExperimentalHybridIdentity) {
     const parents = lineage.parentSpeciesIds.map(

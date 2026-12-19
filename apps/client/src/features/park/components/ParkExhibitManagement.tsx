@@ -68,7 +68,15 @@ export default function ParkExhibitManagement({
                   <p className="text-green-900">
                     {exhibit.visitors !== undefined && `관람객 약 ${exhibit.visitors}명 · `}
                     혼잡도 {exhibit.crowdingPercent}% · 만족도 {exhibit.satisfactionPercent}%
+                    {!!exhibit.careSavingsPerHour &&
+                      ` · 돌봄으로 유지비 시간당 ${exhibit.careSavingsPerHour}골드 절약`}
                   </p>
+                  {!!exhibit.carePenaltyPercent && (
+                    <p className="text-amber-900">
+                      허기·행복도 영향 −{exhibit.carePenaltyPercent}%p · 먹이를 주거나 교감해
+                      보세요.
+                    </p>
+                  )}
                 </>
               ) : (
                 <p className="text-slate-700">

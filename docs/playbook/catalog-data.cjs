@@ -106,14 +106,15 @@ function personnel(current, rows, editorial) {
     };
   });
   assert.equal(new Set(figures.map((f) => f.runtime_id)).size, game.GREAT_FIGURE_DATA.length);
-  const leaders = rows(current('production-direction'), '리더').map(
-    ([label, style, benefit, first]) => {
-      const [name, group] = label.split(' · ');
-      const id = shared.PARK_LEADER_IDS.find((id) => shared.PARK_LEADERS[id].name === name);
-      assert(id, name);
-      return { id, name, group, description: style, benefit, first };
-    },
-  );
+  const leaders = rows(current('production-direction'), '리더').map(([label, style, benefit]) => {
+    const [name, role] = label.split(' · ');
+    const id = shared.PARK_LEADER_IDS.find((id) => shared.PARK_LEADERS[id].name === name);
+    assert(id, name);
+    const { role: group, background } = shared.PARK_LEADERS[id];
+    assert.equal(role, group, 'production-direction.md 리더 직함 불일치 · ' + name);
+    assert(background?.trim(), '리더 자기소개 누락 · ' + name);
+    return { id, name, group, background, description: style, benefit };
+  });
   assert.equal(new Set(leaders.map((l) => l.id)).size, shared.PARK_LEADER_IDS.length);
   const figureRules = {
     xp: rules.xp_sources,
@@ -172,4 +173,4 @@ function scoutTargets(id, spots) {
   });
 }
 
-module.exports = { personnel, technologies, scoutTargets, game, rides: shared.PARK_DINOSAUR_RIDES };
+module.exports = { policySlots: shared.policySlots, personnel, technologies, scoutTargets, game, rides: shared.PARK_DINOSAUR_RIDES };

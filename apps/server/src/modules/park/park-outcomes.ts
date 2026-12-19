@@ -9,7 +9,8 @@ import {
   weekEnd,
 } from './park-projects';
 import { getBuildingById, getDinosaurById } from '@dino-park/game-data';
-import { PARK_ADMISSION } from '@dino-park/shared';
+import type { PolicySave } from './policy-types';
+import type { TrafficLedger, Boarding } from './policy-traffic-ledger';
 import type { Prisma } from '@prisma/client';
 import { habitatPlacementWelfare } from '../dinosaur/dinosaur-welfare-placement.logic';
 import { habitatFenceCuts } from './park-fence-state';
@@ -20,6 +21,7 @@ import {
   currentDinosaurState,
   buildingExtraTiles,
   type AdmissionWorld,
+  type GuidedRoutes,
   type admissionSnapshot,
 } from './park-admission.logic';
 import { readHabitatEnrichment } from './park-habitat-enrichment.logic';
@@ -61,11 +63,17 @@ type Habitat = {
   changed: number;
 };
 export type Journal = {
+  staff?: import('./staff-benefits').Workforce;
+  design?: import('@dino-park/shared').ParkDesign;
+  policy?: PolicySave;
+  legacyInitialized?: boolean;
   projects?: Projects;
   baseline: number;
   counts: Record<string, number>;
   earned: Record<string, number>;
   turns: { eligible: number; cursor: number };
+  recoveryCare?: Record<string, { warned: boolean; comfortableMs: number; last?: number }>;
+  guiding?: Record<string, { carry: number; cursor: number }>;
   walk: Visit[];
   areas: Record<string, Habitat>;
   display: Status[];
@@ -183,9 +191,12 @@ export function improvement(
 export class OutcomeLedger {
   readonly actions: { kind: 'outcome'; at: number; label: string; facility?: FacilityUse }[] = [];
   readonly visits = new Map<string, number>();
+  readonly intervalArrivals = new Set<string>();
   private assigned = new Map<string, string>();
   private stations = new Map<string, string>();
   private arrivals = new Map<string, number>();
+  private resting = new Set<string>();
+  private guided: GuidedRoutes = new Map();
   private destinations: { id: string; weight: number; delay: number }[] = [];
   private status = new Map<string, string>();
   private openings = new Map<string, number>();
@@ -202,6 +213,7 @@ export class OutcomeLedger {
     readonly data: Journal,
     readonly level: number,
     readonly entry: number,
+    readonly traffic?: TrafficLedger,
   ) {
     if (level === 50) data.projects ??= startProjects(entry);
   }
@@ -265,9 +277,11 @@ export class OutcomeLedger {
     room: boolean,
     preview = false,
   ) {
+    this.intervalArrivals.clear();
     this.projectAreas.length = 0;
     this.arrivalsAt.clear();
     this.healthyExhibits.clear();
+    this.resting.clear();
     this.doctorArrivals.clear();
     this.start = at;
     this.comfortable = false;
@@ -287,18 +301,37 @@ export class OutcomeLedger {
     }));
     const open = room && snap.admittingVisitors && !snap.isRecovery;
     if (!open) {
-      this.data.walk = [];
+      if (!snap.admittingVisitors || snap.isRecovery || this.data.projects) this.data.walk = [];
       this.destinations = [];
     }
     const j = this.data;
     const rows = admissionDiagnosis(snap, undefined, at, Math.max(occupancy, 1)).exhibits;
+    this.traffic?.configure(world, snap, rows, safe, at);
+    if (this.traffic && j.walk.length) {
+      const interrupted = new Set(
+        this.traffic.data.current.filter((g) => g.interrupted).map((g) => g.ticket),
+      );
+      if (interrupted.size) j.walk = j.walk.filter((w) => !interrupted.has(w.ticket));
+    }
     // Don't qualify an otherwise crowded exhibit just because the park has just reopened.
     const normalLoad = Math.min(
       snap.occupancyCapacity,
-      Math.ceil((snap.visitorsPerMinute * PARK_ADMISSION.visitSeconds) / 60),
+      Math.ceil((snap.visitorsPerMinute * snap.visitSeconds) / 60),
     );
+    const tour = j.projects?.tour;
+    const tourId = tour && at >= tour.start && at < tour.end ? tour.id : undefined;
+    this.guided.clear();
     const busy =
-      normalLoad > occupancy ? admissionDiagnosis(snap, undefined, at, normalLoad).exhibits : rows;
+      snap.routeLeader || normalLoad > occupancy
+        ? admissionDiagnosis(
+            snap,
+            undefined,
+            at,
+            Math.max(occupancy, normalLoad),
+            tourId,
+            this.guided,
+          ).exhibits
+        : rows;
     const layout = JSON.stringify(
       rows.map((e) => [
         e.id,
@@ -352,6 +385,28 @@ export class OutcomeLedger {
             Math.max(stress, o.targetStress) >=
             (o.sensitivity === 'adaptive' ? 20 : o.sensitivity === 'sensitive' ? 10 : 15),
         );
+      if (world.leaderId === 'alex' && this.level >= 20 && !preview && open && welfare) {
+        const recovery = (j.recoveryCare ??= {});
+        for (const d of dinos) {
+          if (d.isRelief) continue;
+          const resident = welfare.occupants.find((o) =>
+            o.dinosaurId ? o.dinosaurId === d.id : o.speciesId === d.speciesId,
+          );
+          if (!resident || welfare.status === 'blocked') continue;
+          const load = Math.max(stress, resident.targetStress);
+          const limit =
+            resident.sensitivity === 'adaptive'
+              ? 20
+              : resident.sensitivity === 'sensitive'
+                ? 10
+                : 15;
+          if (load >= limit) {
+            recovery[d.id] = { ...recovery[d.id], warned: true, comfortableMs: 0 };
+          } else if (!load && recovery[d.id]?.warned) {
+            this.resting.add(d.id);
+          }
+        }
+      }
       if (
         this.monitorDoctor &&
         open &&
@@ -400,7 +455,7 @@ export class OutcomeLedger {
       const keeper = readHabitatEnrichment(b)?.keeper;
       const cared =
         dinos.some((d) => d.lastFedAt.getTime() > this.entry) ||
-        (keeper && keeper.startedAt > this.entry) ||
+        (keeper && (keeper.hiredAt ?? keeper.startedAt) > this.entry) ||
         (area.changed > this.entry && area.changed > 0);
       const typical = busy.find((e) => e.id === id) ?? row;
       const comfortable =
@@ -435,7 +490,7 @@ export class OutcomeLedger {
             b.typeId,
           caredAt: Math.max(
             area.changed,
-            keeper?.startedAt ?? 0,
+            keeper?.hiredAt ?? keeper?.startedAt ?? 0,
             ...dinos.filter((d) => d.lastFedAt > d.createdAt).map((d) => d.lastFedAt.getTime()),
           ),
           reason,
@@ -500,20 +555,76 @@ export class OutcomeLedger {
     if (snap.stallRoute?.exhibitIds.length)
       this.stations.set(snap.stallRoute.buildingId, snap.stallRoute.exhibitIds[0]);
   }
-  offer(ticket: number, at: number, lifetime: number) {
-    if (!this.destinations.length) return;
+  recoveredResidents() {
+    const recovered: string[] = [];
+    for (const [id, row] of Object.entries(this.data.recoveryCare ?? {})) {
+      if (!row.warned) continue;
+      // Do not count standby, disconnected habitats or another stressful placement.
+      if (!this.resting.has(id)) {
+        row.comfortableMs = 0;
+        continue;
+      }
+      row.comfortableMs += Math.max(0, this.openUntil - this.start);
+      if (row.comfortableMs < 3_600_000) continue;
+      row.warned = false;
+      const earned = this.openUntil - (row.comfortableMs - 3_600_000);
+      if (row.last !== undefined && earned - row.last < 86_400_000) continue;
+      row.last = earned;
+      recovered.push(id);
+    }
+    return recovered;
+  }
+  offer(ticket: number, at: number, lifetime: number, boarding?: Boarding) {
+    if (!this.destinations.length)
+      return boarding && this.traffic?.offer(ticket, at, lifetime, '', '', true, boarding);
     let pick = (ticket * 0.6180339887498949) % 1;
     for (const dest of this.destinations) {
       pick -= dest.weight;
       if (pick > 0) continue;
       let choice = dest;
       const t = this.data.projects?.tour;
-      if (t && at >= t.start && at < t.end && ++t.candidates % 10 === 0 && t.id !== dest.id) {
+      const manual = this.traffic?.manual;
+      if (
+        t &&
+        !manual?.has(dest.id) &&
+        !manual?.has(t.id) &&
+        at >= t.start &&
+        at < t.end &&
+        ++t.candidates % 10 === 0 &&
+        t.id !== dest.id
+      ) {
         const next = this.destinations.find((d) => d.id === t.id);
         if (next && dest.delay < lifetime * 1000 && next.delay < lifetime * 1000) {
           choice = next;
           t.moved++;
         }
+      }
+      // A given ticket can change destination only once. Preserve fractional
+      // quotas between settlements so reopening the UI cannot trigger a boost.
+      const route = this.guided.get(dest.id);
+      if (route && !manual?.has(dest.id) && choice === dest && dest.delay < lifetime * 1000) {
+        const counters = (this.data.guiding ??= {});
+        const counter = (counters[dest.id] ??= { carry: 0, cursor: 0 });
+        counter.carry += route.transfers.length / route.visitors;
+        if (counter.carry >= 1 - 1e-9) {
+          counter.carry = Math.max(0, counter.carry - 1);
+          const id = route.transfers[counter.cursor++ % route.transfers.length];
+          const next = this.destinations.find((d) => d.id === id);
+          if (next && !manual?.has(id) && next.delay < lifetime * 1000) choice = next;
+        }
+      }
+      if (this.traffic && boarding) {
+        const guest = this.traffic.offer(
+          ticket,
+          at,
+          lifetime,
+          dest.id,
+          choice.id,
+          !!(t && at >= t.start && at < t.end),
+          boarding,
+        );
+        if (guest.id) this.data.walk.push({ id: guest.id, ticket, at: guest.at });
+        return guest;
       }
       if (choice.delay < lifetime * 1000)
         this.data.walk.push({ id: choice.id, ticket, at: at + choice.delay });
@@ -522,9 +633,10 @@ export class OutcomeLedger {
   }
   end(at: number, openUntil: number) {
     this.openUntil = openUntil;
+    this.traffic?.advance(at);
     const j = this.data;
     j.walk = j.walk.filter((v) => {
-      if (!this.eligible.has(v.id) || (v.at > openUntil && openUntil < at)) return false;
+      if (!this.eligible.has(v.id)) return false;
       if (v.at > at || (j.projects && v.at === at && weekEnd(j.projects, this.start) === at))
         return true;
       const id = v.id,
@@ -535,6 +647,7 @@ export class OutcomeLedger {
         this.doctorArrivals.set(id, arrivals);
       }
       this.visits.set(id, v.at);
+      this.intervalArrivals.add(id);
       for (const [platform, target] of this.assigned)
         if (id === target) this.visits.set(platform, v.at);
       this.arrivals.set(id, (this.arrivals.get(id) ?? 0) + 1);

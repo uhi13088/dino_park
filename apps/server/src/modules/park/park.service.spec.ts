@@ -22,7 +22,10 @@ function setup(
       findUnique: jest.fn().mockResolvedValue(park),
       update: jest.fn(({ data }: { data: Record<string, unknown> }) => Object.assign(park, data)),
     },
-    storyFlag: { createMany: jest.fn().mockResolvedValue({ count: receiptCount }) },
+    storyFlag: {
+      findUnique: jest.fn().mockResolvedValue(receiptCount ? null : { id: 'receipt' }),
+      createMany: jest.fn().mockResolvedValue({ count: receiptCount }),
+    },
     dinosaur: {
       create: jest.fn().mockResolvedValue({
         ...STARTER_PARK.dinosaur,
@@ -46,8 +49,31 @@ function setup(
 }
 
 describe('starter park grant', () => {
+  it.each([null, 'unknown'])(
+    'requires a valid leader before recording a new grant (%s)',
+    async (leaderId) => {
+      const { service, transaction, park } = setup();
+      park.leaderId = leaderId;
+      await expect(service.claimStarter('user-1')).rejects.toThrow('파크 리더를 먼저 선택');
+      expect(transaction.storyFlag.createMany).not.toHaveBeenCalled();
+      expect(transaction.dinosaur.create).not.toHaveBeenCalled();
+      expect(transaction.building.createMany).not.toHaveBeenCalled();
+    },
+  );
+  it('preserves an empty legacy save that has already claimed the starter without a leader', async () => {
+    const { service, transaction } = setup(undefined, 0);
+    await expect(service.claimStarter('user-1')).resolves.toEqual({ granted: false });
+    expect(transaction.storyFlag.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId_flagId: { userId: 'user-1', flagId: STARTER_PARK.receiptFlag } },
+      }),
+    );
+    expect(transaction.storyFlag.createMany).not.toHaveBeenCalled();
+    expect(transaction.dinosaur.create).not.toHaveBeenCalled();
+  });
   it('grants the catalog starter and both facilities together to an empty park', async () => {
-    const { service, transaction } = setup();
+    const { service, transaction, park } = setup();
+    park.leaderId = 'alex';
     expect(getDinosaurById(STARTER_PARK.dinosaur.speciesId)).toBeDefined();
     STARTER_PARK.buildings.forEach(({ typeId }) => expect(getBuildingById(typeId)).toBeDefined());
     await expect(service.claimStarter('user-1')).resolves.toEqual({ granted: true });
@@ -71,7 +97,8 @@ describe('starter park grant', () => {
     );
   });
   it('does not replenish a previously granted starter', async () => {
-    const { service, transaction } = setup(undefined, 0);
+    const { service, transaction, park } = setup(undefined, 0);
+    park.leaderId = 'alex';
     await expect(service.claimStarter('user-1')).resolves.toEqual({ granted: false });
     expect(transaction.dinosaur.create).not.toHaveBeenCalled();
     expect(transaction.building.createMany).not.toHaveBeenCalled();

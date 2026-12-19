@@ -1,7 +1,13 @@
 import type { Prisma } from '@prisma/client';
-import { calculateMiraBuildingGold, RESEARCH_STORAGE_ID } from '@dino-park/game-data';
+import {
+  calculateMiraBuildingSeconds,
+  calculateMiraBuildingGold,
+  RESEARCH_STORAGE_ID,
+} from '@dino-park/game-data';
 import { AT, building } from '../park/park-admission.fixtures';
 import {
+  miraConstructionStartsAt,
+  miraFollowup,
   releaseMiraConstruction,
   saveMiraConstruction,
   scheduleMiraConstruction,
@@ -49,6 +55,48 @@ it('reserves one job at the earliest finish and brings it forward when a builder
   expect(tx.building.update).toHaveBeenCalledWith({
     where: { id: 'reserved' },
     data: { completesAt: new Date(AT + 65_000) },
+  });
+  expect(tx.park.update).toHaveBeenCalledTimes(2);
+});
+
+it('only shortens eligible builds from Lv.20, respecting a minimum duration', () => {
+  const mira = { leaderId: 'mira', level: 20 };
+  expect(calculateMiraBuildingSeconds('production-lumberyard', { ...mira, level: 19 }, 60)).toBe(
+    60,
+  );
+  expect(calculateMiraBuildingSeconds('production-lumberyard', mira, 60)).toBe(54);
+  expect(calculateMiraBuildingSeconds('visitor-viewing-platform', mira, 60, 55)).toBe(55);
+  expect(calculateMiraBuildingSeconds(RESEARCH_STORAGE_ID, mira, 60)).toBe(60);
+});
+
+it('keeps a prepaid follow-up attached to its own active construction when a different builder finishes', async () => {
+  const now = new Date(AT);
+  const tx = {
+    building: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    park: { update: jest.fn() },
+  };
+  const db = tx as unknown as Prisma.TransactionClient;
+  const job = {
+    ...building('here', 'visitor-viewing-platform', 12, 8),
+    status: 'CONSTRUCTING' as const,
+    completesAt: new Date(AT + 27000),
+  };
+  const park = {
+    id: 'park',
+    miraConstructionQueue: await saveMiraConstruction(db, 'park', 'here', now, job.completesAt, {
+      chainLevel: 2,
+      durationSeconds: 540,
+    }),
+  };
+  expect(miraFollowup(park.miraConstructionQueue)?.chainLevel).toBe(2);
+  expect(miraConstructionStartsAt(park.miraConstructionQueue, 'here', AT)).toBeNull();
+  await releaseMiraConstruction(db, park, { ...job, id: 'other' }, now);
+  expect(tx.building.updateMany).not.toHaveBeenCalled();
+  expect(tx.park.update).toHaveBeenCalledTimes(1);
+  await releaseMiraConstruction(db, park, job, now);
+  expect(tx.building.updateMany).toHaveBeenCalledWith({
+    where: { parkId: 'park', id: 'here', status: 'ACTIVE', level: 1 },
+    data: { status: 'UPGRADING', level: 2, completesAt: new Date(AT + 540000) },
   });
   expect(tx.park.update).toHaveBeenCalledTimes(2);
 });

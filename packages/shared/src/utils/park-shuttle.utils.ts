@@ -15,13 +15,19 @@ export const PARK_SHUTTLE = {
 
 export type ShuttleDepartureInterval = (typeof PARK_SHUTTLE.departureIntervals)[number];
 
+export function walkingTime(distance: number, shortWalk = false) {
+  const seconds = distance * PARK_SHUTTLE.secondsPerWalkingTile;
+  return shortWalk && distance >= PARK_SHUTTLE.minimumDistance ? Math.ceil(seconds * 0.9) : seconds;
+}
+
 export function estimateShuttleRoute(
   distance: number,
   demandPerMinute: number,
   busCount: number,
   interval: ShuttleDepartureInterval,
+  shortWalk = false,
 ) {
-  const walkingSeconds = distance * PARK_SHUTTLE.secondsPerWalkingTile;
+  const walkingSeconds = walkingTime(distance, shortWalk);
   const ridingSeconds = distance * PARK_SHUTTLE.secondsPerBusTile;
   const roundTripSeconds = (ridingSeconds + PARK_SHUTTLE.terminalTurnaroundSeconds) * 2;
   const departureIntervalSeconds = Math.max(interval, Math.ceil(roundTripSeconds / busCount));

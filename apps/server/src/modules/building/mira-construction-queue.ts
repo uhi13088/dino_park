@@ -23,11 +23,48 @@ export function pendingMiraConstruction(queue: Prisma.JsonValue | undefined, now
   return starts > now ? { buildingId, startsAt, starts } : null;
 }
 
+// A paid follow-up starts on this facility's own completion, never on an unrelated builder release.
+export function miraFollowup(queue: Prisma.JsonValue | undefined) {
+  if (!queue || typeof queue !== 'object' || Array.isArray(queue)) return null;
+  const { chainLevel, durationSeconds } = queue;
+  const job = pendingMiraConstruction(queue, -Infinity);
+  if (
+    !job ||
+    typeof chainLevel !== 'number' ||
+    !Number.isSafeInteger(chainLevel) ||
+    chainLevel < 2 ||
+    typeof durationSeconds !== 'number' ||
+    !Number.isSafeInteger(durationSeconds) ||
+    durationSeconds < 1
+  )
+    return null;
+  return { ...job, chainLevel, durationSeconds };
+}
+
+export async function beginMiraFollowup(
+  tx: Prisma.TransactionClient,
+  parkId: string,
+  chain: NonNullable<ReturnType<typeof miraFollowup>>,
+  at: Date,
+) {
+  const result = await tx.building.updateMany({
+    where: { parkId, id: chain.buildingId, level: chain.chainLevel - 1, status: 'ACTIVE' },
+    data: {
+      status: 'UPGRADING',
+      level: chain.chainLevel,
+      completesAt: new Date(at.getTime() + chain.durationSeconds * 1000),
+    },
+  });
+  if (!result.count) throw new BadRequestException('예약한 시설의 완공 상태를 확인해주세요.');
+  await tx.park.update({ where: { id: parkId }, data: { miraConstructionQueue: Prisma.DbNull } });
+}
+
 export function miraConstructionStartsAt(
   queue: Prisma.JsonValue | undefined,
   buildingId: string,
   now = Date.now(),
 ) {
+  if (miraFollowup(queue)) return null;
   const pending = pendingMiraConstruction(queue, now);
   return pending?.buildingId === buildingId ? pending.startsAt : null;
 }
@@ -66,9 +103,10 @@ export async function saveMiraConstruction(
   buildingId: string,
   now: Date,
   startsAt: Date,
+  followup?: { chainLevel: number; durationSeconds: number },
 ) {
   if (startsAt <= now) return null;
-  const queue = { buildingId, startsAt: startsAt.toISOString() };
+  const queue = { buildingId, startsAt: startsAt.toISOString(), ...followup };
   await tx.park.update({ where: { id: parkId }, data: { miraConstructionQueue: queue } });
   return queue;
 }
@@ -82,6 +120,11 @@ export async function releaseMiraConstruction(
 ) {
   const pending = pendingMiraConstruction(park.miraConstructionQueue, now.getTime());
   if (!pending) return;
+  const chain = miraFollowup(park.miraConstructionQueue);
+  if (chain) {
+    if (chain.buildingId === releasedBuilding.id) await beginMiraFollowup(tx, park.id, chain, now);
+    return;
+  }
   if (pending.buildingId !== releasedBuilding.id) {
     const releasedAt = completionTime(releasedBuilding);
     if (releasedAt === null) return;

@@ -100,6 +100,60 @@ function setup(left = 'dimorphodon', right = 'nothosaurus') {
 }
 
 describe('free hybrid parent environments', () => {
+  it('protects upper-grade stock only for the planned experiment and re-prices it on actual start', async () => {
+    const { park, tx, service } = setup();
+    const policy = {
+      active: [41],
+      target: 'dimorphodon',
+      second: 'nothosaurus',
+      labPlan: { focus: 'balanced', tier: Rarity.EPIC },
+      secondLabPlan: {
+        speciesIds: ['iguanodon', 'triceratops'],
+        tier: Rarity.EPIC,
+        focus: 'sprint',
+      },
+    };
+    Object.assign(park, { growthJournal: { policy } });
+    const initial = await service.quote('user', selection);
+    const dna = park.resourceInventory.find((i) => i.material === ResearchMaterial.DNA)!;
+    const required = initial.ingredients.find((i) => i.material === ResearchMaterial.DNA)!.amount;
+    dna.amount = required;
+    const constrained = await service.quote('user', selection);
+    expect(constrained.blockers.join(' ')).toContain('다음 실험');
+    await expect(
+      service.start('user', {
+        ...selection,
+        qualityApproval: initial.qualityException!.signature,
+        requestId: 'blocked',
+      }),
+    ).rejects.toThrow('다음 실험');
+    expect(tx.currency.updateMany).not.toHaveBeenCalled();
+    expect(tx.resourceInventory.updateMany).not.toHaveBeenCalled();
+    expect((await service.quote('user', { ...selection, focus: 'sprint' })).blockers).toEqual([]);
+    dna.amount = 1000;
+    expect((await service.quote('user', selection)).blockers).toEqual([]);
+  });
+  it.each([20, 41])('requires fresh approval for upper grades under policy %i', async (id) => {
+    const { service, tx, park } = setup();
+    Object.assign(park, { growthJournal: { policy: { active: [id] } } });
+    const input = { ...selection, requestId: 'experiment' };
+    const quote = await service.quote('user', input);
+    expect(quote.qualityException?.items.length).toBeGreaterThan(0);
+    expect(quote.qualityException?.signature).toMatch(/^[a-f0-9]{64}$/);
+    tx.experimentalHybridLineage.findUnique.mockResolvedValue({
+      ...quote.design!,
+      id: 'lineage',
+      artworkState: 'ready',
+      tier: selection.tier,
+    });
+    await expect(service.start('user', input)).rejects.toThrow('상위 재료');
+    await expect(
+      service.start('user', { ...input, qualityApproval: 'a'.repeat(64) }),
+    ).rejects.toThrow('상위 재료');
+    expect(tx.currency.updateMany).not.toHaveBeenCalled();
+    await service.start('user', { ...input, qualityApproval: quote.qualityException!.signature });
+    expect(tx.experimentalHybridJob.create).toHaveBeenCalledTimes(1);
+  });
   it.each([
     ['iguanodon', 'triceratops', ['herd'], 'ground plane'],
     ['pterodactylus', 'rhamphorhynchus', ['dome'], 'Glide calmly'],
@@ -204,6 +258,51 @@ describe('free hybrid parent environments', () => {
     ])
       expect(errors(invalid)).not.toHaveLength(0);
   });
+
+  it.each([
+    [Rarity.EPIC, 97],
+    [Rarity.LEGENDARY, 98],
+  ] as const)(
+    'applies Ines once after technology to %s, including the protected budget and actual debit',
+    async (tier, remaining) => {
+      const { service, tx, park } = setup('brachiosaurus', 'argentinosaurus');
+      const input = { ...selection, tier, requestId: 'job' };
+      const before = await service.quote('user', input);
+      park.technologyResearch.push({
+        technologyId: 'gene-synthesis-budget',
+        level: 3,
+        completesAt: now,
+      });
+      const tech = await service.quote('user', input);
+      expect(tech.gold).toBeLessThan(before.gold);
+      Object.assign(park, { leaderId: 'ines' });
+      const discounted = await service.quote('user', input);
+      const gold = Math.ceil((tech.gold * remaining) / 100);
+      expect(discounted).toMatchObject({
+        gold,
+        leaderGoldSaved: tech.gold - gold,
+        durationSeconds: tech.durationSeconds,
+        successChance: tech.successChance,
+        guaranteedAttempt: tech.guaranteedAttempt,
+        ingredients: tech.ingredients,
+      });
+      expect(
+        (await investmentCost(tx as never, 'user', now, 'hybrid:a:b:balanced:' + tier))?.gold,
+      ).toBe(gold);
+      tx.experimentalHybridLineage.findUnique.mockResolvedValue({
+        ...discounted.design!,
+        id: 'lineage',
+        artworkState: 'ready',
+        tier,
+      });
+      await service.start('user', input);
+      expect(tx.experimentalHybridJob.create.mock.calls[0][0].data.goldCost).toBe(gold);
+      expect(tx.currency.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user', gold: { gte: gold } },
+        data: { gold: { increment: -gold } },
+      });
+    },
+  );
 
   it('requires an exact cell grade, allows only inherited environments and keeps gold and stats unchanged', async () => {
     const { service, tx } = setup();

@@ -399,6 +399,62 @@ describe('operations and exploration advancement', () => {
     });
   });
 
+  it.each([
+    [6, 1, 46],
+    [6, 2, 42],
+    [6, 3, 38],
+    [7, 1, 65],
+    [7, 2, 59],
+    [7, 3, 53],
+  ] as const)(
+    'uses the exact live occupancy threshold at Lv.%i with flow %i',
+    async (stage, flow, target) => {
+      const { park, service } = setup();
+      park.level = stage;
+      park.exp = 0;
+      const key = stage === 6 ? '6' : '7';
+      addExhibits(park, stage === 6 ? 2 : 3);
+      recordResearch(park, 'ops-entry', 2);
+      recordResearch(park, 'ops-flow', flow);
+      if (stage === 6) {
+        recordResearch(park, 'care-adaptation', 1);
+        await service.claim('user', 'research', key);
+      }
+      park.visitorDepartures = Array(target - 1).fill(TIME + 60_000);
+      expect((await service.getState('user', key)).routes?.operations).toMatchObject({
+        targetVisitors: target,
+        visitors: target - 1,
+        achieved: false,
+        status: 'incomplete',
+      });
+      park.visitorDepartures.push(TIME + 60_000);
+      expect(await service.claimRoute('user', 'operations', key)).toMatchObject({
+        level: stage + 1,
+        exp: 0,
+        routes: { claimedRoute: 'operations' },
+      });
+    },
+  );
+
+  it('keeps pending flow research out of the target and honors earlier evidence after completion', async () => {
+    const { park, service, tx } = setup();
+    park.level = 7;
+    park.exp = 0;
+    park.technologyResearch.push({
+      technologyId: 'ops-flow',
+      level: 1,
+      completesAt: new Date(TIME + 1000),
+    });
+    expect((await service.getState('user', '7')).routes?.operations.targetVisitors).toBe(70);
+    tx.storyFlag.findUnique.mockResolvedValue({ id: 'qualified-while-open' });
+    jest.setSystemTime(TIME + 1000);
+    expect((await service.getState('user', '7')).routes?.operations).toMatchObject({
+      targetVisitors: 65,
+      visitors: 0,
+      status: 'claimable',
+    });
+  });
+
   it('awards 6,640 XP using persistent operations evidence without a security-center upgrade', async () => {
     const { park, service, tx } = setup();
     park.level = 7;

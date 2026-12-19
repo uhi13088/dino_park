@@ -1,3 +1,5 @@
+import type { TrafficLedger } from './policy-traffic-ledger';
+import { admissionDiagnosis } from './park-admission.logic';
 import { safeConnectedExhibitIds } from '../story/story-scene-gates';
 import {
   admissionSnapshot,
@@ -11,6 +13,7 @@ export function branchExhibits(
   park: AdmissionWorld,
   branch: Pick<BranchState, 'parcelIds' | 'gate'>,
   at: number,
+  ledger?: TrafficLedger,
 ) {
   let snapshot = admissionSnapshot(park, at, undefined, branch);
   const safe = safeConnectedExhibitIds(park, snapshot, at);
@@ -31,6 +34,14 @@ export function branchExhibits(
       branch,
     );
   }
+  if (ledger)
+    ledger.configure(
+      park,
+      snapshot,
+      admissionDiagnosis(snapshot, undefined, at).exhibits,
+      safe,
+      at,
+    );
   const species = new Map(park.dinosaurs.map((d) => [d.id, d.speciesId]));
   for (const id of exhibitIds) {
     const residents = snapshot.exhibits.get(id)!.dinosaurIds;

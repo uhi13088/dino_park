@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FIRST_EXPEDITION } from '@dino-park/game-data';
 import type { FirstExpeditionStateResponse } from '@dino-park/shared';
-import { dinosaurArtwork } from '@/game/parkArtwork';
+import nest from '@/assets/images/chapter-1/nest.webp';
+import hatchling from '@/assets/images/chapter-1/hatchling.webp';
 import { Button } from '@/components/ui';
 
 interface Props {
@@ -57,7 +58,7 @@ export default function FirstHatchingPanel({
       description = canHatch ? `부화 자리 ${used}/${total} 사용 중` : '부화 자리가 가득 찼어요.';
       action = (
         <Button disabled={busy || !canHatch} onClick={onStartHatch}>
-          부화 시작 · {FIRST_EXPEDITION.hatchSeconds}초
+          부화 시작 · {state.egg?.remainingSeconds ?? FIRST_EXPEDITION.hatchSeconds}초
         </Button>
       );
       break;
@@ -103,13 +104,21 @@ export default function FirstHatchingPanel({
 
   const isDinosaur = state.stage === 'placement';
   return (
-    <section className="first-expedition__discovery" aria-label="이구아노돈 부화">
+    <section
+      id="first-hatching"
+      tabIndex={-1}
+      className="first-expedition__discovery"
+      aria-label="이구아노돈 부화"
+    >
       <div className="first-expedition__discovery-body">
-        {isDinosaur && (
-          <figure>
-            <img src={dinosaurArtwork('iguanodon')} width="180" height="162" alt="이구아노돈" />
-          </figure>
-        )}
+        <figure>
+          <img
+            src={isDinosaur ? hatchling : nest}
+            width="180"
+            height="102"
+            alt={isDinosaur ? '이구아노돈' : '이구아노돈 알'}
+          />
+        </figure>
         <div>
           <h2>{title}</h2>
           <p className="first-expedition__lead">{description}</p>

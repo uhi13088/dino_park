@@ -6,6 +6,8 @@ import type {
   ScoutExpeditionState,
 } from '@dino-park/shared';
 import { isIsolatedParkConfigured, isolatedParkSetup, test } from './isolated-park';
+import { completePrologue, selectTestLeader } from './park-entry-api';
+import { closeFirstChapterMoment, expectFirstChapterMoment } from './park-entry-ui';
 
 test.skip(!isIsolatedParkConfigured, isolatedParkSetup);
 test.use({ actionTimeout: 15_000 });
@@ -64,6 +66,8 @@ test('first scout dispatch, real hatch and early production form one saved loop'
   const user = (await login.json()).data;
   const headers = { Authorization: `Bearer ${user.accessToken}` };
   try {
+    await selectTestLeader(request, headers);
+    await completePrologue(request, headers);
     await request.post('/api/parks/me/starter', { headers });
     const park = (await (await request.get('/api/parks/me', { headers })).json()).data;
     const para = park.dinosaurs[0];
@@ -96,6 +100,7 @@ test('first scout dispatch, real hatch and early production form one saved loop'
     await authenticatePage(page, user);
     await page.setViewportSize({ width: 430, height: 932 });
     await page.goto('/park');
+    await closeFirstChapterMoment(page, 'scout');
     await expect(page.getByRole('button', { name: '첫 탐험가 파견', exact: true })).toBeVisible({
       timeout: 30_000,
     });
@@ -145,6 +150,7 @@ test('first scout dispatch, real hatch and early production form one saved loop'
     });
     await page.reload();
     await clickSaved(page, '보고서 수령', `/explorations/scouts/reports/${assignment.id}/claim`);
+    await closeFirstChapterMoment(page, 'hatch');
     const eggState = await state<FirstExpeditionStateResponse>(page, '/explorations/first');
     expect(eggState.stage).toBe('egg');
     expect(eggState.egg?.status).toBe('stored');
@@ -181,6 +187,7 @@ test('first scout dispatch, real hatch and early production form one saved loop'
     });
     expect(Date.now() - hatchStartedAt).toBeGreaterThanOrEqual(59_000);
     await page.getByRole('button', { name: '이구아노돈 만나기', exact: true }).click();
+    await closeFirstChapterMoment(page, 'place');
     await page.getByRole('button', { name: '이구아노돈 배치하기', exact: true }).click();
     const map = page.getByRole('region', { name: '파크 지도', exact: true });
     await expect(page.getByRole('button', { name: '공룡 배치 확정', exact: true })).toBeEnabled();
@@ -206,6 +213,12 @@ test('first scout dispatch, real hatch and early production form one saved loop'
       (await prisma.user.findUniqueOrThrow({ where: { id: user.user.id } })).tutorialStep,
     ).toBe(10);
     await page.getByRole('button', { name: '관리 패널 닫기', exact: true }).click();
+    const neighbor = await expectFirstChapterMoment(page, 'neighbor');
+    await neighbor.getByRole('button', { name: '다음 장면', exact: true }).click();
+    const family = await expectFirstChapterMoment(page, 'family');
+    await family.getByRole('button', { name: '대사 넘기기', exact: true }).click();
+    await family.getByRole('button', { name: '1장 마치기', exact: true }).click();
+    await expect(family).toBeHidden();
     await page.getByRole('button', { name: '자원 시설', exact: true }).click();
     await page.getByRole('button', { name: '채석장 배치 · 1,500골드', exact: true }).click();
     const quarrySaved = page.waitForResponse(
@@ -323,9 +336,13 @@ test('resource wheel scrolls the panel without moving the map camera', async ({
       return gameEngine.getCameraState() as { x: number; y: number; zoom: number };
     });
   try {
+    const headers = { Authorization: `Bearer ${user.accessToken}` };
+    await selectTestLeader(request, headers);
+    await completePrologue(request, headers);
     await authenticatePage(page, user);
     await page.setViewportSize({ width: 430, height: 932 });
     await page.goto('/park');
+    await closeFirstChapterMoment(page, 'welcome');
     await expect(page.getByText('파크를 준비하고 있어요…', { exact: true })).toBeHidden({
       timeout: 30_000,
     });

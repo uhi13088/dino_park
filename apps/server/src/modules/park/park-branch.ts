@@ -1,3 +1,4 @@
+import { branchRoadGold } from './park-leader-effects';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
   PARK_BRANCH,
@@ -64,14 +65,14 @@ export function branchView(p: AdmissionWorld, now: number): ParkBranchResponse {
   if (!b) {
     if ((p.level ?? 0) >= PARK_BRANCH.unlockLevel)
       for (const [id, { length, cost, seconds }] of routes(p))
-        result.offers[id] = { length, cost, seconds };
+        result.offers[id] = { length, cost: branchRoadGold(p, cost), seconds };
     return result;
   }
   const { capacity, exhibitIds } = branchExhibits(p, b, now);
   result.site = {
     parcelIds: b.parcelIds,
     gate: b.gate,
-    road: b.road,
+    road: b.completesAt === null ? { ...b.road, cost: branchRoadGold(p, b.road.cost) } : b.road,
     completesAt: b.completesAt,
     vehicles: b.vehicles,
     vehicle: b.vehicle,
@@ -123,6 +124,7 @@ export function planBranchChange(
   switch (input.action) {
     case 'build':
       if (b.completesAt !== null) throw new ConflictException('이미 착공한 도로예요.');
+      b.road = { ...b.road, cost: branchRoadGold(p, b.road.cost) };
       b.completesAt = now + b.road.seconds * 1000;
       return finish(b, b.road.cost, '지점 연결도로 착공');
     case 'assign': {

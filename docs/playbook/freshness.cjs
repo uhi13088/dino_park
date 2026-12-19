@@ -12,6 +12,7 @@ const sources = [
   ['docs/playbook/guide', /\.(md|json|html|txt|png|jpe?g|webp|avif|gif|svg)$/i, true],
   ['docs/current', /\.md$/, true],
   ['docs/proposals/crescent-bay-entrance', /^wildwood-3d\.html$/],
+  ['docs/proposals/leader-specialties', /^(?:levels\.(?:cjs|html)|park-levels-25-50\.md)$/],
   ['docs/proposals/ecosystem', /\.(cjs|js|css|html)$/],
   ['docs/proposals/island-masterplan', /\.(cjs|js|css|html|png)$/],
   ['docs/models', /\.(py|cjs|json)$/],

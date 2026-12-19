@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import type { BuildingResponse, DinosaurResponse, ParkParcelsResponse } from '@dino-park/shared';
 import { isIsolatedParkConfigured, isolatedParkSetup, test as isolated } from './isolated-park';
+import { closeFirstChapterMoment, enterFirstPark } from './park-entry-ui';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const isModel = (url: URL) => url.pathname.endsWith('.glb');
@@ -29,13 +30,17 @@ const test = isolated.extend<{ loadedAssets: string[] }>({
       route.fallback({ postData: { ...route.request().postDataJSON(), tossId } }),
     );
     try {
-      await page.goto('/');
-      await button(page, '게임 시작').click();
-      await page.getByRole('button', { name: /^나중에 선택/ }).click();
-      await page.getByRole('button', { name: /^운영/ }).click();
+      await enterFirstPark(page);
+      const map = page.getByTestId('park-map');
+      await expect(map).toBeVisible({ timeout: 30_000 });
+      await expect(map.getByText('파크를 준비하고 있어요…', { exact: true })).toBeHidden({
+        timeout: 60_000,
+      });
       await button(page, '공룡 배치하기').click();
       await button(page, '공룡 배치 확정').click();
       await button(page, '관리 패널 닫기').click();
+      await closeFirstChapterMoment(page, 'admission');
+      await button(page, '운영 패널 닫기').click();
       await expectClayPark(page);
       await use(page);
       expect(errors).toEqual([]);
@@ -232,6 +237,7 @@ test('the first guests disembark, queue and enter before anyone appears at the e
     },
   });
   await expect(gold).toHaveText('9,903');
+  await closeFirstChapterMoment(page, 'platform');
   await expect.poll(async () => (await frame()).inside, { timeout: 12_000 }).toBeGreaterThan(0);
   await expect.poll(async () => (await frame()).exhibit, { timeout: 10_000 }).toBeGreaterThan(0);
   expect((await frame()).regular).toBe(0);

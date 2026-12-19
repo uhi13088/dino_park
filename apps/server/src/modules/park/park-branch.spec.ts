@@ -1,3 +1,4 @@
+import { readTraffic } from './policy-traffic-ledger';
 import { GOLD_VAULT_ID } from '@dino-park/game-data';
 import {
   PARK_BRANCH,
@@ -281,3 +282,46 @@ it.each([false, true])(
   },
   90000,
 );
+
+it('quotes and charges the same Yujin branch discount without spending adjacent credit', async () => {
+  const { service, change, park, currency, tx } = initial();
+  park.isOpen = false;
+  park.leaderId = 'yujin';
+  Object.assign(tx.storyFlag, { findUnique: async () => null });
+  const quote = (await service.get('user')).branch!.offers[id];
+  expect(quote).toEqual({ length: 97, cost: 18430, seconds: 11640 });
+  const land = await change('buy', 14400);
+  expect(land.branch!.site!.road.cost).toBe(18430);
+  const built = await change('build', 18430);
+  expect(built.branch!.site!.road.cost).toBe(18430);
+  expect(currency.gold).toBe(70000 - 14400 - 18430);
+});
+
+it('keeps branch first arrivals and ticket samples independent of the main gate', async () => {
+  const s = operating('bus');
+  await s.settle(1800);
+  const site = readBranch(s.park.harborService)!;
+  const branch = site.traffic!;
+  const main = readTraffic(s.park.harborService);
+  expect(branch.viewing).not.toBe(main.viewing);
+  for (const d of [main, branch]) {
+    expect(d.viewing.generation).toBeGreaterThan(0);
+    for (const period of ['online', 'offline'] as const) {
+      const set = d.viewing[period];
+      const counted = set.recent.reduce((n, c) => n + c.n, set.current.n);
+      expect(counted + set.unknown).toBeLessThanOrEqual(d[period].settled);
+    }
+    for (const period of [d.online, d.offline]) {
+      expect(period.arrived + period.missed).toBe(period.settled);
+    }
+    expect(d.online.settled + d.offline.settled + d.current.length).toBe(
+      d.online.tickets + d.offline.tickets,
+    );
+  }
+  expect(branch.online.tickets + branch.offline.tickets).toBe(site.totalVisitors);
+  expect(main.online.tickets + main.offline.tickets + site.totalVisitors).toBe(
+    s.park.totalVisitors,
+  );
+  expect(branch.arrivalsByExhibit['branch-grass']).toBeGreaterThan(30);
+  expect(main.arrivalsByExhibit['branch-grass']).toBeUndefined();
+});

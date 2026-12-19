@@ -12,3 +12,4 @@ export * from './constants';
 // Utils
 export * from './utils';
 export * from './types/park-projects.types';
+export * from './types/park-policies.types';

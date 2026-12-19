@@ -25,7 +25,7 @@ module.exports = function readGuide(data, published) {
     .filter((f) => f.endsWith('.html'))
     .sort();
   const allowed = new Set(
-    'span p strong em h2 h3 ul ol li a figure figcaption img div table thead tbody tr th td br code'.split(
+    'details summary span p strong em h2 h3 ul ol li a figure figcaption img div table thead tbody tr th td br code'.split(
       ' ',
     ),
   );

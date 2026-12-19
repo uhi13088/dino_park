@@ -191,7 +191,7 @@ const searchable = [
         o.space,
         o.effect,
         o.benefit,
-        o.first,
+        o.background,
         o.english_name,
         o.rarity,
         o.unit,
@@ -254,6 +254,7 @@ function overview() {
   if (active === 'book')
     return (
       intro(`현행 기획 ${current.length}개와 제작 원본 안내, 작업 기록을 모았습니다.`) +
+      '<div class="shortcuts"><a class="btn" href="park-levels.html">파크 설계 · Lv.25~50 리더별 혜택 비교</a></div>' +
       filters(
         docsList.map((d) => d.group),
         '문서 제목 또는 본문 찾기',
@@ -277,7 +278,7 @@ function overview() {
     tech: `DNA 연구소에서 연구 보기를 열면 ${tech.length}개 기술의 ${tech.flatMap((t) => t.ranks).length}단계를 확인할 수 있어요. 기술을 골라 선행 연구와 완료 효과를 살펴보세요.`,
     areas: '지역마다 8개 스팟이 있어요. 조건을 갖추면 어느 곳이든 바로 파견할 수 있어요.',
     leaders:
-      '파크 왼쪽 위 초상화를 눌러 첫 투자를 도울 리더를 고르세요. 한 번 선택하면 그 파크에 계속 남아요. 어느 리더로 시작해도 같은 위인을 영입할 수 있어요.',
+      '여덟 명의 자기소개를 읽고 초상화를 눌러 각자의 특기를 살펴보세요. ‘이 리더로 시작’을 누르면 리더를 바꿀 수 없어요. 어느 리더로 시작해도 같은 위인을 영입할 수 있어요.',
     figures: `파크 왼쪽 아래 위인에서 전체 위인을 열면 ${figures.length}명의 자격과 분야별 GP 잔액을 확인할 수 있어요. 인물을 골라 영입 조건과 점수 모으는 법을 살펴보세요.`,
     art: '캐릭터와 시설의 네 방향 시트, 환경 원화, 연구 도식과 3D 검토본을 모았습니다.',
   };
@@ -363,14 +364,14 @@ function filterPage() {
               .filter(Boolean)
               .join(' · ');
           if (active === 'areas') detail = o.spots.length + '곳';
-          if (active === 'leaders') detail = '첫 투자';
+          if (active === 'leaders') detail = '자기소개';
           if (active === 'figures')
             detail = o.rarity + ' · ' + o.unit + ' ' + num(o.recruitment.gp_cost);
           if (active === 'art') detail = '원본 보기';
-          const summary = o.first || o.possession_effect?.label || o.effect?.[0];
+          const summary = o.background || o.possession_effect?.label || o.effect?.[0];
           return link(
             active + '/' + o.id,
-            `${['tech', 'figures', 'leaders'].includes(active) ? '' : `<div class="visual">${visual}${o.no ? `<small>${o.no}</small>` : ''}</div>`}<div class="cardtitle"><small>${h(groupOf(o))} · ${h(detail)}</small><strong>${h(titleOf(o))}</strong>${summary ? `<p>${h(summary)}</p>` : ''}</div>`,
+            `${['tech', 'figures'].includes(active) ? '' : `<div class="visual">${visual}${o.no ? `<small>${o.no}</small>` : ''}</div>`}<div class="cardtitle"><small>${h(groupOf(o))} · ${h(detail)}</small><strong>${h(titleOf(o))}</strong>${summary ? `<p>${h(summary)}</p>` : ''}</div>`,
             'card',
           );
         })
@@ -565,7 +566,7 @@ function detail(o) {
       jump('art/tree-' + o.family, '계열 연구 트리 보기');
     ids = ['research-trees', 'research-effect-tables', 'research-cost-tables'];
   } else if (active === 'leaders') {
-    body = facts({ 특기: o.benefit, '첫 투자': o.first });
+    body = facts({ 자기소개: o.background, 특기: o.benefit });
     if (o.id === 'mateo') {
       const eligible = dinosaurs.filter((d) => d.ride).sort((a, b) => a.ride - b.ride);
       more =
@@ -658,7 +659,12 @@ function detail(o) {
       (name) => name && norm(t.title + textOf(t.details)).includes(norm(name)),
     ),
   );
-  return `<div class="intro">${tag([o.no, groupOf(o)].filter(Boolean).join(' · '))}<h1>${h(heading)}</h1><p>${h(o.role && active === 'building' ? o.role : o.description || o.english_name || '')}</p></div><div class="details ${o.img && body ? 'split' : ''}">${gallery(o)}${body ? '<div>' + body + '</div>' : ''}</div>${more}${source(...ids)}${hits.length ? `<h3>이름이 언급된 작업 기록</h3><div class="panel">${hits.map((t) => row('task/' + t.id, t.title, '', t.done ? 'check' : 'clock')).join('')}</div>` : ''}`;
+  const title = `${tag([o.no, groupOf(o)].filter(Boolean).join(' · '))}<h1>${h(heading)}</h1><p>${h(o.role && active === 'building' ? o.role : o.description || o.english_name || '')}</p>`;
+  const detailHeader =
+    active === 'leaders'
+      ? `<div class="leader-profile">${img(o.preview, heading + ' 초상화')}<div>${title}</div></div>`
+      : title;
+  return `<div class="intro">${detailHeader}</div><div class="details ${o.img && body ? 'split' : ''}">${gallery(o)}${body ? '<div>' + body + '</div>' : ''}</div>${more}${source(...ids)}${hits.length ? `<h3>이름이 언급된 작업 기록</h3><div class="panel">${hits.map((t) => row('task/' + t.id, t.title, '', t.done ? 'check' : 'clock')).join('')}</div>` : ''}`;
 }
 function calculate() {
   const start = Number($('#level0').value),
@@ -735,7 +741,7 @@ function search() {
       '<div class="count">바로 찾기</div>' +
       row('guide/quick', '플레이 가이드 빠른 찾기', '', 'guide') +
       row('guide/index', '이름과 항목 색인', '', 'search') +
-      row('leaders', '리더별 특기와 첫 투자', '', 'leaders') +
+      row('leaders', '리더별 배경과 특기', '', 'leaders') +
       [
         'game-design',
         'production-direction',

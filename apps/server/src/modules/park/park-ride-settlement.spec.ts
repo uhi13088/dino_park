@@ -20,25 +20,25 @@ describe('dinosaur ride settlement', () => {
         ['b', 15],
       ]),
     );
-    for (let i = 1; i < 10; i++) rides.offerToPaidVisitor(i, i * 1000, 120);
+    for (let i = 1; i < 20; i++) rides.offerToPaidVisitor(i, i * 500, 120);
     expect(rides.updates()).toEqual([]);
 
-    rides.offerToPaidVisitor(10, 10_000, 120);
-    rides.offerToPaidVisitor(20, 20_000, 120);
-    rides.offerToPaidVisitor(30, 30_000, 120);
+    rides.offerToPaidVisitor(20, 10_000, 120);
+    rides.offerToPaidVisitor(40, 20_000, 120);
+    rides.offerToPaidVisitor(60, 30_000, 120);
     expect(rides.nextCheckoutAt()).toBe(40_000);
     expect(rides.checkout(39_999, 100)).toBe(0);
-    expect(rides.checkout(40_000, 100)).toBe(10);
-    expect(rides.checkout(50_000, 100)).toBe(15);
-    rides.offerToPaidVisitor(40, 69_999, 120);
+    expect(rides.checkout(40_000, 100)).toBe(6);
+    expect(rides.checkout(50_000, 100)).toBe(9);
+    rides.offerToPaidVisitor(80, 69_999, 120);
     expect(rides.nextCheckoutAt()).toBe(70000);
     expect(rides.checkout(70000, 100)).toBe(0);
-    rides.offerToPaidVisitor(50, 70_000, 120);
+    rides.offerToPaidVisitor(100, 70_000, 120);
     expect(rides.nextCheckoutAt()).toBe(80_000);
     expect(rides.checkout(80_000, 100)).toBe(0);
     expect(rides.nextCheckoutAt()).toBe(100_000);
     expect(rides.updates()[0]).toMatchObject({ id: 'a', data: { totalRiders: { increment: 1 } } });
-    expect(rides.updates()[1]).toMatchObject({ id: 'b', data: { totalGold: { increment: 15 } } });
+    expect(rides.updates()[1]).toMatchObject({ id: 'b', data: { totalGold: { increment: 9 } } });
   });
 
   it('resumes a pending checkout once and drops it when the vault is unable to accept payment', () => {
@@ -46,13 +46,13 @@ describe('dinosaur ride settlement', () => {
     const start = new ParkRideSettlement([original]);
     const prices = new Map([['a', 10]]);
     start.setOperatingVenuePrices(prices);
-    start.offerToPaidVisitor(10, 1_000.125, 120);
+    start.offerToPaidVisitor(20, 1_000.125, 120);
     const saved = { ...original, ...start.updates()[0].data };
 
     const reload = new ParkRideSettlement([saved]);
     reload.setOperatingVenuePrices(prices);
     expect(reload.nextCheckoutAt()).toBe(31_001);
-    expect(reload.checkout(31_001, 9)).toBe(0);
+    expect(reload.checkout(31_001, 5)).toBe(0);
     expect(reload.checkout(60_000, 100)).toBe(0);
     expect(reload.updates()[0].data).toEqual({
       nextAvailableAt: new Date(61_001),
@@ -67,7 +67,7 @@ describe('dinosaur ride settlement', () => {
     const prices = new Map([['a', 10]]);
     const start = new ParkRideSettlement([original]);
     start.setOperatingVenuePrices(prices);
-    start.offerToPaidVisitor(10, 0, 120);
+    start.offerToPaidVisitor(20, 0, 120);
     const saved = { ...original, ...start.updates()[0].data };
     for (const [assigned, operatingPrices] of [
       ['other', prices],
@@ -87,18 +87,18 @@ it('keeps a fractional balance per venue across reloads and uses the exact check
     const saved = {
       ...venue(),
       pendingDinosaurId: 'para',
-      pendingPrice: 10,
+      pendingPrice: 20,
       pendingReadyAt: new Date(ready),
       offlineThirds: carry,
     };
     const rides = new ParkRideSettlement([saved], 100);
-    rides.setOperatingVenuePrices(new Map([['a', 10]]));
+    rides.setOperatingVenuePrices(new Map([['a', 20]]));
     const paid = rides.checkout(200, room);
     carry = rides.updates()[0].data.offlineThirds ?? carry;
     return paid;
   }
   expect([finish(100), finish(99), finish(101), finish(105, 0), finish(107)]).toEqual([
-    3, 10, 3, 0, 4,
+    3, 11, 4, 0, 4,
   ]);
   expect(carry).toBe(0);
 });

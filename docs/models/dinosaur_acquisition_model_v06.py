@@ -211,7 +211,7 @@ def _starter_first(row, targets):
     assert original['species'] == sid
     # First hatch exceptions are read from the existing DNA/balance narrative.
     if sid == 'iguanodon':
-        match = re.search(r'첫 부화는\s*(\d+)초', DNA.read_text())
+        match = re.search(r'이구아노돈 알은 기본 자리에서\s*(\d+)초', DNA.read_text())
         assert match, 'DNA first iguanodon hatch exception missing'
         hatch_seconds = int(match[1])
     else:

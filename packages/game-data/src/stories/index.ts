@@ -15,34 +15,29 @@ const PROLOGUE_SCENES: StoryScene[] = [
     title: '편지',
     dialogues: [
       {
-        speaker: 'narrator',
-        text: '황혼이 지는 도시의 작은 아파트. 책상 위에 놓인 한 통의 편지.',
-        emotion: 'neutral',
-      },
-      {
-        speaker: 'narrator',
-        text: '낡은 봉투에 왁스 인장 - 공룡 문양.',
-        emotion: 'neutral',
-      },
-      {
         speaker: 'arthur',
-        text: '친애하는 알렉스에게,\n\n우리는 만난 적이 없지만, 나는 자네를 오랫동안 지켜봐 왔다네.',
+        text: '자네는 어릴 적 우리 파크 영상을 보며 공룡을 만나고 싶어 했다지.',
         emotion: 'warm',
       },
       {
         speaker: 'arthur',
-        text: '자네가 어릴 적 우리 파크 영상을 보며 눈을 반짝이던 모습을... 생물학을 전공하고, 동물원에서 일하며 생명을 존중하는 법을 배운 것을...',
+        text: '생물학을 공부하고, 동물원에서 생명을 돌보는 일도 배웠다고 들었네.',
         emotion: 'warm',
       },
       {
         speaker: 'arthur',
-        text: '나는 이제 늙었어. 내 꿈을 완성할 시간이 얼마 남지 않았지. 하지만 자네라면... 내가 이루지 못한 꿈을 완성할 수 있을 거야.',
+        text: '내가 세운 파크는 오래전에 문을 닫았어. 하지만 그곳의 생명까지 끝난 것은 아니네.',
         emotion: 'hopeful',
       },
       {
         speaker: 'arthur',
-        text: '이슬라 소르나. 그 섬이 자네를 기다리고 있어.\n\n꿈이 있다면, 길은 열린다네.\n\n- 아서 해먼드',
+        text: '이슬라 소르나로 가 주게. 이번에는 공룡에게도 집이 되는 파크를 만들어 줬으면 하네.',
         emotion: 'warm',
+      },
+      {
+        speaker: 'player',
+        text: '폐허를 다시 파크로…… 내가 할 수 있을까.',
+        emotion: 'surprised',
       },
     ],
     choices: [],
@@ -53,28 +48,28 @@ const PROLOGUE_SCENES: StoryScene[] = [
     dialogues: [
       {
         speaker: 'narrator',
-        text: '작은 배가 안개 속을 헤치며 나아간다. 서서히 모습을 드러내는 섬.',
-        emotion: 'neutral',
-      },
-      {
-        speaker: 'narrator',
-        text: '무성한 정글, 솟아오른 절벽, 그리고 멀리 보이는 건물의 윤곽. 15년간 방치된 파크.',
+        text: '배가 선착장에 닿자, 흰 가운을 입은 닥터 진이 손을 흔든다.',
         emotion: 'neutral',
       },
       {
         speaker: 'jin',
-        text: '드디어 왔군! 아서 회장님한테 자네 얘기 많이 들었어.',
-        emotion: 'excited',
+        text: '와 줬군. 나는 진이야. 예전에는 이곳의 유전공학을 맡았지.',
+        emotion: 'warm',
       },
       {
-        speaker: 'jin',
-        text: '나는 진. 이 섬의 유전공학 책임자... 음, 아니, "였던" 사람이지.',
-        emotion: 'neutral',
-      },
-      {
-        speaker: 'jin',
-        text: '15년 만에 이 섬에 돌아왔어. 자네와 함께 다시 시작하려고.',
+        speaker: 'player',
+        text: '아서 회장님의 편지를 받았어요. 정말 다시 열 수 있을까요?',
         emotion: 'hopeful',
+      },
+      {
+        speaker: 'jin',
+        text: '한 번에 전부는 어려울 거야. 오늘은 돌볼 수 있는 작은 구역부터 시작하자.',
+        emotion: 'hopeful',
+      },
+      {
+        speaker: 'jin',
+        text: '과거에 관한 이야기도 해야겠지. 다만 먼저 직접 보여주고 싶은 게 있어.',
+        emotion: 'neutral',
       },
     ],
     choices: [
@@ -103,33 +98,28 @@ const PROLOGUE_SCENES: StoryScene[] = [
     title: '폐허',
     dialogues: [
       {
-        speaker: 'narrator',
-        text: '닥터 진과 함께 폐허가 된 파크 본관을 탐색한다.',
+        speaker: 'jin',
+        text: '저 바깥 울타리가 파크의 경계야. 안쪽 울타리는 공룡이 사는 서식지를 나누고.',
         emotion: 'neutral',
       },
       {
-        speaker: 'narrator',
-        text: '풀이 무성하게 자란 길, 덩굴에 뒤덮인 건물, 깨진 유리, 녹슨 철제...',
+        speaker: 'player',
+        text: '길도 거의 숲에 묻혔네요.',
         emotion: 'sad',
       },
       {
         speaker: 'jin',
-        text: '15년이라... 그때 여기는 정말 천국이었어.',
-        emotion: 'nostalgic',
-      },
-      {
-        speaker: 'jin',
-        text: '수천 명의 관람객, 행복한 아이들, 그리고... 살아있는 공룡들.',
-        emotion: 'nostalgic',
+        text: '우선 입구에서 초원까지 이어지는 길을 쓰자. 손님과 공룡의 공간은 분리해야 해.',
+        emotion: 'determined',
       },
       {
         speaker: 'narrator',
-        text: '멀리서 울려 퍼지는 소리... 뿌우우웅...',
+        text: '풀잎 너머로 낮고 긴 울음소리가 들린다.',
         emotion: 'surprised',
       },
       {
         speaker: 'jin',
-        text: '...저 소리.',
+        text: '잠깐. 저 소리는…….',
         emotion: 'surprised',
       },
     ],
@@ -141,32 +131,27 @@ const PROLOGUE_SCENES: StoryScene[] = [
     dialogues: [
       {
         speaker: 'narrator',
-        text: '덤불을 헤치고 나타나는 거대한 존재. 길이 25미터, 높이 13미터. 목이 하늘을 향해 뻗어 있다.',
-        emotion: 'awe',
-      },
-      {
-        speaker: 'narrator',
-        text: '브라키오사우루스.',
+        text: '나무 위로 긴 목이 올라온다. 브라키오사우루스가 천천히 고개를 돌린다.',
         emotion: 'awe',
       },
       {
         speaker: 'jin',
-        text: '저 녀석... 살아있었어.',
+        text: '살아 있었구나. 그 긴 시간을 버티고.',
         emotion: 'amazed',
       },
       {
-        speaker: 'narrator',
-        text: '브라키오가 천천히 고개를 숙인다. 주인공과 눈이 마주친다. 거대하지만, 온순한 눈빛.',
+        speaker: 'player',
+        text: '우리가 돌아오기 전에도, 이 섬은 계속 살아 있었네요.',
         emotion: 'warm',
       },
       {
         speaker: 'jin',
-        text: '이 섬엔 아직 생명이 있어. 15년을 버텨낸 생명들이.',
+        text: '맞아. 우리가 되찾을 것은 건물만이 아니야.',
         emotion: 'hopeful',
       },
       {
-        speaker: 'jin',
-        text: '우리가 할 일은... 이 생명들에게 다시 집을 만들어 주는 거야.',
+        speaker: 'player',
+        text: '그럼 작은 곳부터 시작하죠. 우리가 끝까지 돌볼 수 있는 곳부터.',
         emotion: 'determined',
       },
     ],
@@ -188,39 +173,51 @@ const PROLOGUE: StoryChapter = {
 // 챕터 1: 새로운 시작
 // ============================================================
 
+/** Inclusive dialogue ranges. A handoff to gameplay does not finish the scene. */
+export const FIRST_CHAPTER_SEGMENTS = {
+  welcome: { sceneId: 'ch1-scene-1', start: 0, end: 1 },
+  admission: { sceneId: 'ch1-scene-1', start: 2, end: 4 },
+  platform: { sceneId: 'ch1-scene-1', start: 5, end: 5 },
+  scout: { sceneId: 'ch1-scene-2', start: 0, end: 0 },
+  hatch: { sceneId: 'ch1-scene-2', start: 1, end: 2 },
+  place: { sceneId: 'ch1-scene-2', start: 3, end: 4 },
+  neighbor: { sceneId: 'ch1-scene-2', start: 5, end: 5 },
+  family: { sceneId: 'ch1-scene-3', start: 0, end: 5 },
+} as const;
+
 const CHAPTER1_SCENES: StoryScene[] = [
   {
     id: 'ch1-scene-1',
     title: '설계자의 귀환',
     dialogues: [
       {
-        speaker: 'narrator',
-        text: '파크 본관 앞. 먼지를 털며 서류를 살펴보는 주인공. 그때 헬리콥터 소리가 들린다.',
-        emotion: 'neutral',
-      },
-      {
         speaker: 'marco',
-        text: '아! 여기가 맞군! 마르코 로시, 건축가야. 아서 친구가 보내서 왔어!',
-        emotion: 'excited',
+        text: '마르코 로시, 건축가야. 아서의 부탁을 받고 왔어. 이 파크, 나도 처음부터 함께 설계했지.',
+        emotion: 'warm',
       },
       {
         speaker: 'jin',
-        text: '마르코! 오랜만이야!',
-        emotion: 'happy',
-      },
-      {
-        speaker: 'marco',
-        text: '진! 자네도 돌아왔군! 후후, 이 섬이 우리를 다시 부르는 거야.',
+        text: '초원에서 보호하던 파라 한 마리가 있어. 먼저 자리를 정하고 먹이를 챙겨 주자.',
         emotion: 'warm',
       },
       {
         speaker: 'marco',
-        text: '20년 전, 내가 이 파크를 설계했지. 내 젊음을 바친 작품이었어.',
-        emotion: 'nostalgic',
+        text: '공룡은 안쪽에, 손님은 길 위에. 입구에서 관람 지점까지 이어지는지 확인해 봐.',
+        emotion: 'neutral',
+      },
+      {
+        speaker: 'player',
+        text: '문을 열어도 될까요?',
+        emotion: 'hopeful',
+      },
+      {
+        speaker: 'jin',
+        text: '파라를 돌봤고 안전하게 볼 수 있다면 시작해도 좋아. 공룡 수를 채우려고 기다릴 필요는 없어.',
+        emotion: 'warm',
       },
       {
         speaker: 'marco',
-        text: '폐허가 된 걸 보니... 마음이 아프지만, 더 멋지게 다시 지을 수 있어!',
+        text: '손님이 내는 입장료를 모아 관람대를 짓자. 더 편하게 공룡을 볼 자리가 필요하니까.',
         emotion: 'determined',
       },
     ],
@@ -232,55 +229,70 @@ const CHAPTER1_SCENES: StoryScene[] = [
     dialogues: [
       {
         speaker: 'jin',
-        text: '탐험팀이 가져온 알이야. 파라사우롤로푸스... 온순한 초식공룡이지.',
+        text: '관람대 너머 초원에서 새로운 흔적이 발견됐어. 발자국과 먹이 흔적부터 대조해 보자.',
         emotion: 'excited',
       },
       {
-        speaker: 'jin',
-        text: '자, 직접 부화시켜 봐.',
-        emotion: 'encouraging',
-      },
-      {
-        speaker: 'narrator',
-        text: '알에 금이 간다. 작은 발이 삐져나온다. 그리고...',
-        emotion: 'anticipation',
-      },
-      {
-        speaker: 'narrator',
-        text: '아기 파라사우롤로푸스가 세상에 나온다. "뿌이~" 약한 울음소리.',
-        emotion: 'warm',
+        speaker: 'player',
+        text: '이 둥지가 두 흔적이 이어지는 곳이네요.',
+        emotion: 'surprised',
       },
       {
         speaker: 'jin',
-        text: '환영해, 꼬마야. 너의 새로운 집에 온 걸 환영해.',
+        text: '이구아노돈의 알이야. 안전하게 회수해서 기본 부화 자리에 놓자.',
         emotion: 'warm',
+      },
+      {
+        speaker: 'narrator',
+        text: '부화를 마친 알이 갈라지고, 작은 앞발이 밖으로 나온다.',
+        emotion: 'neutral',
+      },
+      {
+        speaker: 'jin',
+        text: '환영해, 꼬마야. 네가 지낼 초원을 함께 준비했어.',
+        emotion: 'warm',
+      },
+      {
+        speaker: 'player',
+        text: '파라에게도 새 이웃이 생겼네요.',
+        emotion: 'happy',
       },
     ],
     choices: [],
   },
   {
     id: 'ch1-scene-3',
-    title: '첫 개장',
+    title: '다시 찾아온 관람객',
     dialogues: [
       {
         speaker: 'marco',
-        text: '준비됐어! 작게 시작하지만, 의미 있는 첫걸음이야.',
+        text: '입구부터 여기까지, 손님들이 길을 잘 찾아오고 있어. 첫 관람대도 제 역할을 하는군.',
         emotion: 'proud',
       },
       {
         speaker: 'narrator',
-        text: '첫 관람객 도착. 작은 배에서 내리는 가족. 아이가 초원을 가리키며 소리친다.',
-        emotion: 'happy',
+        text: '관람대에 도착한 가족이 초원을 바라본다. 아이가 파라와 이구아노돈을 번갈아 가리킨다.',
+        emotion: 'neutral',
       },
       {
         speaker: 'child',
-        text: '엄마! 저기 봐! 진짜 공룡이야!',
+        text: '엄마, 공룡이 둘이나 있어! 저 작은 애도 여기 사는 거야?',
         emotion: 'excited',
       },
       {
         speaker: 'jin',
-        text: '저 표정... 20년 전과 똑같아. 우리가 왜 이 일을 하는지, 저 아이가 보여주고 있어.',
-        emotion: 'moved',
+        text: '저 표정은 예전과 같네. 이 파크를 다시 열고 싶었던 이유가 생각나.',
+        emotion: 'warm',
+      },
+      {
+        speaker: 'player',
+        text: '다음 이웃을 맞으려면, 우리도 준비를 더 해야겠어요.',
+        emotion: 'hopeful',
+      },
+      {
+        speaker: 'marco',
+        text: '그래. 이제 재료를 구하고 부화 공간을 정리해 보자. 빈자리를 채우는 것보다 제대로 돌보는 게 먼저야.',
+        emotion: 'determined',
       },
     ],
     choices: [],

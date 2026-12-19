@@ -11,7 +11,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { StoryService } from './story.service';
 import { PersonalStoryService } from './personal-story.service';
-import { IsOptional, IsString } from 'class-validator';
+import { IsInt, IsOptional, IsString, Min } from 'class-validator';
 
 // DTO 정의
 class MakeChoiceDto {
@@ -33,6 +33,12 @@ class AdvanceSceneDto {
   @IsOptional()
   @IsString()
   choiceId?: string;
+
+  @ApiProperty({ description: '1장에서 읽은 마지막 대사 번호 (0부터 시작)', required: false })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  readThrough?: number;
 }
 
 class GlacierDispatchDto {

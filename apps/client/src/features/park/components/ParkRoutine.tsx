@@ -14,6 +14,7 @@ import {
 } from '@dino-park/game-data';
 import { createRequestId } from '@/utils/requestId';
 import { api } from '@/api/client';
+import { facilityName } from '../feedFactory';
 import { ParkHudArt, ParkIcon } from './ParkHud';
 import './ParkRoutine.css';
 
@@ -65,17 +66,30 @@ export default function ParkRoutine({
   if (!resources) return null;
   const rows =
     herd.filter((d) => d.isInPark && !d.isRelief).length >= 2 ? feedingList(herd, first) : [];
-  const targets = rows
-    .filter((d) => !excluded.includes(d.id))
-    .slice(0, 200)
-    .map(stamp);
-  const ready = resources.facilities.filter((f) => f.job?.ready && !f.job.claimBlocked);
-  const factory = ready.find((f) => f.recipe.material === 'feed')?.job;
+  const selected = rows.filter((d) => !excluded.includes(d.id)).slice(0, 200);
+  const targets = selected.map(stamp);
+  const now = Date.now();
+  const scheduled = selected.filter((d) => (d.keeperRound ?? 0) > now).length;
   const stock = resources.feed?.amount ?? 0;
-  const collect =
-    stock < targets.length && factory
-      ? Math.min(factory.quantity, (resources.feed?.capacity ?? 0) - stock)
-      : 0;
+  const room = Math.max(0, (resources.feed?.capacity ?? 0) - stock);
+  const mealJobs: string[] = [];
+  let collect = 0;
+  let feedForHarvest = 0;
+  const ready: ResourcesResponse['facilities'] = [];
+  for (const facility of resources.facilities) {
+    const { recipe, job } = facility;
+    if (!job?.ready || job.claimBlocked) continue;
+    if (recipe.material === 'feed') {
+      // Each job draws from one mill into the same warehouse in submission order.
+      if (feedForHarvest >= room) continue;
+      feedForHarvest = Math.min(room, feedForHarvest + job.quantity);
+      if (stock + collect < targets.length) {
+        mealJobs.push(job.id);
+        collect = feedForHarvest;
+      }
+    }
+    ready.push(facility);
+  }
   const count = Math.min(stock + collect, targets.length);
   const cost = targets.length * FEEDING_GOLD_COST;
   const signature = JSON.stringify([targets, cost]);
@@ -85,12 +99,7 @@ export default function ParkRoutine({
       kind,
       requestId: createRequestId(),
       targets: kind === 'harvest' ? [] : targets,
-      jobs:
-        kind === 'harvest'
-          ? ready.map((f) => f.job!.id)
-          : kind === 'stock' && collect && factory
-            ? [factory.id]
-            : [],
+      jobs: kind === 'harvest' ? ready.map((f) => f.job!.id) : kind === 'stock' ? mealJobs : [],
       maxGold: kind === 'extra' ? cost : 0,
     });
   const levels = new Map(Object.entries(resources.completedResearch ?? {}));
@@ -117,10 +126,16 @@ export default function ParkRoutine({
             <details>
               <summary>
                 급식 {targets.length}마리 · 창고 사료 {stock}개
+                {!!scheduled && ` · 사육사 순회 예정 ${scheduled}마리`}
               </summary>
               <small>
                 허기 20 이상 · 먼저 먹일 순서와 제외할 공룡을 정하세요. 최대 200마리씩 처리해요.
               </small>
+              {!!scheduled && (
+                <small>
+                  직접 먹이면 사육사 순회 전에 사료를 써요. 맡길 공룡은 선택을 해제하세요.
+                </small>
+              )}
               {rows.map((d, i) => (
                 <div key={d.id}>
                   <label>
@@ -135,8 +150,8 @@ export default function ParkRoutine({
                     />
                     {d.nickname || resolveDinosaurSpecies(d)?.nameKo || '공룡'} · 허기{' '}
                     {Math.round(d.hunger)}{' '}
-                    {d.keeperRound
-                      ? ' · 순회 ' +
+                    {d.keeperRound && d.keeperRound > now
+                      ? ' · 사육사 순회 ' +
                         new Date(d.keeperRound).toLocaleTimeString('ko-KR', {
                           hour: '2-digit',
                           minute: '2-digit',
@@ -178,7 +193,7 @@ export default function ParkRoutine({
       )}
       {ready.length > 1 && (
         <div>
-          <small>{ready.map((f) => f.name).join(' · ')}</small>
+          <small>{ready.map((f) => facilityName(f, resources.facilities)).join(' · ')}</small>
           <button onClick={() => submit('harvest')}>{ready.length}곳 모아 수확</button>
         </div>
       )}

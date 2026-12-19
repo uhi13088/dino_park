@@ -13,6 +13,7 @@ import {
   getSafariBarrierEdgeKey,
   getSafariBarrierRouteCrossings,
   getSafariGate,
+  safariLegMilliseconds,
   ownsParkTile,
   type BuildingResponse,
   type BoundaryCornerCut,
@@ -304,9 +305,14 @@ export default function SafariMap({
     }
     return [...used].sort().join('|');
   }, [buildings]);
-  const jeep = traveling ? (jeepMotion?.position ?? tour?.path[0]) : view?.tile;
+  const jeep = traveling
+    ? (jeepMotion?.position ?? (stage === 1 ? tour?.path.at(-1) : tour?.path[0]))
+    : view?.tile;
   const jeepFlipped = traveling
-    ? (jeepMotion?.flipped ?? movesLeft(tour?.path[0], tour?.path[1]))
+    ? (jeepMotion?.flipped ??
+      (stage === 1
+        ? movesLeft(tour?.path.at(-1), tour?.path.at(-2))
+        : movesLeft(tour?.path[0], tour?.path[1])))
     : stage === 1
       ? movesLeft(tour?.path.at(-2), tour?.path.at(-1))
       : movesLeft(tour?.path[0], tour?.path[1]);
@@ -375,29 +381,36 @@ export default function SafariMap({
       return;
     }
     const path = tour.path;
-    const duration = Math.min(7600, Math.max(1500, (path.length - 1) * 380));
+    const duration = safariLegMilliseconds(path);
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
     let beginning: number | undefined;
     const follow = (now: number) => {
       beginning ??= now;
       const fraction = Math.min(1, (now - beginning) / duration);
-      const index = fraction * (path.length - 1);
+      const index = (stage === 1 ? 1 - fraction : fraction) * (path.length - 1);
       const tileIndex = Math.min(path.length - 2, Math.floor(index));
       const a = path[tileIndex]!;
       const b = path[tileIndex + 1]!;
       const tween = index - tileIndex;
       const position = { x: a.x + (b.x - a.x) * tween, y: a.y + (b.y - a.y) * tween };
       const center = gridToScreen(position.x, position.y);
-      setJeepMotion({ position, flipped: movesLeft(a, b), pathProgress: index });
+      setJeepMotion({
+        position,
+        flipped: stage === 1 ? movesLeft(b, a) : movesLeft(a, b),
+        pathProgress: index,
+      });
       setCamera((previous) => ({ ...previous, x: center.x, y: center.y - 20 }));
       if (fraction < 1) frame = requestAnimationFrame(follow);
       else onArrive();
     };
-    if (reducedMotion) onArrive();
-    else frame = requestAnimationFrame(follow);
+    if (reducedMotion) {
+      const timer = window.setTimeout(onArrive, duration);
+      return () => window.clearTimeout(timer);
+    }
+    frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
-  }, [traveling, tour, onArrive]);
+  }, [traveling, tour, onArrive, stage]);
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;

@@ -2,7 +2,6 @@ import { PARK_ADMISSION, PARK_RESORT } from '@dino-park/shared';
 
 const EVENT_EPSILON_MS = 0.001;
 const STAY_MS = PARK_RESORT.staySeconds * 1000;
-const VISIT_MS = PARK_ADMISSION.visitSeconds * 1000;
 
 type ResortSave = {
   checkouts: number[];
@@ -10,6 +9,7 @@ type ResortSave = {
   pendingPayments: number;
   totalStays: number;
   totalGold: number;
+  paymentTimes?: number[];
 };
 
 function count(value: unknown) {
@@ -25,6 +25,9 @@ function readSave(value: unknown): ResortSave {
       .sort((a, b) => a - b)
       .slice(0, PARK_RESORT.roomCapacity - pendingPayments),
     pendingPayments,
+    ...(pendingPayments && {
+      paymentTimes: Array.from({ length: pendingPayments }, (_, i) => saved.paymentTimes?.[i] ?? 0),
+    }),
     qualifyingAdmissions: Math.min(
       PARK_RESORT.admissionsPerBooking,
       count(saved.qualifyingAdmissions),
@@ -42,7 +45,10 @@ export class ParkResortSettlement {
   private readonly state: ResortSave;
   private changed = false;
 
-  constructor(saved: unknown) {
+  constructor(
+    saved: unknown,
+    private readonly onPay?: (due: number) => void,
+  ) {
     this.state = readSave(saved);
   }
 
@@ -50,7 +56,7 @@ export class ParkResortSettlement {
     return this.state.checkouts[0] ?? Infinity;
   }
 
-  offerToPaidVisitor(admittedAt: number) {
+  offerToPaidVisitor(admittedAt: number, visitSeconds: number = PARK_ADMISSION.visitSeconds) {
     const { checkouts, pendingPayments, qualifyingAdmissions } = this.state;
     if (qualifyingAdmissions < PARK_RESORT.admissionsPerBooking) {
       this.state.qualifyingAdmissions++;
@@ -61,10 +67,12 @@ export class ParkResortSettlement {
       checkouts.length + pendingPayments >= PARK_RESORT.roomCapacity
     )
       return;
-    const checkout = Math.ceil(admittedAt - EVENT_EPSILON_MS) + VISIT_MS + STAY_MS;
+    const checkout = Math.ceil(admittedAt - EVENT_EPSILON_MS) + visitSeconds * 1000 + STAY_MS;
     checkouts.push(checkout);
+    checkouts.sort((a, b) => a - b);
     this.state.qualifyingAdmissions = 0;
     this.changed = true;
+    return checkout;
   }
 
   checkout(at: number, goldRoom: number) {
@@ -72,7 +80,7 @@ export class ParkResortSettlement {
     const completed = checkouts.findIndex((checkout) => checkout > at + EVENT_EPSILON_MS);
     const count = completed === -1 ? checkouts.length : completed;
     if (count) {
-      checkouts.splice(0, count);
+      (this.state.paymentTimes ??= []).push(...checkouts.splice(0, count));
       this.state.pendingPayments += count;
       this.state.totalStays += count;
       this.changed = true;
@@ -84,6 +92,8 @@ export class ParkResortSettlement {
     );
     const gold = paid * PARK_RESORT.ticketGold;
     if (paid) {
+      for (const due of this.state.paymentTimes?.splice(0, paid) ?? []) if (due) this.onPay?.(due);
+      if (!this.state.paymentTimes?.length) delete this.state.paymentTimes;
       this.state.pendingPayments -= paid;
       this.state.totalGold += gold;
       this.changed = true;

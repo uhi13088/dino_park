@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { getDinosaurById } from '@dino-park/game-data';
+import { FIRST_EXPEDITION, getDinosaurById } from '@dino-park/game-data';
 import {
   MATERIAL_QUALITY_LABELS,
   RESEARCH_MATERIAL_LABELS,
@@ -30,6 +30,7 @@ import {
   storyReturnHref,
 } from '@/utils/parkGrowthNavigation';
 import FirstHatchingPanel from '../components/FirstHatchingPanel';
+import FirstChapterFlow from '@/features/story/components/FirstChapterFlow';
 import FirstSynthesisPanel from '../components/FirstSynthesisPanel';
 import RepeatSynthesisPanel from '../components/RepeatSynthesisPanel';
 import { CollectResults } from '../components/CollectResults';
@@ -84,15 +85,23 @@ export default function ExplorationPage() {
   const hatchReceived = state?.stage === 'complete' || state?.stage === 'placement';
   const synthesis = useFirstSynthesis(hatchReceived || requestedSynthesis);
   const requestedEggId = requestedHatch
-    ? hatching.data?.queue.find(({ speciesId }) => speciesId === requestedHatch)?.id
+    ? hatching.data?.queue.find(
+        ({ id, speciesId }) => id === requestedHatch || speciesId === requestedHatch,
+      )?.id
     : undefined;
   const expeditionLoaded = !!state;
+  const firstEggTarget =
+    requestedHatch === FIRST_EXPEDITION.speciesId &&
+    !!state &&
+    ['reward', 'egg', 'hatching', 'hatch_ready', 'placement'].includes(state.stage);
   useEffect(() => {
-    if (!requestedEggId || !expeditionLoaded) return;
-    const egg = document.getElementById(`hatching-${requestedEggId}`);
+    if (!expeditionLoaded || (!firstEggTarget && !requestedEggId)) return;
+    const egg = document.getElementById(
+      firstEggTarget ? 'first-hatching' : `hatching-${requestedEggId}`,
+    );
     egg?.scrollIntoView?.({ block: 'nearest' });
     egg?.focus({ preventScroll: true });
-  }, [requestedEggId, expeditionLoaded]);
+  }, [requestedEggId, firstEggTarget, expeditionLoaded]);
   const busy =
     claimEgg.isPending ||
     startHatch.isPending ||
@@ -167,6 +176,31 @@ export default function ExplorationPage() {
   };
   return (
     <div className={showMap ? 'first-expedition first-expedition--map' : 'first-expedition'}>
+      {showMap &&
+        rides &&
+        rides.parkLevel <= 3 &&
+        !busy &&
+        (state.stage === 'egg' || state.stage === 'placement') && (
+          <FirstChapterFlow
+            expedition={state}
+            actions={{
+              hatch: {
+                label: '첫 알 확인하기',
+                run: () => {
+                  const panel = document.getElementById('first-hatching');
+                  panel?.scrollIntoView({ block: 'nearest' });
+                  panel?.focus({ preventScroll: true });
+                },
+              },
+              place: {
+                label: '이구아노돈 배치하기',
+                run: () => {
+                  if (state.dinosaur) place(state.dinosaur.id, state.dinosaur.speciesId);
+                },
+              },
+            }}
+          />
+        )}
       <div className="first-expedition__content">
         {showMap ? (
           <h1 className="sr-only">탐험 기지</h1>

@@ -1,3 +1,4 @@
+import { trackTour, type TripAction } from './policy-build-tour';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { SECURITY_CENTER_TYPE_ID, resolveDinosaurSpecies } from '@dino-park/game-data';
@@ -5,14 +6,12 @@ import {
   PARK_SAFARI,
   SAFARI_ZONES,
   getBoundaryFloorArea,
-  getPathDiagonalShoulders,
   getSafariBarrierGold,
   getSafariExpansionGold,
   getSafariTour,
   inspectSafariContainment,
   inspectSafariLayout,
   isSafariRouteUsable,
-  getParkLandBounds,
   readParkParcelBounds,
   resolveParkIslandLayout,
   type ParkSafariResponse,
@@ -23,16 +22,8 @@ import {
 } from '@dino-park/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResourcesService } from '../resources/resources.service';
-import {
-  activeAt,
-  admissionResearch,
-  admissionSnapshot,
-  entranceExit,
-  footprint,
-  safariExhibitSafetyIssue,
-  type AdmissionWorld,
-} from './park-admission.logic';
-import { parkFenceCutTiles } from './park-fence-state';
+import { activeAt, admissionResearch, safariExhibitSafetyIssue } from './park-admission.logic';
+import { parkSafariBounds, safariPlacementMap } from './park-safari-map';
 import { ParkOperationsService } from './park-operations.service';
 import { assertNormalParkOperation } from './park-recovery.state';
 import { readSafariLayout, readSafariState, type SafariState } from './park-safari-state';
@@ -46,18 +37,6 @@ type SafariPark = Prisma.ParkGetPayload<{ include: typeof safariParkQuery }>;
 type Tx = Prisma.TransactionClient;
 
 const key = ({ x, y }: SafariTile) => `${x},${y}`;
-
-function parkSafariBounds(
-  park: Pick<AdmissionWorld, 'gridSizeX' | 'gridSizeY' | 'earlyParcel' | 'islandParcelIds'>,
-): SafariBounds {
-  const { gridSizeX, gridSizeY } = park;
-  const earlyParcel = readParkParcelBounds(park.earlyParcel);
-  const islandParcelIds = park.islandParcelIds;
-  const bounds = getParkLandBounds(gridSizeX, gridSizeY, earlyParcel, islandParcelIds);
-  return earlyParcel || islandParcelIds?.length
-    ? { ...bounds, baseWidth: gridSizeX, baseHeight: gridSizeY, earlyParcel, islandParcelIds }
-    : bounds;
-}
 
 function listSafariDinosaurs(park: SafariPark): SafariDinosaur[] {
   return park.dinosaurs.flatMap((dinosaur) => {
@@ -97,34 +76,6 @@ function validateDinosaurs(layout: SafariLayout, available: SafariDinosaur[]) {
       throw new BadRequestException('티라노사우루스는 한 우리에 한 마리씩 배치해주세요.');
   }
   return [...assigned];
-}
-
-function safariPlacementMap(park: SafariPark, at: number) {
-  const admission = admissionSnapshot(park, at);
-  const exit = admission.entrance && entranceExit(admission.entrance, park);
-  const solidTiles = park.buildings.flatMap(footprint);
-  const protectedTiles = [
-    ...new Map(
-      [...admission.pathTiles, ...admission.reservedRoad, ...(exit ? [exit] : [])].map((tile) => [
-        key(tile),
-        tile,
-      ]),
-    ).values(),
-  ];
-  const blocked = [
-    ...solidTiles,
-    ...parkFenceCutTiles(park.fenceLayout),
-    ...park.dinosaurs
-      .filter(({ isInPark }) => isInPark)
-      .map(({ positionX: x, positionY: y }) => ({ x, y })),
-    ...protectedTiles,
-    ...admission.pathEdges.flatMap(({ from, to }) => getPathDiagonalShoulders(from, to)),
-  ];
-  return {
-    blockedTiles: [...new Map(blocked.map((tile) => [key(tile), tile])).values()],
-    protectedTiles,
-    solidTiles,
-  };
 }
 
 function withAvailableDinosaurs(layout: SafariLayout, available: SafariDinosaur[]): SafariLayout {
@@ -190,6 +141,24 @@ export class ParkSafariService {
     return this.prisma.$transaction(async (tx) => {
       const { settledAt } = await this.operations.settleInTransaction(tx, userId, true);
       return this.response(tx, userId, settledAt.getTime());
+    });
+  }
+
+  track(userId: string, request: TripAction) {
+    return this.prisma.$transaction(async (tx) => {
+      const { settledAt, recoveryOpening } = await this.operations.settleInTransaction(
+        tx,
+        userId,
+        true,
+      );
+      assertNormalParkOperation({ recoveryOpening });
+      const now = settledAt.getTime();
+      const park = await tx.park.findUniqueOrThrow({ where: { userId }, include: safariParkQuery });
+      const saved = readSafariState(park.safariLayout);
+      const safety = safariExhibitSafetyIssue(park, saved.layout.zones.carnivore.dinosaurIds, now);
+      if (safety) throw new BadRequestException(safety);
+      const current = await this.response(tx, userId, now, park);
+      return trackTour(tx, userId, request, current, now);
     });
   }
 

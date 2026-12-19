@@ -20,7 +20,6 @@ import {
 import {
   GOLD_VAULT_ID,
   getResearchFacilityUpgrade,
-  getRideSpecies,
   PARK_GROWTH_OPERATIONS_MILESTONES,
   RESEARCH_STORAGE_ID,
 } from '@dino-park/game-data';
@@ -574,23 +573,36 @@ describe('park dinosaur rides', () => {
       updatedAt: new Date(AT),
     };
     s.park.rideVenues.push(venue);
-    const ticket = getRideSpecies(venue.speciesId)!.ticketGold;
+    const ticket = 6;
     return { ...s, venue, ticket };
   }
+
+  it('recovers the first 600 gold from 100 completed Para rides for 2,000 online visitors', async () => {
+    const s = ridingPark();
+    s.park.onlineUntil = new Date(AT + 3 * 3600_000);
+    await s.settle(10_000);
+    expect(s.park.totalVisitors).toBe(2000);
+    expect(s.venue.totalGold).toBe(594);
+    await s.settle(10_029);
+    expect(s.venue.totalGold).toBe(594);
+    await s.settle(10_030);
+    expect(s.venue.totalRiders).toBe(100);
+    expect(s.venue.totalGold).toBe(PARK_DINOSAUR_RIDES.firstConstructionGold);
+  });
 
   it('takes payment after the ride and keeps admissions and paid guests separate', async () => {
     const s = ridingPark();
     const baseline = ridingPark();
     baseline.park.leaderId = 'alex';
-    expect(await s.settle(50)).toMatchObject({
-      visitors: 10,
-      gross: 10 * PARK_ADMISSION.ticketPrice,
+    expect(await s.settle(100)).toMatchObject({
+      visitors: 20,
+      gross: 20 * PARK_ADMISSION.ticketPrice,
       rideGold: 0,
     });
-    expect(s.venue.pendingReadyAt).toEqual(new Date(AT + 80_000));
-    expect(await s.settle(79)).toMatchObject({ rideGold: 0 });
-    expect(await s.settle(80)).toMatchObject({ rideGold: s.ticket });
-    await baseline.settle(80);
+    expect(s.venue.pendingReadyAt).toEqual(new Date(AT + 130_000));
+    expect(await s.settle(129)).toMatchObject({ rideGold: 0 });
+    expect(await s.settle(130)).toMatchObject({ rideGold: s.ticket });
+    await baseline.settle(130);
     expect(s.park.totalVisitors).toBe(baseline.park.totalVisitors);
     expect(s.park.totalAdmissionGold).toBe(baseline.park.totalAdmissionGold);
     expect(s.currency.gold).toBe(baseline.currency.gold + s.ticket);
@@ -598,7 +610,7 @@ describe('park dinosaur rides', () => {
     expect(s.tx.transaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ amount: s.ticket, reason: '공룡 탑승료' }),
     });
-    expect(await s.settle(80)).toMatchObject({ rideGold: 0 });
+    expect(await s.settle(130)).toMatchObject({ rideGold: 0 });
     expect(s.venue.totalRiders).toBe(1);
     expect(baseline.venue.totalRiders).toBe(0);
   });
@@ -638,10 +650,10 @@ describe('park dinosaur rides', () => {
       },
     ]) {
       const s = ridingPark();
-      await s.settle(50);
+      await s.settle(100);
       expect(s.venue.pendingReadyAt).toBeTruthy();
       update(s.park);
-      await s.settle(80);
+      await s.settle(130);
       expect(s.venue).toMatchObject({ totalRiders: 0, totalGold: 0, pendingReadyAt: null });
     }
   });
@@ -653,8 +665,8 @@ describe('park dinosaur rides', () => {
     for (const s of [whole, split]) {
       s.park.level = 10;
       s.park.onlineUntil = new Date(AT);
-      // The tenth admission (first interested rider) now arrives after 323.44s.
-      s.park.economySettledAt = new Date(AT + (eightHours - 315) * 1000);
+      // The twentieth paid admission arrives after 646.88s.
+      s.park.economySettledAt = new Date(AT + (eightHours - 635) * 1000);
       s.park.dinosaurs[0].lastFedAt = s.park.economySettledAt;
     }
     await whole.settle(eightHours + 60);
@@ -668,10 +680,10 @@ describe('park dinosaur rides', () => {
   it('checks the animal’s welfare at exactly the checkout timestamp', async () => {
     const s = ridingPark();
     s.park.dinosaurs[0].hunger = PARK_DINOSAUR_RIDES.maxHunger;
-    s.park.dinosaurs[0].lastFedAt = new Date(AT + (80 - 720) * 1000);
-    await s.settle(50);
-    expect(s.venue.pendingReadyAt).toEqual(new Date(AT + 80_000));
-    await s.settle(81);
+    s.park.dinosaurs[0].lastFedAt = new Date(AT + (130 - 720) * 1000);
+    await s.settle(100);
+    expect(s.venue.pendingReadyAt).toEqual(new Date(AT + 130_000));
+    await s.settle(131);
     expect(s.venue).toMatchObject({ totalRiders: 0, totalGold: 0, pendingReadyAt: null });
   });
 });
@@ -1405,10 +1417,11 @@ describe('server admission settlement', () => {
     offline.park.onlineUntil = new Date(AT);
 
     expect(await online.settle(120)).toMatchObject({ visitors: 24, gross: 72, maintenance: 3 });
-    expect(await offline.settle(120)).toMatchObject({ visitors: 3, gross: 9, maintenance: 1 });
+    expect(await offline.settle(120)).toMatchObject({ visitors: 3, gross: 9, maintenance: 0 });
+    expect(offline.park.maintenanceRemainder).toBeCloseTo((85 / 30) * (8 / 23));
     expect(offline.park.visitorDepartures).toHaveLength(3);
     expect(offline.park.totalAdmissionGold).toBe(9);
-    expect(offline.currency.gold).toBe(10_008);
+    expect(offline.currency.gold).toBe(10_009);
   });
 
   it('keeps midgame daily gate net steady with one hour or two half-hour visits', async () => {
@@ -1428,9 +1441,9 @@ describe('server admission settlement', () => {
 
     expect(once.park.totalAdmissionGold).toBe(twice.park.totalAdmissionGold);
     expect(once.currency.gold).toBe(twice.currency.gold);
-    // 3,252 paid guests at 3 gold each, less 855 gold of upkeep over the day.
-    expect(once.park.totalVisitors).toBe(3252);
-    expect(once.currency.gold).toBe(18_901);
+    // Late-day hunger in the bare meadow lowers demand in both schedules.
+    expect(once.park.totalVisitors).toBe(3192);
+    expect(once.currency.gold).toBe(10_000 + 3192 * 3 - 781);
     expect(once.park.totalAdmissionGold).toBe(once.park.totalVisitors * 3);
   });
 
@@ -1442,7 +1455,7 @@ describe('server admission settlement', () => {
       s.park.onlineUntil = new Date(AT + 62_000);
     }
 
-    expect(await whole.settle(120)).toMatchObject({ visitors: 14, gross: 42, maintenance: 2 });
+    expect(await whole.settle(120)).toMatchObject({ visitors: 14, gross: 42, maintenance: 1 });
     for (const second of [61, 62, 63, 120]) await split.settle(second);
     expect(split.park.totalVisitors).toBe(whole.park.totalVisitors);
     expect(split.park.totalAdmissionGold).toBe(42);
@@ -1529,7 +1542,8 @@ describe('server admission settlement', () => {
     expect(await s.settle(10)).toMatchObject({ visitors: 0, gross: 0, maintenance: 0 });
     expect(await s.settle(35)).toMatchObject({ visitors: 0, gross: 0, maintenance: 0 });
     expect(s.currency.gold).toBe(24_998);
-    expect(await s.settle(130)).toMatchObject({ visitors: 1, gross: 3, maintenance: 1 });
+    expect(await s.settle(130)).toMatchObject({ visitors: 0, gross: 0, maintenance: 1 });
+    expect(await s.settle(165)).toMatchObject({ visitors: 1, gross: 3, maintenance: 0 });
     expect(s.currency.gold).toBe(25_000);
     expect(s.park.visitorRemainder).toBe(0);
   });
@@ -1786,5 +1800,62 @@ describe('animal hospital preventive work before Lv.20', () => {
     full.currency.gold = 25000;
     await full.settle(3600);
     expect(full.doctor.exp).toBe(0);
+  });
+});
+
+describe('permanent care', () => {
+  const hour = 3600;
+  function permanent(meals: number) {
+    const s = setup();
+    s.park.level = 10;
+    s.park.buildings[0].habitatEnrichment = {
+      revision: 1,
+      props: [],
+      owned: [],
+      keeper: {
+        hiredAt: AT,
+        startedAt: AT,
+        employed: true,
+        usesSharedFeed: true,
+        allowance: 0,
+      },
+    };
+    s.constructionStock.set('feed', meals);
+    return s;
+  }
+  it('replays a long absence once with the same wages, visitors, meals and care as multiple reads', async () => {
+    const bulk = permanent(8),
+      split = permanent(8);
+    await bulk.settle(72 * hour);
+    for (const h of [5, 6, 6, 10, 12, 17, 23, 31, 43, 43, 59, 72]) await split.settle(h * hour);
+    for (const s of [bulk, split]) {
+      expect(s.constructionStock.get('feed')).toBe(2);
+      expect(s.park.dinosaurs[0].lastFedAt.getTime()).toBe(AT + 66 * hour * 1000);
+      expect(s.park.buildings[0].habitatEnrichment).toMatchObject({
+        keeper: { employed: true, startedAt: AT + 72 * hour * 1000, hiredAt: AT },
+        completedShiftAt: AT + 72 * hour * 1000,
+        lastReport: { fed: 1, goldSpent: 0, unfed: 0 },
+      });
+      expect(admissionSnapshot(s.park, AT + 72 * hour * 1000).staffHourlyGold).toBe(5);
+    }
+    expect(bulk.currency.gold).toBe(split.currency.gold);
+    expect(bulk.park.totalVisitors).toBe(split.park.totalVisitors);
+    expect(bulk.park.maintenanceRemainder).toBeCloseTo(split.park.maintenanceRemainder, 5);
+  });
+  it('never buys food without approval, never charges a shift, and retries at the next patrol', async () => {
+    const s = permanent(0);
+    s.park.admissionCareCompleted = false;
+    await s.settle(6 * hour);
+    expect(s.park.buildings[0].habitatEnrichment).toMatchObject({
+      keeper: { report: { fed: 0, goldSpent: 0, unfed: 1 } },
+    });
+    expect(s.currency.gold).toBe(10000);
+    s.constructionStock.set('feed', 1);
+    await s.settle(18 * hour);
+    expect(s.park.buildings[0].habitatEnrichment).toMatchObject({
+      keeper: { report: { fed: 1, goldSpent: 0, unfed: 0 } },
+    });
+    expect(s.currency.gold).toBe(10000);
+    expect(s.constructionStock.get('feed')).toBe(0);
   });
 });

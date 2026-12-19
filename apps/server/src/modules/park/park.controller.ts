@@ -45,6 +45,15 @@ import { ParkSafariService } from './park-safari.service';
 import { ParkHabitatExpansionService } from './park-habitat-expansion.service';
 import { ParkRecoveryService } from './park-recovery.service';
 
+class JourneyDto {
+  @IsString() @MinLength(1) @MaxLength(96) zone!: string;
+  @IsInt() @Min(0) revision!: number;
+  @IsArray()
+  @ArrayMaxSize(3)
+  @IsString({ each: true })
+  @MaxLength(96, { each: true })
+  stops!: string[];
+}
 class ParkOpenDto {
   @IsBoolean() isOpen!: boolean;
 }
@@ -225,6 +234,11 @@ export class ParkController {
   @Post('me/shuttle/vehicles')
   buyShuttleBus(@CurrentUser('id') userId: string, @Body() dto: BuyShuttleBusDto) {
     return this.shuttle.buyVehicle(userId, dto.requestId);
+  }
+
+  @Post('me/shuttle/journey')
+  dispatchJourney(@CurrentUser('id') userId: string, @Body() dto: JourneyDto) {
+    return this.shuttle.dispatch(userId, dto.zone, dto.revision, dto.stops);
   }
 
   @Put('me/shuttle/routes/:exhibitId')

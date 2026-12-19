@@ -1,0 +1,308 @@
+.park-world .park-panel-surface button.policy-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: start;
+  width: 100%;
+  background: #f9e7bd;
+  border: 1px solid #c69c60;
+  box-shadow: inset 0 1px #fff6dc;
+  margin-bottom: 8px;
+  color: #482a13;
+}
+.policy-notice strong {
+  flex: none;
+  color: #7b410a;
+}
+.policy-notice small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: #634626;
+  font-size: 12px;
+  font-weight: 600;
+}
+.park-world .park-world__drawer--operations.park-world__drawer--policies.park-panel-surface {
+  inline-size: min(444px, calc(100% - var(--park-hud-left) - var(--park-hud-right)));
+  inset-block: auto var(--park-hud-bottom);
+  max-block-size: calc(100% - var(--park-hud-bottom) - var(--park-hud-top) - 49px);
+}
+.park-policies {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+.park-policies .park-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 7px;
+  gap: 5px;
+}
+.park-policies .park-panel-header h2 {
+  font-size: 16px;
+  font-weight: 900;
+}
+.park-policies .park-panel-header button:first-child {
+  font-size: 24px;
+  line-height: 1;
+  min-width: 42px;
+}
+.park-policies p {
+  margin: 5px 0 8px;
+  line-height: 1.52;
+}
+.park-policies h3 {
+  font-size: 15px;
+  font-weight: 850;
+  margin: 8px 0 3px;
+}
+.park-policies :is(nav, .pol-actions, .pol-leader) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 7px 0;
+  flex-wrap: wrap;
+}
+.park-policies nav {
+  margin-top: 0;
+}
+.park-policies :is(nav, .pol-actions) > * {
+  flex: auto;
+}
+.park-world
+  .park-panel-surface
+  .park-policies
+  :is(nav, .pol-cards)
+  button:enabled[aria-pressed='true'] {
+  color: #fffbea;
+  background: #315736;
+  border-color: #2b5027;
+  box-shadow: inset 0 2px #284323;
+}
+.park-world .park-panel-surface .park-policies button.pol-gold:enabled:hover,
+.park-world .park-panel-surface .park-policies button.pol-gold {
+  color: #492406;
+  background: linear-gradient(#ffe49c, #f7bb4a);
+  border-color: #ae6428;
+  box-shadow:
+    inset 0 2px #fff4b8,
+    0 2px #ab6831;
+}
+.park-policies .pol-leader {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.park-policies .pol-leader img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid #db9b43;
+}
+.park-policies .pol-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.park-world .park-panel-surface .pol-cards button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  text-align: start;
+  justify-content: center;
+  min-height: 62px;
+}
+.park-policies .pol-cards small {
+  font-size: 11px;
+  font-weight: 600;
+}
+.park-world .park-panel-surface .pol-cards button[data-locked='true'] {
+  color: #735d47;
+  background: #ece1cf;
+  box-shadow: none;
+}
+.pol-reading,
+.pol-stop {
+  padding: 9px 11px;
+  background: #e2ecd3;
+  color: #2e4319;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+.pol-reading[data-state='urgent'],
+.pol-reading[data-state='blocked'],
+.pol-stop,
+.park-policies [role='alert'] {
+  color: #863716;
+  background: #ffe3c3;
+}
+.pol-reading p {
+  font-size: 12px;
+  margin-bottom: 0;
+}
+.park-policies summary {
+  cursor: pointer;
+  padding-block: 10px;
+  font-weight: 800;
+}
+.park-policies label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 9px;
+}
+.park-policies :is(select, input) {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid #c7a577;
+  border-radius: 8px;
+  background: #fffaf0;
+  min-height: 42px;
+  padding: 7px;
+  color: #3a2414;
+  font-size: 13px;
+}
+.park-policies form button {
+  width: 100%;
+  margin: 3px 0;
+}
+@media (orientation: landscape) and (max-height: 475px) {
+  .park-world .park-world__drawer--operations.park-world__drawer--policies.park-panel-surface {
+    inline-size: min(436px, 70vw);
+  }
+  .park-policies .pol-leader img {
+    width: 42px;
+    height: 42px;
+  }
+  .park-policies .park-panel-body {
+    padding-top: 7px;
+  }
+}
+.pol-presets article {
+  border-top: 1px solid var(--park-panel-line);
+  padding: 8px 0;
+}
+.pol-presets summary {
+  font-weight: 800;
+  color: #365729;
+}
+.pol-cards:empty::before {
+  content: '해당하는 정책이 없어요.';
+  grid-column: 1/-1;
+}
+
+.park-policies .pol-order summary {
+  color: #724413;
+}
+.park-policies :is(.pol-order, .pol-presets):not([open]) {
+  display: inline-block;
+  vertical-align: top;
+  width: 50%;
+  font-size: 12px;
+}
+.park-policies :is(.pol-order, .pol-presets) summary {
+  min-height: 42px;
+}
+.park-world
+  .park-panel-surface
+  .park-policies
+  .pol-cards
+  button[aria-pressed='true']:enabled
+  small {
+  color: #e1edbc;
+}
+.park-world .park-panel-surface .park-policies .pol-cards button:not(.park-panel-close),
+.park-world .park-panel-surface .park-policies .pol-others button:not(.park-panel-close) {
+  width: 100%;
+  text-align: start;
+  gap: 3px;
+  padding: 9px 10px;
+  line-height: 1.35;
+  align-items: stretch;
+}
+.park-policies .pol-cards span,
+.park-policies .pol-others small {
+  font-size: 12px;
+  font-weight: 550;
+}
+.park-policies .pol-others small {
+  display: block;
+  margin-top: 3px;
+}
+.park-policies .pol-others button + button {
+  margin-top: 5px;
+}
+.park-policies .pol-story {
+  color: #432812;
+  border-bottom: 1px solid var(--park-panel-line);
+  padding-bottom: 9px;
+}
+.park-policies .pol-story h3 {
+  margin-top: 0;
+  font-size: 16px;
+  color: #345428;
+}
+.park-policies .pol-talk {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 13px;
+  align-items: center;
+}
+.park-policies .pol-talk span {
+  display: grid;
+  justify-items: center;
+  font-size: 12px;
+}
+.park-policies .pol-talk img {
+  width: 54px;
+  height: 54px;
+  border: 2px solid #da9539;
+  box-shadow: 0 2px 4px #53311535;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 2px;
+}
+.park-policies .pol-talk blockquote {
+  position: relative;
+  margin: 0;
+  padding: 10px 13px;
+  line-height: 1.48;
+  background: #fffdf4;
+  border: 1px solid #cca967;
+  border-radius: 16px;
+  box-shadow: 0 2px 0 #96581829;
+  font-weight: 650;
+}
+.park-policies .pol-talk blockquote::before {
+  position: absolute;
+  content: '';
+  top: calc(50% - 12px);
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-left: inherit;
+  border-bottom: inherit;
+  transform: rotate(45deg);
+}
+.park-policies .pol-decision {
+  padding: 8px 10px;
+  background: #f6e5bf;
+  border-left: 3px solid #b8792a;
+  border-radius: 7px;
+}
+.park-policies .pol-decision small {
+  display: inline-block;
+  font-weight: 800;
+  margin-inline-start: 10px;
+  color: #325626;
+}
+.park-policies .pol-decision p {
+  margin: 3px 0 0;
+  font-size: 12px;
+}

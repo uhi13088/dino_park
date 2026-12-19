@@ -12,13 +12,19 @@ import { cancelResourceReads, resourcesQueryKey } from './resources';
 const ridesUrl = '/parks/me/rides';
 const ridesKey = [...queryKeys.park, 'rides'] as const;
 
-export function useParkRides() {
+export function useParkRides(poll = true) {
   return useQuery({
     queryKey: ridesKey,
     queryFn: ({ signal }) => api.get<ParkRidesResponse>(ridesUrl, { signal }),
     enabled: tokenManager.isAuthenticated(),
     refetchInterval: (query) =>
-      query.state.data?.venues.some(({ status, enabled }) => status === 'CONSTRUCTING' || enabled)
+      poll &&
+      (query.state.data?.venues.some(
+        ({ status, enabled }) => status === 'CONSTRUCTING' || enabled,
+      ) ||
+        query.state.data?.dinosaurs.some(
+          ({ training }) => training?.status === 'training' || training?.status === 'paused',
+        ))
         ? 5000
         : false,
   });
@@ -68,5 +74,11 @@ export function useCreateParkRide() {
 export function useUpdateParkRide() {
   return useRideMutation(({ id, ...data }: UpdateParkRideRequest & { id: string }) =>
     api.patch<ParkRidesResponse>(`${ridesUrl}/${encodeURIComponent(id)}`, data),
+  );
+}
+
+export function useTrainParkRide() {
+  return useRideMutation((dinosaurId: string) =>
+    api.post<ParkRidesResponse>(ridesUrl + '/train', { dinosaurId }),
   );
 }

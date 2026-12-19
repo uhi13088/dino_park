@@ -1,3 +1,4 @@
+import { perkPurpose, perks } from '../design-api';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -42,6 +43,7 @@ interface Actions {
   onClose: () => void;
   onManageBuilding: (typeId: string) => void;
   onShowConstruction: () => void;
+  onDesign?: (n: number) => void;
   onShowOperations: () => void;
   onCareDinosaur?: (dinosaurId: string) => void;
   onManageHabitat?: (buildingId: string) => void;
@@ -323,6 +325,20 @@ export default function ParkMidgameGrowthPanel({
                   ))}
                 </select>
               </div>
+              {actions.onDesign && state.targetLevel >= 25 && (
+                <p className="park-growth__notice">
+                  Lv.{state.targetLevel} · {perkPurpose(state.targetLevel)} ·{' '}
+                  {perks[state.targetLevel - 25]}{' '}
+                  {achieved && (
+                    <button
+                      className="park-growth__link"
+                      onClick={() => actions.onDesign?.(state.targetLevel)}
+                    >
+                      지도에서 보기
+                    </button>
+                  )}
+                </p>
+              )}
               {state.unlocked && !achieved && (
                 <>
                   <p>

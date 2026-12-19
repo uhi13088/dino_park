@@ -4,6 +4,7 @@ import type { BuildingResponse, EarlyResourceMaterial, ResourcesResponse } from 
 import type { GameEngine } from '@/game/engine/GameEngine';
 import { ISO_CONFIG, gridToScreen } from '@/game/engine/IsometricGrid';
 import { useUIStore } from '@/stores';
+import { facilityName, feedHarvestAmount } from '../feedFactory';
 import { ParkHudArt, ParkIcon } from './ParkHud';
 import { useParkHarvest } from './useParkHarvest';
 import { useParkMapPin } from './useParkMapPin';
@@ -63,14 +64,17 @@ export default function ParkHarvestMarkers({
   mapRef,
   buildings,
   facilities,
+  feed,
 }: MarkerProps & {
   buildings: BuildingResponse[];
   facilities: ResourcesResponse['facilities'];
+  feed?: ResourcesResponse['feed'];
 }) {
   const harvest = useParkHarvest();
   const showToast = useUIStore((state) => state.showToast);
 
-  const markers = facilities.map(({ building, job, recipe, name, typeId }) => {
+  const markers = facilities.map((facility) => {
+    const { building, job, recipe, typeId } = facility;
     if (!job?.ready || !building || recipe.material === 'fuel') return null;
     const placed = buildings.find(({ id }) => id === building.id);
     const type = getBuildingById(typeId);
@@ -88,9 +92,9 @@ export default function ParkHarvestMarkers({
         mapRef={mapRef}
         x={position.x}
         y={position.y - ISO_CONFIG.TILE_HEIGHT * width}
-        name={name}
+        name={facilityName(facility, facilities)}
         material={recipe.material}
-        quantity={job.quantity}
+        quantity={recipe.material === 'feed' ? feedHarvestAmount(job, feed) : job.quantity}
         blocked={job.claimBlocked}
         pending={harvest.isPending}
         onCollect={(button) => {

@@ -578,10 +578,6 @@
   inset-block: calc(var(--park-hud-top) + max(55px, var(--park-hud-portrait-size) + 11px)) auto;
   inline-size: min(270px, calc(100% - 22px));
 }
-.park-world__drawer--leader-choices {
-  inline-size: min(460px, calc(100% - var(--park-hud-left) - var(--park-hud-right)));
-  max-block-size: calc(100% - var(--park-hud-top) - var(--park-hud-bottom) - 125px);
-}
 .park-world__drawer--quick {
   inline-size: min(245px, calc(100% - 22px));
 }
@@ -616,22 +612,11 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.park-leader-choices {
-  display: grid;
-  gap: 7px;
-}
-.park-leader-choices p {
-  margin: 0;
-  color: var(--park-hud-muted);
-  font-size: 12px;
-}
-.park-leader-choices__roster,
 .park-parcels__offers {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
 }
-.park-leader-choices__roster button,
 .park-parcels__offers button {
   display: grid;
   gap: 2px;
@@ -643,20 +628,16 @@
   text-align: start;
   line-height: 1.15;
 }
-.park-leader-choices__roster button:hover:not(:disabled),
 .park-parcels__offers button:hover:not(:disabled) {
   background: #51432e;
 }
-.park-leader-choices__roster button[aria-pressed='true'],
 .park-parcels__offers button[aria-pressed='true'] {
   border-color: #e6b975;
   background-color: #624a2d;
 }
-.park-leader-choices__roster button strong,
 .park-parcels__offers button strong {
   font-size: 14px;
 }
-.park-leader-choices__roster button span,
 .park-parcels__offers button span {
   color: var(--park-hud-muted);
   font-size: 11px;
@@ -683,23 +664,8 @@
   grid-column: 1 / -1;
   color: var(--park-hud-muted);
 }
-.park-leader-choices__detail {
-  min-block-size: 32px;
-  line-height: 1.4;
-}
-.park-leader-choices__detail strong,
 .park-leader-profile strong {
   color: var(--park-hud-ink);
-}
-.park-leader-choices__confirmation {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-}
-.park-leader-choices__confirmation button {
-  flex: none;
-  font-size: 12px;
 }
 .park-world__drawer--parcels {
   font-size: 13px;
@@ -733,11 +699,6 @@
 }
 .park-parcels__offers del {
   margin-inline-end: 5px;
-}
-@media (max-width: 420px) {
-  .park-leader-choices__roster {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 .park-world__drawer--rides {
   padding: 12px 14px 10px;
@@ -845,8 +806,7 @@
   background-color: #ffdda0;
 }
 .park-rides__action:disabled,
-.park-rides__select:disabled,
-.park-leader-choices button:disabled {
+.park-rides__select:disabled {
   opacity: 0.64;
 }
 .park-hud__ride-pin {

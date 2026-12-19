@@ -649,6 +649,24 @@ input:focus {
   padding: 0;
   height: 168px;
 }
+.leaders .visual,
+.leaders .visual img {
+  display: block;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+}
+.leader-profile {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 28px);
+}
+.leader-profile img {
+  flex: none;
+  width: clamp(88px, 17vw, 164px);
+  aspect-ratio: 1;
+  border-radius: 16px;
+}
 .visual small {
   position: absolute;
   left: 10px;
@@ -1376,6 +1394,25 @@ body:has(dialog[open]),
 .guide-body th {
   min-width: 90px;
 }
+@media (max-width: 560px) {
+  .guide-body .care-example :is(td, th) {
+    min-width: 0;
+    padding: 9px 4px;
+    font-size: 13px;
+    text-align: center;
+  }
+  .guide-body .staff-wages :is(td, th):first-child {
+    white-space: nowrap;
+  }
+  .guide-body .staff-wages :is(td, th):nth-child(2) {
+    min-width: 68px;
+  }
+  .guide-body .staff-wages :is(td, th):last-child {
+    text-align: left;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+}
 .guide-body .scroll {
   scrollbar-width: thin;
 }
@@ -1559,4 +1596,54 @@ body:has(dialog[open]),
 
 .guide-body img[src^='art/']:not([src$='/thumb.webp']) {
   aspect-ratio: auto 2.15;
+}
+
+.guide-body details.policy-story {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+}
+.guide-body .policy-story summary {
+  color: var(--green);
+  line-height: 1.55;
+  padding: 10px 4px;
+  cursor: pointer;
+}
+.guide-body .policy-story summary span {
+  display: block;
+  margin-left: 18px;
+  color: #4a584f;
+  font-size: .91em;
+}
+.guide-body .policy-voice {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  align-items: center;
+  gap: 15px;
+  margin: 8px 0 16px;
+}
+.guide-body .policy-voice img[src^='art/']:not([src$='/thumb.webp']) {
+  width: 54px;
+  height: 54px;
+  aspect-ratio: 1;
+  border: 2px solid #d9a14b;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.guide-body .policy-voice p {
+  background: #fff1d0;
+  color: #483119;
+  padding: 12px 16px;
+  border-radius: 16px;
+  position: relative;
+  margin: 0;
+}
+.guide-body .policy-voice p::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 7px);
+  left: -6px;
+  width: 13px;
+  height: 13px;
+  background: inherit;
+  transform: rotate(45deg);
 }

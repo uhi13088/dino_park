@@ -121,10 +121,10 @@ def summary(week, checkpoints, recovery):
     sections.append('금고를 가득 채운 채 운영비를 쓰지 않고 시작한 사례에서 하루 동안 추가로 입장료를 낸 손님은 ' +
                     ' · '.join(f'Lv.{row["park"]} {number(row["admissions"]["full_start"]["paid_admissions"])}명' for row in parks) +
                     '이다. 누적 입장 실적 조건을 검산할 때는 이 차이를 반영한다.')
-    sections.append('생산량은 시설당 1회분이다. 자재 수량은 목재·석재·금속 순이다. 급식과 추가 출발은 다음 작업의 비용과 별도로 부담한다.')
-    sections.append(markdown_table(['파크 Lv.', '금고 한도', '종류별 창고 한도', '목재 / 석재 / 금속 생산', '사료 생산'], [
+    sections.append('자재 생산량은 시설당 1회분이다. 사료는 공장 한 곳을 12시간마다 직접 수확하는 예시다. 급식과 추가 출발은 다음 작업의 비용과 별도로 부담한다.')
+    sections.append(markdown_table(['파크 Lv.', '금고 한도', '종류별 창고 한도', '목재 / 석재 / 금속 생산', '사료 1개 생산 시간 / 공장 보관량'], [
         [row['park'], number(fund['vault_capacity']), number(fund["material_capacity"]),
-         ' / '.join(number(prod[key]['quantity']) for key in MATERIALS), number(prod["feed"]["quantity"])]
+         ' / '.join(number(prod[key]['quantity']) for key in MATERIALS), f'{prod["feed"]["seconds"] // 60}분 / {prod["feed"]["max_lots"]}개']
         for row in parks for fund, prod in [(row['funding'], row['production'])]
     ]))
     sections.extend(['## 다음 작업과 자원 준비',

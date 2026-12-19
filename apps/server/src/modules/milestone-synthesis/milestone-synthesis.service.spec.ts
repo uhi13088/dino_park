@@ -68,6 +68,16 @@ function setup() {
 }
 
 describe('first Stegoceratops restoration', () => {
+  it('keeps the first synthesis price, time and guaranteed success for Ines', async () => {
+    const { service, park } = setup();
+    Object.assign(park, { leaderId: 'ines' });
+    expect((await service.getState('user')).recipe).toMatchObject({
+      goldCost: 4000,
+      durationMs: 1800000,
+      firstSynthesisRule: { successRate: 1 },
+    });
+  });
+
   it('protects the original claim and registers it once without consuming the restore', async () => {
     const { service, tx, job } = setup();
     job.claimedAt = null;

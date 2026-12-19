@@ -16,4 +16,4 @@ export {
   StatusBadge,
   type BadgeProps,
 } from './Badge';
-export { default as LoadingScreen } from './LoadingScreen';
+export { default as TitleScreen } from './TitleScreen';

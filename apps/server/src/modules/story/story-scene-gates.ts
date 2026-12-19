@@ -1,13 +1,15 @@
 import {
+  FIRST_EXPEDITION,
   getBuildingById,
   getDinosaurById,
   getScoutMission,
   getTechnology,
+  growthFacilityHasCompletedLevel,
   MARINE_AQUARIUM_TYPE_ID,
   MARINE_CARE_RESEARCH_ID,
   SECURITY_CENTER_TYPE_ID,
 } from '@dino-park/game-data';
-import { DinosaurCategory, DinosaurSize } from '@dino-park/shared';
+import { DinosaurCategory, DinosaurSize, PARK_ADMISSION } from '@dino-park/shared';
 import type { Prisma } from '@prisma/client';
 import {
   activeAt,
@@ -34,6 +36,12 @@ export interface StoryRequirement {
   level?: number;
   facilityId?: string;
   missionId?: string;
+  firstStep?: 'admission' | 'platform' | 'scout' | 'hatch' | 'place';
+}
+
+interface SceneGuidance {
+  requirement?: StoryRequirement;
+  releasedIguanodon?: true;
 }
 
 export const MARINE_STORY_RESEARCH_ID = MARINE_CARE_RESEARCH_ID;
@@ -160,6 +168,88 @@ function facilityRequirement(facilityId: string): StoryRequirement {
 }
 
 type Tx = Prisma.TransactionClient;
+
+async function firstOpeningRequirement(
+  tx: Tx,
+  userId: string,
+): Promise<StoryRequirement | undefined> {
+  const park = await tx.park.findUnique({
+    where: { userId },
+    select: {
+      totalVisitors: true,
+      buildings: {
+        where: { typeId: PARK_ADMISSION.platformTypeId },
+        select: { level: true, status: true },
+      },
+    },
+  });
+  // Free recovery visits can unlock Lv.2 but never enter the paid visitor count.
+  if (!park?.totalVisitors)
+    return {
+      firstStep: 'admission',
+      kind: 'operations',
+      message: '파라를 초원에 배치하고 먹이를 준 뒤 파크를 열어 첫 유료 손님을 맞이하세요.',
+    };
+  if (!park.buildings.some((building) => growthFacilityHasCompletedLevel(building, 1)))
+    return {
+      ...facilityRequirement(PARK_ADMISSION.platformTypeId),
+      firstStep: 'platform',
+      message: '파크 Lv.2부터 건설 메뉴에서 첫 관람대를 지을 수 있어요. 완공되면 돌아오세요.',
+    };
+}
+
+async function firstHatchGuidance(
+  tx: Tx,
+  userId: string,
+  sceneId: string,
+  now: Date,
+): Promise<SceneGuidance> {
+  const { speciesId } = FIRST_EXPEDITION;
+  const park = await tx.park.findUnique({
+    where: { userId },
+    select: {
+      dinosaurs: { where: { speciesId, isRelief: false }, select: { isInPark: true } },
+      dinosaurCollections: { where: { speciesId }, select: { speciesId: true } },
+    },
+  });
+  // Receiving a hatchling registers it before placement. Only a missing animal is a release.
+  if (!park?.dinosaurs.length && park?.dinosaurCollections.length)
+    return { releasedIguanodon: true };
+  if (sceneId === 'ch1-scene-3' || park?.dinosaurs.some((dinosaur) => dinosaur.isInPark)) return {};
+  if (park?.dinosaurs.length)
+    return {
+      requirement: {
+        firstStep: 'place',
+        kind: 'operations',
+        message: '이구아노돈을 초원 서식지에 배치하세요.',
+      },
+    };
+
+  const egg = await tx.hatchingQueue.findFirst({
+    where: { userId, speciesId, completed: false },
+    select: { readyToStart: true, completesAt: true },
+  });
+  if (!egg)
+    return {
+      requirement: {
+        firstStep: 'scout',
+        kind: 'exploration',
+        missionId: FIRST_EXPEDITION.id,
+        message: '초원 정찰에 탐험가를 보내고 귀환 보고서에서 이구아노돈 알을 받으세요.',
+      },
+    };
+  return {
+    requirement: {
+      firstStep: 'hatch',
+      kind: 'exploration',
+      message: egg.readyToStart
+        ? '보관 중인 이구아노돈 알의 부화를 시작하세요.'
+        : egg.completesAt > now
+          ? '이구아노돈 알이 부화 중입니다. 부화가 끝나면 새끼를 수령하세요.'
+          : '이구아노돈이 부화했습니다. 새끼를 수령하세요.',
+    },
+  };
+}
 
 export async function personalChapterRequirement(
   tx: Tx,
@@ -326,8 +416,31 @@ async function operationsRequirement(
   return undefined;
 }
 
-export function storySceneRequirement(tx: Tx, userId: string, sceneId: string, now = new Date()) {
+export async function storySceneGuidance(
+  tx: Tx,
+  userId: string,
+  sceneId?: string | null,
+  now = new Date(),
+): Promise<SceneGuidance> {
+  if (!sceneId) return {};
+  if (sceneId === 'ch1-scene-2' || sceneId === 'ch1-scene-3')
+    return firstHatchGuidance(tx, userId, sceneId, now);
+  return { requirement: await sceneRequirement(tx, userId, sceneId, now) };
+}
+
+export async function storySceneRequirement(
+  tx: Tx,
+  userId: string,
+  sceneId: string,
+  now = new Date(),
+) {
+  return (await storySceneGuidance(tx, userId, sceneId, now)).requirement;
+}
+
+function sceneRequirement(tx: Tx, userId: string, sceneId: string, now: Date) {
   switch (sceneId) {
+    case 'ch1-scene-1':
+      return firstOpeningRequirement(tx, userId);
     case 's3-1-dispatch':
       return glacierRequirement(tx, userId);
     case 'side-true-successor-exhibit':

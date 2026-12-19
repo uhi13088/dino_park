@@ -84,6 +84,12 @@ export default function ParkParcelsPanel({
         ) : (
           <p role="status">구매할 수 있는 부지를 확인하고 있어요…</p>
         ))}
+      {starter?.creditGold && (
+        <p>
+          유진 지원 · 다음 인접 부지 가격에서 {gold(starter.creditGold)}를 뺐어요.
+          {starter.offers.length > 0 && ' 무료 부지를 선택하면 이 할인은 사라져요.'}
+        </p>
+      )}
       {data && starter && (starter.status !== 'purchased' || data.parkLevel < data.unlockLevel) && (
         <StarterParcel data={data} parcel={starter} isMapReady={isMapReady} engine={engine} />
       )}
@@ -351,9 +357,7 @@ function StarterParcel({
 
   return (
     <div className="park-parcels__starter">
-      <p>
-        유진의 첫 부지 · {gold(parcel.gold)} · 보유 {gold(data.gold)}
-      </p>
+      <p>유진의 첫 부지 · 한 곳 무료</p>
       {parcel.offers.length > 0 ? (
         <>
           <ul className="park-parcels__offers" aria-label="구매 가능한 첫 부지">
@@ -381,12 +385,12 @@ function StarterParcel({
               disabled={!option || buy.isPending || data.gold < parcel.gold}
               onClick={confirm}
             >
-              {data.gold < parcel.gold ? '골드 부족' : buy.isPending ? '확장 중…' : '첫 부지 구매'}
+              {data.gold < parcel.gold ? '골드 부족' : buy.isPending ? '확장 중…' : '무료로 확장'}
             </button>
           </div>
         </>
       ) : (
-        <p>오른쪽 파크 경계에 구매할 수 있는 땅이 없어요.</p>
+        <p>첫 부지 후보는 이미 보유한 땅과 겹쳐요.</p>
       )}
       {buy.error && <p role="alert">{buy.error.message}</p>}
     </div>

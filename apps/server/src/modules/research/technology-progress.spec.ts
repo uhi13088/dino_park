@@ -74,13 +74,13 @@ it('quotes first marine care at the Lv.3 lab without prior aerial research', () 
   ).toHaveProperty('unavailableReason', 'DNA 연구소 Lv.3을 완공하세요.');
 });
 
-it('quotes Ines material savings only on genetic technology without changing its gold or time', () => {
+it('discounts Ines genetic research gold and materials from the first rank without changing its time', () => {
   const technology = getTechnology('gene-common-herbivore')!;
   const [original] = technology.ranks;
   const rank = { ...original, costs: { gold: 5000, wood: 21, stone: 11, metal: 1 } };
   const base = quoteResearchRank(technology, rank, context);
   expect(quoteResearchRank(technology, rank, { ...context, leaderId: 'ines' })).toMatchObject({
-    costs: { gold: 5000, wood: 19, stone: 10, metal: 1 },
+    costs: { gold: 4750, wood: 19, stone: 10, metal: 1 },
     durationSeconds: base.durationSeconds,
   });
   const ordinary = getTechnology('ops-batch')!;

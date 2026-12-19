@@ -17,7 +17,15 @@ import {
   PARK_RESORT,
   leaderDiscountedAmount,
 } from '@dino-park/shared';
-import { FEED_FACTORY_TYPE_ID, FUEL_DEPOT_TYPE_ID, METAL_WORKSHOP_TYPE_ID } from '../production';
+import {
+  FEED_FACTORY_MAX_LEVEL,
+  FEED_FACTORY_CONSTRUCTION,
+  FEED_FACTORY_UNLOCK_LEVELS,
+  getFeedFactoryUpgrade,
+  FEED_FACTORY_TYPE_ID,
+  FUEL_DEPOT_TYPE_ID,
+  METAL_WORKSHOP_TYPE_ID,
+} from '../production';
 import {
   GOLD_VAULT_ID,
   MARINE_CARE_RESEARCH_ID,
@@ -802,7 +810,8 @@ const PRODUCTION_FACILITIES: BuildingType[] = [
     name: 'Feed Factory',
     nameKo: '사료 공장',
     category: BuildingCategory.PRODUCTION,
-    maxLevel: 20,
+    maxLevel: FEED_FACTORY_MAX_LEVEL,
+    constructionTime: FEED_FACTORY_CONSTRUCTION.seconds,
     baseStats: {
       capacity: 0,
       revenue: 0,
@@ -811,10 +820,10 @@ const PRODUCTION_FACILITIES: BuildingType[] = [
     },
     size: SIZE.M,
     unlockCondition: {
-      parkLevel: 5,
-      cost: { gold: 4000 },
+      parkLevel: FEED_FACTORY_UNLOCK_LEVELS[0],
+      cost: { gold: FEED_FACTORY_CONSTRUCTION.gold },
     },
-    description: '시간마다 공용 사료 1개를 자동 생산합니다. 보관함에 쌓인 사료를 수확하세요.',
+    description: '공용 사료를 자동 생산해요. 강화하면 더 빨리 만들고 더 많이 보관해요.',
   },
   {
     id: 'production-meat-storage',
@@ -1226,6 +1235,19 @@ export function calculateMiraBuildingGold(
     : baseGold;
 }
 
+export function calculateMiraBuildingSeconds(
+  typeId: string,
+  park: { leaderId?: string | null; level?: number },
+  seconds: number,
+  minimum = 0,
+): number {
+  return park.leaderId === 'mira' &&
+    (park.level ?? 0) >= PARK_LEADER_BENEFITS.miraDurationLevel &&
+    isMiraBuildingEligible(typeId)
+    ? Math.max(minimum, leaderDiscountedAmount(seconds, PARK_LEADER_BENEFITS.miraDurationPercent))
+    : seconds;
+}
+
 export function hasEditableHabitatFence(typeId: string) {
   return (
     getBuildingById(typeId)?.category === BuildingCategory.DINOSAUR &&
@@ -1235,6 +1257,8 @@ export function hasEditableHabitatFence(typeId: string) {
 }
 
 export function getGenericBuildingUpgradeQuote(typeId: string, targetLevel: number) {
+  const feed = typeId === FEED_FACTORY_TYPE_ID && getFeedFactoryUpgrade(targetLevel);
+  if (feed) return { gold: feed.gold, seconds: feed.seconds };
   const entrance = typeId === PARK_ADMISSION.entranceTypeId && getParkEntranceUpgrade(targetLevel);
   if (entrance) return { gold: entrance.gold, seconds: entrance.seconds };
   const type = getBuildingById(typeId);

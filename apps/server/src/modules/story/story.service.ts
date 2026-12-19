@@ -1,10 +1,18 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import type { Prisma, StoryProgress } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { STORY_CHAPTERS, getChapterById as getMainChapterById } from '@dino-park/game-data';
+import {
+  FIRST_CHAPTER_SEGMENTS,
+  STORY_CHAPTERS,
+  getChapterById as getMainChapterById,
+} from '@dino-park/game-data';
 import { EARLY_SYNTHESIS_SAFETY_FLAG } from '@dino-park/shared';
 import type { StoryChapter, StoryChoice } from '@dino-park/shared';
-import { personalChapterRequirement, storySceneRequirement } from './story-scene-gates';
+import {
+  personalChapterRequirement,
+  storySceneGuidance,
+  storySceneRequirement,
+} from './story-scene-gates';
 import {
   getPersonalStoryChapter,
   legacySeasonFlagId,
@@ -12,7 +20,23 @@ import {
 } from './personal-story-definitions';
 
 type StoryDatabase = Prisma.TransactionClient;
-type SceneAction = { sceneId?: string; nextSceneId?: string; choiceId?: string };
+type SceneAction = {
+  sceneId?: string;
+  nextSceneId?: string;
+  choiceId?: string;
+  readThrough?: number;
+};
+
+function storyEffects(progress: StoryProgress): Prisma.JsonObject {
+  const { effects } = progress;
+  return effects && typeof effects === 'object' && !Array.isArray(effects) ? effects : {};
+}
+
+function readingPosition(progress: StoryProgress | null): { readThrough?: number } {
+  if (progress?.chapterId !== 'chapter-1' || progress.completed || !progress.sceneId) return {};
+  const readThrough = storyEffects(progress)[`readThrough:${progress.sceneId}`];
+  return typeof readThrough === 'number' ? { readThrough } : {};
+}
 
 const isFollowup = (chapter: StoryChapter) => chapter.order >= 4;
 const getChapterById = (id: string) => getMainChapterById(id) ?? getPersonalStoryChapter(id);
@@ -101,9 +125,7 @@ export class StoryService {
         ((await this.isChapterUnlocked(userId, chapter)) &&
           (!getPersonalStoryChapter(chapterId) ||
             !(await personalChapterRequirement(this.prisma, userId, chapterId)))),
-      requirement: progress?.sceneId
-        ? await storySceneRequirement(this.prisma, userId, progress.sceneId)
-        : undefined,
+      ...(await storySceneGuidance(this.prisma, userId, progress?.sceneId)),
     };
   }
 
@@ -138,6 +160,7 @@ export class StoryService {
           isStarted: !!progress,
           isCompleted: progress?.completed ?? false,
           currentSceneId: progress?.sceneId ?? null,
+          ...readingPosition(progress),
           completedScenes: progress?.completed
             ? totalScenes
             : Math.max(0, Math.min(totalScenes - 1, resumedAt)),
@@ -282,9 +305,8 @@ export class StoryService {
       progress,
       currentScene,
       isChapterComplete: progress.completed,
-      requirement: currentScene
-        ? await storySceneRequirement(tx, userId, currentScene.id)
-        : undefined,
+      ...readingPosition(progress),
+      ...(await storySceneGuidance(tx, userId, currentScene?.id)),
       rewards: progress.completed ? [] : undefined,
     };
   }
@@ -312,13 +334,41 @@ export class StoryService {
       const index = chapter.scenes.findIndex((scene) => scene.id === progress.sceneId);
       const current = chapter.scenes[index];
       if (!current) throw new BadRequestException('현재 장면을 찾을 수 없습니다.');
+      if (action.readThrough !== undefined) {
+        // A bookmark never changes the scene, even when the last line is already visible.
+        const { readThrough } = action;
+        const validSegment = Object.values(FIRST_CHAPTER_SEGMENTS).some(
+          (segment) => segment.sceneId === current.id && segment.end === readThrough,
+        );
+        if (
+          chapterId !== 'chapter-1' ||
+          action.sceneId !== current.id ||
+          action.choiceId !== undefined ||
+          action.nextSceneId !== undefined ||
+          !validSegment
+        )
+          throw new BadRequestException('현재 장면의 대사 구간을 확인해 주세요.');
+
+        const state = await this.sceneState(tx, userId, chapter, progress);
+        if (readThrough <= (state.readThrough ?? -1)) return state;
+        const step = state.requirement?.firstStep;
+        if (step && readThrough > FIRST_CHAPTER_SEGMENTS[step].end)
+          throw new BadRequestException(state.requirement?.message);
+        const updated = await tx.storyProgress.update({
+          where: key,
+          data: {
+            effects: { ...storyEffects(progress), [`readThrough:${current.id}`]: readThrough },
+          },
+        });
+        return { ...state, progress: updated, readThrough };
+      }
       const requirement = await storySceneRequirement(tx, userId, current.id);
       if (requirement) throw new BadRequestException(requirement.message);
 
       const choice = current.choices?.find(({ id }) => id === action.choiceId);
       if (action.choiceId && !choice)
         throw new BadRequestException('현재 장면의 선택지를 골라주세요.');
-      if (isFollowup(chapter) && !choice && current.choices?.length)
+      if ((chapterId === 'prologue' || isFollowup(chapter)) && !choice && current.choices?.length)
         throw new BadRequestException('현재 장면의 선택지를 골라주세요.');
 
       const terminal = chapter.id === 'epilogue' || current.id.startsWith('ch6-scene-3-');
@@ -333,10 +383,6 @@ export class StoryService {
       if (!next) await this.assertMilestoneComplete(userId, chapterId, tx);
       if (choice) await this.processChoiceEffects(userId, choice, tx);
 
-      const previousEffects =
-        progress.effects && typeof progress.effects === 'object' && !Array.isArray(progress.effects)
-          ? progress.effects
-          : {};
       const updated = await tx.storyProgress.update({
         where: key,
         data: {
@@ -345,7 +391,7 @@ export class StoryService {
           ...(choice
             ? {
                 choices: [...choices, choice.id],
-                effects: { ...previousEffects, ...choice.effect },
+                effects: { ...storyEffects(progress), ...choice.effect },
               }
             : {}),
         },

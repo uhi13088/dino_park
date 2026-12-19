@@ -3,7 +3,7 @@ import { teamInclude, teamOf, support } from '../great-figure/figure-support';
 import { earnSupport } from '../great-figure/support-work';
 import { effectOf, researchAt, groupCareLimits } from '@dino-park/game-data';
 import { ResourcesService } from '../resources/resources.service';
-import { keeperRoundAt, readHabitatEnrichment } from '../park/park-habitat-enrichment.logic';
+import { nextKeeperAppointment } from '../park/design-keeper';
 import {
   AVIARY_ID,
   MARINE_AQUARIUM_TYPE_ID,
@@ -51,6 +51,7 @@ import {
 import { assertNormalParkOperation } from '../park/park-recovery.state';
 import { payRecoveryPurchase } from '../park/park-recovery-loan-plan';
 import { consumeFeed } from '../resources/feed-stock';
+import { recordPolicyFeeding } from '../park/policy-care-feed';
 import {
   STARTER_RECOVERY_FEED_FLAG,
   starterRecoveryFeedDinosaur,
@@ -161,13 +162,18 @@ export function assessPlacement(
   dinosaur: AdmissionDinosaur,
   tile: Tile,
   at: number,
+  reserved?: Tile[],
 ) {
   if (dinosaur.isRelief) return blockedDinosaurPlacement('구호 파라는 복구 전시에 머물러요.');
   if (safariContainsDinosaur(world.safariLayout, dinosaur.id))
     return blockedDinosaurPlacement('사파리에서 이 공룡을 대기로 옮긴 뒤 배치해주세요.');
   if (safariReservedTiles(world.safariLayout).some(({ x, y }) => x === tile.x && y === tile.y))
     return blockedDinosaurPlacement('사파리 울타리와 지프길 바깥에 배치해주세요.');
-  if (authoredRoadReservedTiles(world, at).some(({ x, y }) => x === tile.x && y === tile.y))
+  if (
+    (reserved ?? authoredRoadReservedTiles(world, at)).some(
+      ({ x, y }) => x === tile.x && y === tile.y,
+    )
+  )
     return blockedDinosaurPlacement('관람길이 지나는 칸을 비워주세요.');
   if (
     world.dinosaurs.some(
@@ -314,8 +320,7 @@ export class DinosaurService {
     return dinosaurs.map((dino) => {
       const habitat =
         dino.isInPark && habitatAt(park.buildings ?? [], { x: dino.positionX, y: dino.positionY });
-      const state = habitat && readHabitatEnrichment(habitat);
-      const round = state && !state.keeper?.report && keeperRoundAt(state);
+      const round = habitat && nextKeeperAppointment({ ...park, dinosaurs }, habitat, at)?.at;
       return {
         ...this.calculateCurrentState(dino, park, at),
         ...(round && round > at && { keeperRound: round }),
@@ -469,13 +474,20 @@ export class DinosaurService {
    * - 행복도 증가, 배고픔 감소
    * - 친밀도 소량 증가
    */
-  async feed(dinosaurId: string, userId: string) {
+  async feed(dinosaurId: string, userId: string, stockOnly = false) {
     return this.prisma.$transaction(async (tx) => {
       const { settledAt: now, recoveryOpening } = await this.operations.settleInTransaction(
         tx,
         userId,
       );
-      return this.feedOnce(tx, userId, dinosaurId, now, recoveryOpening);
+      return this.feedOnce(
+        tx,
+        userId,
+        dinosaurId,
+        now,
+        recoveryOpening,
+        stockOnly ? 'stock' : undefined,
+      );
     });
   }
 
@@ -833,7 +845,7 @@ export class DinosaurService {
     }
     const dinosaur = await tx.dinosaur.findUniqueOrThrow({
       where: { id: dinosaurId },
-      include: { park: { select: careContext } },
+      include: { park: { include: { ...careContext, dinosaurs: { where: { isInPark: true } } } } },
     });
     if (dinosaur.isRelief) throw new BadRequestException('구호 파라는 구조팀이 돌봐요.');
     const currentState = this.calculateCurrentState(dinosaur, dinosaur.park, now.getTime());
@@ -908,6 +920,7 @@ export class DinosaurService {
       habitat &&
       activeAt(habitat, now.getTime()) &&
       habitatMatchesSpecies(species, habitat);
+    await recordPolicyFeeding(tx, dinosaur.park, dinosaur, now);
     await recordFigureActivities(tx, userId, [
       { key: FIGURE_ACTIVITY.feed, subjectId: dinosaurId },
       { key: FIGURE_ACTIVITY.careerFedSpecies, subjectId: dinosaur.speciesId },
@@ -920,7 +933,7 @@ export class DinosaurService {
           userId,
           type: 'SPEND',
           currencyType: 'gold',
-          amount: goldSpent,
+          amount: -goldSpent,
           reason: `공룡 먹이주기: ${dinosaur.nickname || dinosaur.speciesId}`,
           balanceAfter: currency.gold,
         },

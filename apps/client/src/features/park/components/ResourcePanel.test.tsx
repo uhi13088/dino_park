@@ -2,7 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FEED_FACTORY_TYPE_ID, FUEL_DEPOT_TYPE_ID } from '@dino-park/game-data';
+import {
+  FEED_FACTORY_TYPE_ID,
+  FUEL_DEPOT_TYPE_ID,
+  getFeedFactoryStats,
+} from '@dino-park/game-data';
 import type { ResourcesResponse } from '@dino-park/shared';
 import ResourcePanel from './ResourcePanel';
 
@@ -70,7 +74,13 @@ function data(): ResourcesResponse {
     },
   };
 }
-function openPanel(onPlaceBuilding = vi.fn(), focusFuel = false, scoutReturnPath?: string) {
+function openPanel(
+  onPlaceBuilding = vi.fn(),
+  focusFuel = false,
+  scoutReturnPath?: string,
+  onInspectFactory?: (id: string) => void,
+  focusProduction?: string,
+) {
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
@@ -79,6 +89,8 @@ function openPanel(onPlaceBuilding = vi.fn(), focusFuel = false, scoutReturnPath
           onPlaceBuilding={onPlaceBuilding}
           focusFuel={focusFuel}
           scoutReturnPath={scoutReturnPath}
+          onInspectFactory={onInspectFactory}
+          focusProduction={focusProduction}
         />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -97,6 +109,7 @@ beforeEach(() => {
 });
 
 it('offers feed harvest without a production order or a feed purchase button', async () => {
+  mocks.state!.parkLevel = 5;
   mocks.state!.feed = { amount: 2, capacity: 100 };
   mocks.state!.facilities.push({
     typeId: FEED_FACTORY_TYPE_ID,
@@ -119,6 +132,7 @@ it('offers feed harvest without a production order or a feed purchase button', a
   mocks.claim.mockResolvedValue({ harvestedQuantity: 4 });
   openPanel();
   const factory = within(screen.getByRole('article', { name: '사료 공장' }));
+  expect(factory.getByText('공장 1 / 1곳 · 파크 Lv.20에 1곳 추가')).toBeVisible();
   expect(factory.getByText('1시간마다 사료 1개 자동 생산')).toBeVisible();
   expect(factory.getByText('파크 사료 재고 2 / 100개')).toBeVisible();
   fireEvent.click(factory.getByRole('button', { name: '사료 4개 수확' }));
@@ -126,6 +140,55 @@ it('offers feed harvest without a production order or a feed purchase button', a
   expect(mocks.start).not.toHaveBeenCalled();
   expect(factory.queryByRole('button', { name: /구매/ })).not.toBeInTheDocument();
   expect(await screen.findByRole('status', { name: '사료 4개 획득' })).toBeVisible();
+});
+
+it('targets each mill and keeps collection separate from the new construction offer', async () => {
+  const state = mocks.state!;
+  state.parkLevel = 35;
+  state.feed = { amount: 98, capacity: 100 };
+  const mill = (
+    id: string,
+    level: number,
+    status: string,
+  ): ResourcesResponse['facilities'][number] => ({
+    typeId: FEED_FACTORY_TYPE_ID,
+    name: '사료 공장',
+    unlockLevel: 5,
+    cost: 4000,
+    constructionSeconds: 60,
+    building: { id, level, status, completesAt: null },
+    recipe: { material: 'feed', batchQuantity: 1, batchCost: 0, ...getFeedFactoryStats(level) },
+    passive: { stored: 4, capacity: getFeedFactoryStats(level).maxLots, nextReadyAt: null },
+    job: {
+      id: 'feed-1.' + id,
+      lots: 4,
+      quantity: 4,
+      readyAt: new Date().toISOString(),
+      ready: true,
+      claimBlocked: false,
+    },
+  });
+  state.facilities = [
+    mill('first', 1, 'ACTIVE'),
+    mill('second', 2, 'UPGRADING'),
+    { ...mill('offer', 1, ''), unlockLevel: 35, building: null, job: null, passive: undefined },
+  ];
+  mocks.claim.mockResolvedValue({ harvestedQuantity: 2 });
+  const inspect = vi.fn();
+  const place = openPanel(vi.fn(), false, undefined, inspect, 'second');
+  const first = within(screen.getByRole('article', { name: '사료 공장 1호' }));
+  const second = screen.getByRole('article', { name: '사료 공장 2호' });
+  expect(second).toHaveFocus();
+  expect(within(second).getByText('55분마다 사료 1개 자동 생산')).toBeVisible();
+  expect(within(second).getByText(/강화 중/)).toBeVisible();
+  fireEvent.click(within(second).getByRole('button', { name: '사료 2개 수확' }));
+  await waitFor(() => expect(mocks.claim).toHaveBeenCalledWith('feed-1.second'));
+  expect(await screen.findByRole('status', { name: '사료 2개 획득' })).toBeVisible();
+  fireEvent.click(first.getByRole('button', { name: '강화 보기' }));
+  expect(inspect).toHaveBeenCalledWith('first');
+  fireEvent.click(screen.getByRole('button', { name: '사료 공장 추가 배치 · 4,000골드' }));
+  expect(place).toHaveBeenCalledWith(FEED_FACTORY_TYPE_ID);
+  expect(mocks.start).not.toHaveBeenCalled();
 });
 
 describe('scout fuel depot', () => {

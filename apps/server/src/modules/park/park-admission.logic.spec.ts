@@ -1,3 +1,4 @@
+import { journal, OutcomeLedger } from './park-outcomes';
 import {
   admissionDiagnosis,
   admissionSnapshot,
@@ -25,6 +26,105 @@ import { starterRecoveryFeedDinosaur } from './park-recovery-feed.logic';
 import { redistributedCrowdingImprovements } from './park-growth-operations.logic';
 
 import { AT, building, busyHarborWorld, dinosaur, world } from './park-admission.fixtures';
+
+describe('resident care, guest comfort and facility upkeep', () => {
+  it.each([
+    [60, 50, 0, 10],
+    [80, 25, 10, 5],
+    [100, 100, 12, 4],
+    [0, 0, 8, 6],
+    [100, 0, 20, 0],
+  ])(
+    'scores hunger %i and mood %i once on the exhibit and both deck previews',
+    (hunger, happiness, loss, saving) => {
+      const park = world();
+      park.level = 10;
+      const deck = building('deck', 'visitor-viewing-platform', 11, 10);
+      park.buildings.push(deck);
+      Object.assign(park.dinosaurs[0], { hunger, happiness });
+      const snap = admissionSnapshot(park, AT);
+      const { exhibits, platformImpact } = admissionDiagnosis(snap, deck, AT, 8);
+      expect(exhibits[0].satisfactionPercent).toBe(80 - loss);
+      expect(exhibits[0].carePenaltyPercent ?? 0).toBe(loss);
+      expect(exhibits[0].careSavingsPerHour ?? 0).toBe(saving);
+      // A deck preview uses projected attendance, not the eight guests currently on site.
+      for (const [view, base] of [
+        [platformImpact?.before, 80],
+        [platformImpact?.after, 85],
+      ] as const) {
+        expect(view?.satisfactionPercent).toBe(
+          Math.round(base - 0.3 * view!.crowdingPercent) - loss,
+        );
+      }
+    },
+  );
+
+  it('averages all residents locally, keeps gate and seats fixed, and ignores empty enclosures', () => {
+    const park = world();
+    park.level = 10;
+    park.buildings.push(
+      building('west', 'habitat-grassland', 3, 8),
+      building('empty', 'habitat-grassland', 3, 3),
+    );
+    park.dinosaurs.push(
+      { ...dinosaur('neighbor'), positionX: 4 },
+      { ...dinosaur('herd'), positionX: 10 },
+    );
+    const well = admissionSnapshot(park, AT);
+    Object.assign(park.dinosaurs[0], { hunger: 100, happiness: 0 });
+    const mixed = admissionSnapshot(park, AT);
+    expect(mixed.carePenalty).toEqual(
+      new Map([
+        ['grass', 10],
+        ['west', 0],
+      ]),
+    );
+    expect(mixed.careSavings).toEqual(
+      new Map([
+        ['grass', 5],
+        ['west', 10],
+      ]),
+    );
+    expect(mixed.hourlyMaintenance - well.hourlyMaintenance).toBeCloseTo(5);
+    expect(mixed.gateCapacity).toBe(well.gateCapacity);
+    expect(mixed.occupancyCapacity).toBe(well.occupancyCapacity);
+    expect(mixed.visitorsPerMinute).toBe(well.visitorsPerMinute);
+  });
+
+  it('never changes meadow conditions just for starting a shift', () => {
+    const park = world();
+    park.level = 10;
+    const before = admissionSnapshot(park, AT);
+    park.buildings[0].habitatEnrichment = {
+      revision: 1,
+      owned: [],
+      props: [],
+      keeper: { startedAt: AT, usesSharedFeed: true },
+    };
+    const after = admissionSnapshot(park, AT);
+    expect(before.enrichment.get('grass')?.stress).toBe(18);
+    expect(after.enrichment).toEqual(before.enrichment);
+    expect(after.demand).toBe(before.demand);
+    expect(after.hourlyMaintenance).toBe(before.hourlyMaintenance);
+  });
+
+  it('caps a large facility, without changing early costs or subsidizing a recovery opening', () => {
+    const park = world();
+    park.level = 9;
+    expect(admissionSnapshot(park, AT).hourlyMaintenance).toBe(95);
+    park.level = 10;
+    park.recoveryOpening = { dinosaurId: 'para', habitatId: 'grass', startedAt: AT };
+    const recovery = admissionSnapshot(park, AT);
+    expect(recovery.careSavings.size).toBe(0);
+    expect(recovery.carePenalty.size).toBe(0);
+    park.recoveryOpening = null;
+    park.buildings[0].typeId = 'habitat-marine-aquarium';
+    park.dinosaurs[0].speciesId = 'ichthyosaurus';
+    expect(admissionSnapshot(park, AT).careSavings.get('grass')).toBe(20);
+    park.roadLayout = [];
+    expect(admissionSnapshot(park, AT).careSavings.size).toBe(0);
+  });
+});
 
 it('offers starter food only when first care blocks a safe connected Para exhibit', () => {
   const park = world();
@@ -226,14 +326,14 @@ describe('paid admission topology and demand', () => {
     ).toBeCloseTo(1_141_200);
   });
 
-  it('redirects at most 20% from each congested exhibit and preserves total occupancy', () => {
+  it('redirects at most 25% from each congested exhibit and preserves total occupancy', () => {
     const result = redirectExhibitVisitors([
       { id: 'crowded', visitors: 40, viewingCapacity: 20 },
       { id: 'spare', visitors: 4, viewingCapacity: 12 },
       { id: 'small', visitors: 3, viewingCapacity: 5 },
     ]);
-    expect(result.redirectedVisitors).toBe(8);
-    expect(Object.fromEntries(result.counts)).toEqual({ crowded: 32, spare: 12, small: 3 });
+    expect(result.redirectedVisitors).toBe(10);
+    expect(Object.fromEntries(result.counts)).toEqual({ crowded: 30, spare: 12, small: 5 });
     const crowded = redirectExhibitVisitors([
       { id: 'crowded', visitors: 40, viewingCapacity: 20 },
       { id: 'also-crowded', visitors: 12, viewingCapacity: 10 },
@@ -497,6 +597,38 @@ describe('admission bottlenecks and platform impact', () => {
     });
     return { park, deck };
   }
+
+  it.each([
+    [null, 38, 402],
+    ['sora', 138, 302],
+  ] as const)(
+    'matches the two actual exhibits to 440 paid arrivals with leader %s',
+    (leaderId, grass, hybrid) => {
+      const { park, deck } = busyExhibitPark();
+      park.level = 20;
+      park.leaderId = leaderId;
+      const snap = admissionSnapshot(park, AT);
+      expect(snap.visitorsPerMinute).toBe(22);
+      const diagnosis = admissionDiagnosis(snap, deck, AT, 44);
+      // The 44-person snapshot rounds whole people. The longer period uses
+      // the unrounded attraction of a meadow with no shade, rocks or pond.
+      expect(diagnosis.exhibits.map((e) => e.visitors)).toEqual([
+        Math.round(grass / 10),
+        Math.round(hybrid / 10),
+      ]);
+      const j = journal(null);
+      const ledger = new OutcomeLedger(j, 20, AT);
+      const arrivals = jest.spyOn(ledger, 'recordExhibitArrival');
+      ledger.begin(park, snap, AT, 44, new Set(snap.exhibits.keys()), true);
+      for (let n = 1; n <= 440; n++)
+        ledger.offer(n, AT + Math.round((n * 60000) / snap.visitorsPerMinute), snap.visitSeconds);
+      expect(arrivals).not.toHaveBeenCalled();
+      ledger.end(AT + 1260000, AT + 1260000);
+      expect(arrivals.mock.calls.filter(([id]) => id === 'grass')).toHaveLength(grass);
+      expect(arrivals.mock.calls.filter(([id]) => id === 'hybrid')).toHaveLength(hybrid);
+      expect(j.walk).toHaveLength(0);
+    },
+  );
 
   it('routes the current occupants by exhibit appeal to separate accessible perimeters', () => {
     const { park, deck } = busyExhibitPark();

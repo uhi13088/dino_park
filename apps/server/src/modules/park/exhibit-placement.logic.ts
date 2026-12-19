@@ -1,8 +1,4 @@
-import {
-  PARK_ADMISSION,
-  type ExhibitPlacementEstimate,
-  type ExhibitPlacementRates,
-} from '@dino-park/shared';
+import { type ExhibitPlacementEstimate, type ExhibitPlacementRates } from '@dino-park/shared';
 import type { Dinosaur } from '@prisma/client';
 import {
   admissionDiagnosis,
@@ -77,7 +73,7 @@ export function projectExhibitCrowd(
       snapshot,
       undefined,
       at,
-      Math.round((snapshot.visitorsPerMinute * PARK_ADMISSION.visitSeconds) / 60),
+      Math.round((snapshot.visitorsPerMinute * snapshot.visitSeconds) / 60),
     ).exhibits.find(({ id }) => id === exhibitId);
   const proposed = crowd(after);
   if (!proposed) return;

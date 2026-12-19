@@ -175,6 +175,20 @@ describe('hybrid development as a fresh promotion result', () => {
     },
   );
 
+  it('discounts a registered lineage and repeat Stegoceratops only once for Ines', async () => {
+    const { park, job, quote, fixed } = setup();
+    job.recipeId = 'stegoceratops';
+    job.claimedAt = new Date(AT);
+    const original = await quote();
+    expect(original.registered).toBe(true);
+    Object.assign(park, { leaderId: 'ines' });
+    expect(await quote()).toMatchObject({ gold: Math.ceil(original.gold * 0.97) });
+    expect(await fixed.status('u', job.recipeId)).toMatchObject({
+      recipe: { goldCost: 3880 },
+      leaderGoldSaved: 120,
+    });
+  });
+
   it('credits another lineage even after the same technology has been used', async () => {
     const { job, experiments, fresh, rows } = setup();
     rows.push({ goalId: 'applied:gene-analysis:2', claimedAt: new Date(AT), xp: 0 });

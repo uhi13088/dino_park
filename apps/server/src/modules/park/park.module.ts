@@ -1,3 +1,8 @@
+import { ParkStaffController } from './park-staff.controller';
+import { ParkDesignService, ParkDesignController } from './park-design.service';
+import { SafariTourController } from './policy-build-tour.controller';
+import { ParkPolicyService } from './park-policy.service';
+import { ParkPolicyController } from './park-policy.controller';
 import { ParkProjectsService } from './park-projects.service';
 import { Module } from '@nestjs/common';
 import { ParkController } from './park.controller';
@@ -24,6 +29,10 @@ import { ParkRecoveryService } from './park-recovery.service';
 @Module({
   imports: [ParkOperationsModule, ResourcesModule],
   controllers: [
+    ParkStaffController,
+    ParkDesignController,
+    ParkPolicyController,
+    SafariTourController,
     ParkController,
     ParkGrowthController,
     ParkRidesController,
@@ -32,6 +41,8 @@ import { ParkRecoveryService } from './park-recovery.service';
     ParkIceCreamController,
   ],
   providers: [
+    ParkDesignService,
+    ParkPolicyService,
     ParkService,
     ParkRecoveryService,
     ParkGrowthService,

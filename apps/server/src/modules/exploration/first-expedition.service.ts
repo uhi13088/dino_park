@@ -15,6 +15,8 @@ import {
 } from '@dino-park/game-data';
 import {
   DinosaurOrigin,
+  PARK_LEADER_BENEFITS,
+  leaderDiscountedAmount,
   PARK_ADMISSION,
   type FirstExpeditionStateResponse,
   type FirstExpeditionStage,
@@ -32,6 +34,17 @@ import {
 } from './expedition-state';
 
 type Tx = Prisma.TransactionClient;
+
+export function leaderHatchSeconds(
+  seconds: number,
+  leaderId: string | null,
+  speciesId: string | null,
+) {
+  const species = speciesId && getDinosaurById(speciesId);
+  return leaderId === 'ines' && species && getDinosaurOrigin(species) === DinosaurOrigin.NATURAL
+    ? leaderDiscountedAmount(seconds, PARK_LEADER_BENEFITS.inesHatchTimePercent)
+    : seconds;
+}
 
 @Injectable()
 export class FirstExpeditionService {
@@ -131,7 +144,14 @@ export class FirstExpeditionService {
         ? getHatchingEggState(
             egg,
             egg.speciesId ?? FIRST_EXPEDITION.speciesId,
-            shortened(FIRST_EXPEDITION.hatchSeconds, support(teamOf(park), 'hatch')),
+            shortened(
+              leaderHatchSeconds(
+                FIRST_EXPEDITION.hatchSeconds,
+                park.leaderId,
+                egg.speciesId ?? FIRST_EXPEDITION.speciesId,
+              ),
+              support(teamOf(park), 'hatch'),
+            ),
           )
         : null,
       dinosaur: owned
@@ -222,6 +242,7 @@ export class FirstExpeditionService {
           throw new BadRequestException('이 알의 부화 정보를 확인하지 못했어요.');
         hatchSeconds = expeditionEggHatchSeconds(reward.hatchSeconds, levels);
       }
+      hatchSeconds = leaderHatchSeconds(hatchSeconds, world.park.leaderId, egg.speciesId);
       const helper = support(teamOf(world.park), 'hatch');
       const duration = shortened(hatchSeconds, helper);
       const now = new Date();

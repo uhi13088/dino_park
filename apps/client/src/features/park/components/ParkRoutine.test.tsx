@@ -1,11 +1,75 @@
-import { describe, it, expect } from 'vitest';
-import type { DinosaurResponse, ScoutExpeditionState } from '@dino-park/shared';
-import { feedingList, stamp } from './ParkRoutine';
+import { vi, describe, it, expect } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { DinosaurResponse, ResourcesResponse, ScoutExpeditionState } from '@dino-park/shared';
+import ParkRoutine, { feedingList, stamp } from './ParkRoutine';
+import { api } from '@/api/client';
 import { reports } from '../../exploration/components/CollectResults';
 
 const creature = (id: string, hunger: number, t = 100) =>
   ({ id, hunger, isInPark: true, lastFedAt: new Date(t).toISOString() }) as DinosaurResponse;
 describe('routine suggestions', () => {
+  it('keeps scheduled dinosaurs selected until the player elects to leave them to the keeper', () => {
+    const herd = [
+      { ...creature('a', 40), nickname: '파라', keeperRound: Date.now() + 3600000 },
+      { ...creature('b', 50), nickname: '이구아노돈' },
+    ];
+    const resources = { facilities: [], feed: { amount: 4 } } as unknown as ResourcesResponse;
+    const client = new QueryClient();
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <ParkRoutine herd={herd} resources={resources} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText(/급식 2마리 · 창고 사료 4개 · 사육사 순회 예정 1마리/));
+    const para = screen.getByRole('checkbox', { name: /파라 · 허기 40 · 사육사 순회/ });
+    expect(para).toBeChecked();
+    fireEvent.click(para);
+    expect(screen.getByText('급식 1마리 · 창고 사료 4개')).toBeVisible();
+    expect(screen.getByRole('button', { name: '사료로 급식 · 1마리' })).toBeEnabled();
+    unmount();
+    client.clear();
+  });
+  it('uses several mills only as needed and caps combined harvest at the shared warehouse', async () => {
+    const client = new QueryClient();
+    const post = vi
+      .spyOn(api, 'post')
+      .mockResolvedValue({ fed: [], gains: [], gold: 0, waiting: 0 });
+    const herd = ['a', 'b', 'c'].map((id) => ({
+      ...creature(id, 40),
+      speciesId: 'parasaurolophus',
+    }));
+    const resources = {
+      feed: { amount: 1, capacity: 3 },
+      facilities: ['x', 'y', 'z'].map((id) => ({
+        name: '사료 공장',
+        building: { id },
+        recipe: { material: 'feed' },
+        job: { id: 'job-' + id, ready: true, quantity: id === 'x' ? 1 : 4 },
+      })),
+    } as unknown as ResourcesResponse;
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <ParkRoutine herd={herd} resources={resources} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('button', { name: '2곳 모아 수확' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '사료 2개 수확 후 급식 · 3마리' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/dinosaurs/routine',
+        expect.objectContaining({
+          kind: 'stock',
+          jobs: ['job-x', 'job-y'],
+          maxGold: 0,
+          targets: ['a:100', 'b:100', 'c:100'],
+        }),
+      ),
+    );
+    unmount();
+    post.mockRestore();
+    client.clear();
+  });
   it('respects exclusions, hunger and oldest feed without changing the herd', () => {
     const herd = [
       creature('a', 20),
